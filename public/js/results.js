@@ -142,7 +142,7 @@ function renderProviderResult({ provider, host, resultData }) {
 
 function renderResultBody(r) {
   const validKeys = r.valid_keys || [];
-  const invalidGroups = resolveInvalidGroups(r);
+  const invalidGroups = getInvalidGroups(r);
   const invalidKeyCount = invalidGroups.reduce(
     (sum, g) => sum + g.api_keys.length,
     0,
@@ -262,42 +262,18 @@ function renderPerfTable(modelPerf) {
 
 // ── Invalid key groups ───────────────────────────────────────────────────
 // Results written by async_test_keys.py already group invalid keys into
-// `invalid_groups` at write time (single source of truth). Legacy payloads
-// still carrying flat `invalid_records` fall back to exact (code, reason) groups.
-function resolveInvalidGroups(r) {
-  if (Array.isArray(r?.invalid_groups)) {
-    return r.invalid_groups
-      .filter((g) => g && Array.isArray(g.api_keys))
-      .map((g) => ({
-        error_code: g.error_code ?? null,
-        error_reason: g.error_reason || "未知原因",
-        error_detail: g.error_detail || null,
-        api_keys: g.api_keys.filter((k) => typeof k === "string" && k),
-      }))
-      .filter((g) => g.api_keys.length > 0);
-  }
-  const legacy = Array.isArray(r?.invalid_records) ? r.invalid_records : [];
-  const byKey = new Map();
-  for (const rec of legacy) {
-    if (!rec || typeof rec.api_key !== "string" || !rec.api_key) continue;
-    const errorCode = rec.error_code ?? null;
-    const reason = rec.error_reason || "未知原因";
-    const groupKey = `${errorCode ?? ""}|${reason}`;
-    let group = byKey.get(groupKey);
-    if (!group) {
-      group = {
-        error_code: errorCode,
-        error_reason: reason,
-        error_detail: rec.error_detail || null,
-        api_keys: [],
-      };
-      byKey.set(groupKey, group);
-    } else if (!group.error_detail && rec.error_detail) {
-      group.error_detail = rec.error_detail;
-    }
-    group.api_keys.push(rec.api_key);
-  }
-  return Array.from(byKey.values());
+// `invalid_groups` at write time (single source of truth).
+function getInvalidGroups(r) {
+  if (!Array.isArray(r?.invalid_groups)) return [];
+  return r.invalid_groups
+    .filter((g) => g && Array.isArray(g.api_keys))
+    .map((g) => ({
+      error_code: g.error_code ?? null,
+      error_reason: g.error_reason || "未知原因",
+      error_detail: g.error_detail || null,
+      api_keys: g.api_keys.filter((k) => typeof k === "string" && k),
+    }))
+    .filter((g) => g.api_keys.length > 0);
 }
 
 function renderInvalidGroups(groups) {
@@ -319,7 +295,7 @@ function renderInvalidGroups(groups) {
       const fullReason = truncate(reason, Infinity);
       const shownReason = truncate(reason);
       const title =
-        errorCode != null ? `${errorCode} · ${shownReason}` : shownReason;
+        errorCode != null ? `${errorCode} ${shownReason}` : shownReason;
       // When no structured detail is stored on the group, still offer the modal if
       // the title had to be cut — reading the whole message is the point of the button.
       const detail =

@@ -30,12 +30,12 @@
 **決策**：`async_test_keys.py` 直接輸出預先整合好的 `invalid_groups: [{ error_code, error_reason, error_detail, api_keys: [...] }]`：
 - **同規則組內去重**：落入相同 `(error_code, normalize_message(error_reason))` 的第 2 把以後 Key（例如 `test (123)` 與 `test (456)`），僅加入該組 `api_keys`，不再重複保存各自的 `error_reason` 與 `error_detail`（若首筆 Key 無結構化 `error_detail` 而同組後續 Key 有，則自動補上）。
 - **不同原因各自獨立保留**：不同狀態碼或正規化後不同的錯誤各自成為獨立群組，完整保留各自的 `error_reason`、`error_detail` 與 `api_keys`。
-- **單一真相來源與相容過渡**：移除前端 `public/js/common.js` 的 `normalizeMessage()`；Worker `POST /api/results`（對帳 `dead_keys` 前自動展開 `invalid_groups`）與前端 `resolveInvalidGroups()` 皆向下相容舊版已存的扁平 `invalid_records`。
+- **單一真相來源**：移除前端 `public/js/common.js` 的 `normalizeMessage()`；Worker `POST /api/results` 與前端皆直接採用 `invalid_groups`，不保留舊版扁平 `invalid_records` 的相容路徑（對帳 `dead_keys` 前於 Worker 記憶體展開 `invalid_groups`）。
 - **承受代價**：若日後調整 `normalize_message()` 規則，已儲存的舊 `invalid_groups` 須待下次重跑才會依新規則重新分組；同組內第 2 把以後 Key 各自的括號附註（如個別 `request_id`）不再留存。
 
 ### 1.5 顯示截斷與 `error_code` 來源對齊
 
-群組標題截斷至 120 字元（完整原文置於 `title` 與詳情視窗），Python 端將 `error_reason` 壓在 200 字元並去除換行。進入備援說明分支時，`error_code` 必須取該備援文字自身的狀態碼，避免併發下先 429 後 401 時顯示成 `429 · ... 401`。若該群組無結構化 `error_detail` 但標題因超長被截斷，前端仍會以 `{ message: fullReason }` 呈現 📋 詳情視窗。
+群組標題採「`{error_code} {error_reason}`」（狀態碼與訊息間以空格分隔），截斷至 120 字元（完整原文置於 `title` 與詳情視窗），Python 端將 `error_reason` 壓在 200 字元並去除換行。進入備援說明分支時，`error_code` 必須取該備援文字自身的狀態碼，避免併發下先 429 後 401 時顯示成 `429 ... 401`。若該群組無結構化 `error_detail` 但標題因超長被截斷，前端仍會以 `{ message: fullReason }` 呈現 📋 詳情視窗。
 
 ---
 

@@ -796,21 +796,22 @@ test("rename 来源管理, results mono (none) + line numbers + 6/3 key masking,
   assert.match(providersJs, /ta\.scrollTop = Math\.min\(targetTop, maxScrollTop\);/);
 });
 
-test("results rendering consumes pre-grouped invalid_groups without frontend normalizeMessage and stays compatible with legacy invalid_records", () => {
+test("results rendering consumes pre-grouped invalid_groups only and separates error code and message with a space", () => {
   const commonJs = read("js/common.js");
   const textUtilsJs = read("js/text-utils.js");
   const resultsJs = read("js/results.js");
   const mockJson = JSON.parse(read("mock.json"));
 
-  // Frontend no longer duplicates normalizeMessage()
+  // Frontend no longer duplicates normalizeMessage() or legacy invalid_records compatibility
   assert.ok(!commonJs.includes("function normalizeMessage("));
+  assert.ok(!resultsJs.includes("invalid_records"));
 
   // mock.json uses pre-grouped invalid_groups
   const firstMockResult = Object.values(mockJson.results).find((v) => v.exists).results;
   assert.ok(Array.isArray(firstMockResult.invalid_groups));
   assert.equal("invalid_records" in firstMockResult, false);
 
-  const fnStart = resultsJs.indexOf("function resolveInvalidGroups(");
+  const fnStart = resultsJs.indexOf("function getInvalidGroups(");
   const fnEnd = resultsJs.indexOf("// ── Error detail modal");
   const helperCode = [
     'const COPY_ICON_SVG = "<svg></svg>";',
@@ -823,12 +824,11 @@ test("results rendering consumes pre-grouped invalid_groups without frontend nor
       textUtilsJs.indexOf("function maskKeyMobile("),
     ),
     resultsJs.slice(fnStart, fnEnd),
-    "return { resolveInvalidGroups, renderInvalidGroups };",
+    "return { getInvalidGroups, renderInvalidGroups };",
   ].join("\n");
-  const { resolveInvalidGroups, renderInvalidGroups } = new Function(helperCode)();
+  const { getInvalidGroups, renderInvalidGroups } = new Function(helperCode)();
 
-  // 1. Pre-grouped invalid_groups preserves distinct groups & total key count
-  const grouped = resolveInvalidGroups({
+  const grouped = getInvalidGroups({
     invalid_groups: [
       {
         error_code: 402,
@@ -850,23 +850,12 @@ test("results rendering consumes pre-grouped invalid_groups without frontend nor
     3,
   );
   const htmlOut = renderInvalidGroups(grouped);
-  assert.match(htmlOut, /402 · test \(123\)/);
-  assert.match(htmlOut, /401 · different cause/);
+  assert.match(htmlOut, />402 test \(123\)</);
+  assert.match(htmlOut, />401 different cause</);
+  assert.doesNotMatch(htmlOut, /402 ·|401 ·/);
   assert.match(htmlOut, /sk-111\*\*\*111/);
   assert.match(htmlOut, /sk-222\*\*\*222/);
   assert.match(htmlOut, /data-copy-val="sk-111111aaaa111\nsk-222222bbbb222"/);
   assert.equal(renderInvalidGroups([]), '<p class="mono-list muted">(none)</p>');
-
-  // 2. Legacy flat invalid_records still renders safely by exact (code, reason)
-  const legacy = resolveInvalidGroups({
-    invalid_records: [
-      { api_key: "sk-old-1", error_code: 401, error_reason: "bad", error_detail: null },
-      { api_key: "sk-old-2", error_code: 401, error_reason: "bad", error_detail: { message: "bad" } },
-      { api_key: "sk-old-3", error_code: 402, error_reason: "quota", error_detail: null },
-    ],
-  });
-  assert.equal(legacy.length, 2);
-  assert.deepEqual(legacy[0].api_keys, ["sk-old-1", "sk-old-2"]);
-  assert.deepEqual(legacy[0].error_detail, { message: "bad" });
-  assert.deepEqual(legacy[1].api_keys, ["sk-old-3"]);
+  assert.deepEqual(getInvalidGroups({}), []);
 });

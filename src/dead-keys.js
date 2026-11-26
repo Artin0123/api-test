@@ -166,8 +166,8 @@ async function syncDeadKeysFromResults(
   const invList = Array.isArray(invalidRecords) ? invalidRecords : [];
   const invMap = new Map();
   // First non-empty detail per error_code from this upload (expanded from
-  // invalid_groups or legacy invalid_records), since the group's stored
-  // dead_keys holder may not be the first key in this upload.
+  // invalid_groups), since the group's stored dead_keys holder may not be the
+  // first key in this upload.
   const newGroupDetails = new Map();
 
   for (const rec of invList) {

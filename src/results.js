@@ -1,9 +1,8 @@
 // src/results.js — verbatim section of public/_worker.js (assembled back by scripts/build-worker.mjs; order matters).
 async function handleGetResults(request, env, url) {
   // Authenticated: the stored results carry plaintext keys (valid_keys and
-  // invalid_groups[].api_keys / legacy invalid_records[].api_key), and fp is
-  // derived from public inputs (api_base + provider_type), so it is guessable
-  // and cannot gate access.
+  // invalid_groups[].api_keys), and fp is derived from public inputs
+  // (api_base + provider_type), so it is guessable and cannot gate access.
   if (!(await requireAuth(request, env)))
     return json({ error: "Unauthorized" }, 401);
 
@@ -19,24 +18,21 @@ async function handleGetResults(request, env, url) {
   return json({ exists: true, results });
 }
 
-function expandInvalidRecords(body) {
-  if (Array.isArray(body?.invalid_groups)) {
-    const out = [];
-    for (const group of body.invalid_groups) {
-      if (!group || !Array.isArray(group.api_keys)) continue;
-      for (const api_key of group.api_keys) {
-        if (typeof api_key !== "string" || !api_key.trim()) continue;
-        out.push({
-          api_key,
-          error_code: group.error_code ?? null,
-          error_reason: group.error_reason,
-          error_detail: group.error_detail ?? null,
-        });
-      }
+function expandInvalidGroups(groups) {
+  const out = [];
+  for (const group of groups) {
+    if (!group || !Array.isArray(group.api_keys)) continue;
+    for (const api_key of group.api_keys) {
+      if (typeof api_key !== "string" || !api_key.trim()) continue;
+      out.push({
+        api_key,
+        error_code: group.error_code ?? null,
+        error_reason: group.error_reason,
+        error_detail: group.error_detail ?? null,
+      });
     }
-    return out;
   }
-  return Array.isArray(body?.invalid_records) ? body.invalid_records : [];
+  return out;
 }
 
 async function handlePostResults(request, env) {
@@ -59,12 +55,10 @@ async function handlePostResults(request, env) {
     return json({ error: "api_base required" }, 400);
   }
 
-  // Minimal results schema check (accepts new invalid_groups or legacy invalid_records)
-  const hasInvalid =
-    Array.isArray(body.invalid_groups) || Array.isArray(body.invalid_records);
+  // Minimal results schema check
   if (
     !Array.isArray(body.valid_keys) ||
-    !hasInvalid ||
+    !Array.isArray(body.invalid_groups) ||
     !Array.isArray(body.proven_working_models) ||
     !Array.isArray(body.failed_models)
   ) {
@@ -85,7 +79,7 @@ async function handlePostResults(request, env) {
       fp,
       api_base.trim(),
       body.valid_keys,
-      expandInvalidRecords(body),
+      expandInvalidGroups(body.invalid_groups),
       payload.uploaded_at,
     );
   } catch (err) {

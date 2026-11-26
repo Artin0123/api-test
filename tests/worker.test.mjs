@@ -815,7 +815,7 @@ test("a daily result that lists a key as valid clears its proxy ledger", async (
       provider_type: p.provider_type,
       api_base: p.api_base,
       valid_keys: ["k1"],
-      invalid_records: [{ api_key: "k2", error_code: 401, error_reason: "bad" }],
+      invalid_groups: [{ error_code: 401, error_reason: "bad", error_detail: null, api_keys: ["k2"] }],
       proven_working_models: [],
       failed_models: [],
       model_performance: {},
@@ -1272,7 +1272,7 @@ test("dead_keys is scoped by fp so same-host different-format cards stay indepen
       provider_type: "openai",
       api_base: base,
       valid_keys: ["sk-oa-ok"],
-      invalid_records: [{ api_key: "sk-oa-dead", error_code: 401, error_reason: "oa err", error_detail: { message: "oa err" } }],
+      invalid_groups: [{ error_code: 401, error_reason: "oa err", error_detail: { message: "oa err" }, api_keys: ["sk-oa-dead"] }],
       proven_working_models: ["m1"],
       failed_models: [],
     }),
@@ -1284,7 +1284,7 @@ test("dead_keys is scoped by fp so same-host different-format cards stay indepen
       provider_type: "anthropic",
       api_base: base,
       valid_keys: ["sk-an-ok"],
-      invalid_records: [{ api_key: "sk-an-dead", error_code: 401, error_reason: "an err", error_detail: { message: "an err" } }],
+      invalid_groups: [{ error_code: 401, error_reason: "an err", error_detail: { message: "an err" }, api_keys: ["sk-an-dead"] }],
       proven_working_models: ["m1"],
       failed_models: [],
     }),
@@ -1494,7 +1494,7 @@ test("POST and PUT /api/dead-keys are removed while GET/DELETE remain active", a
       provider_type: "openai",
       api_base: `${upstreamBase()}/v1`,
       valid_keys: ["sk-good1"],
-      invalid_records: [{ api_key: "sk-dead1", error_code: 401, error_reason: "invalid" }],
+      invalid_groups: [{ error_code: 401, error_reason: "invalid", error_detail: null, api_keys: ["sk-dead1"] }],
       proven_working_models: ["gpt-4o"],
       failed_models: [],
     }),
@@ -1698,7 +1698,7 @@ test("D1 chunks IN queries under 100 params across 105-key recover, sync, and pr
         provider_type: "openai",
         api_base: base,
         valid_keys: manyKeys,
-        invalid_records: [],
+        invalid_groups: [],
         proven_working_models: ["m1"],
         failed_models: [],
       }),
@@ -3106,7 +3106,7 @@ test("proxy_logs unwraps data-enveloped SSE chunks (e.g. Cline)", async () => {
   assert.equal(parsedBody.finish_reason, "stop");
 });
 
-test("POST /api/results stores invalid_groups, syncs dead_keys, keeps legacy invalid_records compatibility, and rejects missing both", async () => {
+test("POST /api/results stores invalid_groups, syncs dead_keys, and rejects payloads without invalid_groups", async () => {
   const env = makeEnv();
   const base = `${upstreamBase()}/grouped/v1`;
   const p = provider({
@@ -3118,7 +3118,7 @@ test("POST /api/results stores invalid_groups, syncs dead_keys, keeps legacy inv
   await postSettings(env, [p]);
   const fp = await fingerprintOf(env, p);
 
-  // Missing both invalid_groups and invalid_records -> 400
+  // Missing invalid_groups (including legacy invalid_records-only payload) -> 400
   const badRes = await asJson(
     await request(env, "/api/results", {
       method: "POST",
@@ -3127,6 +3127,7 @@ test("POST /api/results stores invalid_groups, syncs dead_keys, keeps legacy inv
         provider_type: "openai",
         api_base: base,
         valid_keys: ["sk-ok"],
+        invalid_records: [{ api_key: "sk-bal-1", error_code: 402, error_reason: "old" }],
         proven_working_models: ["m1"],
         failed_models: [],
       }),
