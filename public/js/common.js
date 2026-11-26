@@ -103,21 +103,21 @@ function truncate(v, n = 120) {
 
 // Normalize variable fragments so two records can be compared as "same cause".
 // Must produce byte-identical output to normalize_message() in async_test_keys.py:
-//   - strip parenthesized segments `(...)` / `（...）` (e.g. `(request_id: uuid)`),
+//   - strip ASCII parenthesized segments `(...)` (e.g. `(request_id: uuid)`),
 //     falling back to the unstripped text if nothing remains outside parens.
-//   - replace ASCII and full-width digits with `<n>` (no \d, since Python \d
-//     matches full-width digits while JS \d does not).
+//   - replace ASCII digits `[0-9]+` with `<n>` (no \d, since Python \d matches
+//     full-width digits while JS \d does not).
 function normalizeMessage(v) {
   let s = String(v ?? "").toLowerCase();
   let stripped = s;
   for (;;) {
-    const next = stripped.replace(/\([^()]*\)|（[^（）]*）/g, " ");
+    const next = stripped.replace(/\([^()]*\)/g, " ");
     if (next === stripped) break;
     stripped = next;
   }
   if (stripped.trim()) s = stripped;
   return s
-    .replace(/[0-9０-９]+/g, "<n>")
+    .replace(/[0-9]+/g, "<n>")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 200);

@@ -102,10 +102,10 @@ def parse_error_body(body):
     return detail if detail else {"raw": body[:ERROR_BODY_MAX_LEN]}
 
 
-# 讯息里会逐次请求变动的片段：括号附注（如 (request_id: uuid) / （...））与数字。
+# 讯息里会逐次请求变动的片段：ASCII 括号附注（如 (request_id: uuid)）与 ASCII 数字。
 # 必须与 public/js/common.js 的 normalizeMessage() 输出完全一致（不用 \d，避免全形数字差异）。
-_PARENS_RE = re.compile(r"\([^()]*\)|（[^（）]*）")
-_DIGITS_RE = re.compile(r"[0-9０-９]+")
+_PARENS_RE = re.compile(r"\([^()]*\)")
+_DIGITS_RE = re.compile(r"[0-9]+")
 
 
 def normalize_message(msg):

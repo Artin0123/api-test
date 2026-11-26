@@ -409,12 +409,12 @@ class AsyncEngineRegressionTests(unittest.TestCase):
             "insufficient balance",
         )
         self.assertEqual(
-            engine.normalize_message("余额不足（请求ID: a1b2-c3d4）"),
-            "余额不足",
-        )
-        self.assertEqual(
             engine.normalize_message("Error (outer (inner)) 42"),
             "error <n>",
+        )
+        self.assertEqual(
+            engine.normalize_message("余额不足（１２３）"),
+            "余额不足（１２３）",
         )
         self.assertEqual(engine.normalize_message("(invalid key)"), "(invalid key)")
         self.assertNotEqual(

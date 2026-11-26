@@ -813,13 +813,11 @@ test("normalizeMessage ignores parenthesized segments and digits without key/hex
     "insufficient balance",
   );
   assert.equal(
-    normalizeMessage("余额不足（请求ID: a1b2-c3d4）"),
-    "余额不足",
-  );
-  assert.equal(
     normalizeMessage("Error (outer (inner)) 42"),
     "error <n>",
   );
+  // Non-ASCII parens and full-width digits are left untouched (ASCII-only rules)
+  assert.equal(normalizeMessage("余额不足（１２３）"), "余额不足（１２３）");
   // Parens-only messages keep their text so distinct causes do not collapse to ""
   assert.equal(normalizeMessage("(invalid key)"), "(invalid key)");
   assert.notEqual(normalizeMessage("(invalid key)"), normalizeMessage("(rate limit)"));
