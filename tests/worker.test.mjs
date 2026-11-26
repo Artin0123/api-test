@@ -1220,9 +1220,13 @@ test("removing a key or deleting a provider prunes results and dead_keys with de
       provider_type: "openai",
       api_base: base,
       valid_keys: ["sk-good1"],
-      invalid_records: [
-        { api_key: "sk-dead1", error_code: 401, error_reason: "invalid", error_detail: { message: "bad key" } },
-        { api_key: "sk-dead2", error_code: 401, error_reason: "invalid", error_detail: null },
+      invalid_groups: [
+        {
+          error_code: 401,
+          error_reason: "invalid",
+          error_detail: { message: "bad key" },
+          api_keys: ["sk-dead1", "sk-dead2"],
+        },
       ],
       proven_working_models: ["m1"],
       failed_models: [],
@@ -3100,4 +3104,83 @@ test("proxy_logs unwraps data-enveloped SSE chunks (e.g. Cline)", async () => {
   const parsedBody = JSON.parse(detail.data.log.res_body);
   assert.equal(parsedBody.content, "17 * 19 = 323");
   assert.equal(parsedBody.finish_reason, "stop");
+});
+
+test("POST /api/results stores invalid_groups, syncs dead_keys, keeps legacy invalid_records compatibility, and rejects missing both", async () => {
+  const env = makeEnv();
+  const base = `${upstreamBase()}/grouped/v1`;
+  const p = provider({
+    provider_type: "openai",
+    alias: "grp",
+    api_base: base,
+    keys: "sk-ok\nsk-bal-1\nsk-bal-2\nsk-auth-1",
+  });
+  await postSettings(env, [p]);
+  const fp = await fingerprintOf(env, p);
+
+  // Missing both invalid_groups and invalid_records -> 400
+  const badRes = await asJson(
+    await request(env, "/api/results", {
+      method: "POST",
+      headers: { ...adminHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider_type: "openai",
+        api_base: base,
+        valid_keys: ["sk-ok"],
+        proven_working_models: ["m1"],
+        failed_models: [],
+      }),
+    }),
+  );
+  assert.equal(badRes.status, 400);
+
+  // New invalid_groups format stores pre-grouped payload and syncs all dead_keys
+  const postRes = await asJson(
+    await request(env, "/api/results", {
+      method: "POST",
+      headers: { ...adminHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider_type: "openai",
+        api_base: base,
+        valid_keys: ["sk-ok"],
+        invalid_groups: [
+          {
+            error_code: 402,
+            error_reason: "test (123)",
+            error_detail: { message: "test (123)" },
+            api_keys: ["sk-bal-1", "sk-bal-2"],
+          },
+          {
+            error_code: 401,
+            error_reason: "bad key",
+            error_detail: { message: "bad key" },
+            api_keys: ["sk-auth-1"],
+          },
+        ],
+        proven_working_models: ["m1"],
+        failed_models: [],
+      }),
+    }),
+  );
+  assert.equal(postRes.status, 200);
+  assert.equal(postRes.data.dead_keys_added, 3);
+
+  const got = await asJson(
+    await request(env, `/api/results?fp=${fp}`, { headers: adminHeaders() }),
+  );
+  assert.equal(got.status, 200);
+  assert.equal(got.data.results.invalid_groups.length, 2);
+  assert.equal("invalid_records" in got.data.results, false);
+
+  const dk = await asJson(
+    await request(env, "/api/dead-keys", { headers: adminHeaders() }),
+  );
+  assert.equal(dk.data.dead_keys.length, 3);
+  const code402 = dk.data.dead_keys.filter((r) => r.error_code === 402);
+  assert.equal(code402.length, 2);
+  assert.equal(code402.filter((r) => r.error_detail).length, 1);
+  assert.deepEqual(
+    code402.find((r) => r.error_detail).error_detail,
+    { message: "test (123)" },
+  );
 });

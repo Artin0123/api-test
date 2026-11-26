@@ -103,7 +103,7 @@ def parse_error_body(body):
 
 
 # 讯息里会逐次请求变动的片段：ASCII 括号附注（如 (request_id: uuid)）与 ASCII 数字。
-# 必须与 public/js/common.js 的 normalizeMessage() 输出完全一致（不用 \d，避免全形数字差异）。
+# 明确使用 [0-9]+ 而非 \d，避免把全形数字一并正则化；此函式为写入期分组的唯一规则来源。
 _PARENS_RE = re.compile(r"\([^()]*\)")
 _DIGITS_RE = re.compile(r"[0-9]+")
 
@@ -675,8 +675,8 @@ async def run_provider(
                         "content": clip_sample(r.get("sample_content", "")),
                     }
 
-    invalid_output = []
-    stored_detail_keys = set()
+    invalid_groups_map = {}
+    invalid_groups = []
 
     for k, records in results.items():
         key_all_failed = True
@@ -702,7 +702,7 @@ async def run_provider(
                     hard_failure_status = status
 
         if key_all_failed:
-            detail = first_error_detail or {}
+            detail = first_error_detail if first_error_detail else None
             message = pick_error_message(detail)
             error_code = first_error_status
 
@@ -719,19 +719,20 @@ async def run_provider(
                 own_reason = "全部模型皆无响应 (无法断定是Key的问题，因全网皆败)"
 
             dedup_key = (error_code, normalize_message(own_reason))
-            if detail and dedup_key not in stored_detail_keys:
-                stored_detail_keys.add(dedup_key)
-            else:
-                detail = None
-
-            invalid_output.append(
-                {
-                    "api_key": k,
-                    "error_reason": own_reason,
+            group = invalid_groups_map.get(dedup_key)
+            if group is None:
+                group = {
                     "error_code": error_code,
+                    "error_reason": own_reason,
                     "error_detail": detail,
+                    "api_keys": [k],
                 }
-            )
+                invalid_groups_map[dedup_key] = group
+                invalid_groups.append(group)
+            else:
+                group["api_keys"].append(k)
+                if not group["error_detail"] and detail:
+                    group["error_detail"] = detail
         else:
             valid_keys.append(k)
 
@@ -768,7 +769,7 @@ async def run_provider(
         "provider_type": provider_type,
         "api_base": api_base,
         "valid_keys": sorted(valid_keys),
-        "invalid_records": invalid_output,
+        "invalid_groups": invalid_groups,
         "proven_working_models": sorted(proven_working_models),
         "failed_models": failed_models,
         "model_performance": model_stats,

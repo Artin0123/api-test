@@ -101,28 +101,6 @@ function truncate(v, n = 120) {
   return s.length > n ? s.slice(0, n) + "..." : s;
 }
 
-// Normalize variable fragments so two records can be compared as "same cause".
-// Must produce byte-identical output to normalize_message() in async_test_keys.py:
-//   - strip ASCII parenthesized segments `(...)` (e.g. `(request_id: uuid)`),
-//     falling back to the unstripped text if nothing remains outside parens.
-//   - replace ASCII digits `[0-9]+` with `<n>` (no \d, since Python \d matches
-//     full-width digits while JS \d does not).
-function normalizeMessage(v) {
-  let s = String(v ?? "").toLowerCase();
-  let stripped = s;
-  for (;;) {
-    const next = stripped.replace(/\([^()]*\)/g, " ");
-    if (next === stripped) break;
-    stripped = next;
-  }
-  if (stripped.trim()) s = stripped;
-  return s
-    .replace(/[0-9]+/g, "<n>")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 200);
-}
-
 // Fixed YYYY-MM-DD HH:mm(:ss) in local time. toLocaleString() follows the browser
 // locale, which mixes formats across machines (2026/8/12 下午10:15 vs 8/12/2026
 // 10:15 PM); the dead keys table already shows plain ISO dates, so match it.

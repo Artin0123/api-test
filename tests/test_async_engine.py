@@ -164,13 +164,14 @@ class AsyncEngineRegressionTests(unittest.TestCase):
 
                 report = json.loads(out_path.read_text(encoding="utf-8"))
                 self.assertEqual(report["valid_keys"], ["sk-good"])
-                self.assertEqual(len(report["invalid_records"]), 1)
-                rec = report["invalid_records"][0]
-                self.assertEqual(rec["api_key"], "sk-dead-401")
-                self.assertEqual(rec["error_code"], 401)
-                self.assertEqual(rec["error_reason"], "invalid key provided")
+                self.assertNotIn("invalid_records", report)
+                self.assertEqual(len(report["invalid_groups"]), 1)
+                grp = report["invalid_groups"][0]
+                self.assertEqual(grp["api_keys"], ["sk-dead-401"])
+                self.assertEqual(grp["error_code"], 401)
+                self.assertEqual(grp["error_reason"], "invalid key provided")
                 self.assertEqual(
-                    rec["error_detail"], {"message": "invalid key provided"}
+                    grp["error_detail"], {"message": "invalid key provided"}
                 )
                 self.assertFalse(ckpt_path.exists())
             finally:
@@ -258,9 +259,11 @@ class AsyncEngineRegressionTests(unittest.TestCase):
                 )
 
             report = json.loads(out_path.read_text(encoding="utf-8"))
-            self.assertEqual(len(report["invalid_records"]), 2)
-            for rec in report["invalid_records"]:
-                self.assertEqual(rec["error_code"], 499)
+            self.assertNotIn("invalid_records", report)
+            self.assertEqual(len(report["invalid_groups"]), 1)
+            grp = report["invalid_groups"][0]
+            self.assertEqual(grp["error_code"], 499)
+            self.assertEqual(set(grp["api_keys"]), {"sk-timeout-1", "sk-timeout-2"})
             self.assertEqual(
                 report["model_performance"]["m-timeout"]["timeout_count"], 2
             )
@@ -429,6 +432,73 @@ class AsyncEngineRegressionTests(unittest.TestCase):
             engine.normalize_message("Trace deadbeef"),
             "trace deadbeef",
         )
+
+    def test_run_provider_groups_invalid_keys_and_preserves_distinct_causes(self):
+        engine = load_async_engine()
+        responses = {
+            "sk-bal-1": (402, {"error": {"message": "test (123)"}}),
+            "sk-bal-2": (402, {"error": {"message": "test (456)"}}),
+            "sk-diff-msg": (402, {"error": {"message": "different cause"}}),
+            "sk-diff-code": (401, {"error": {"message": "test (789)"}}),
+        }
+
+        class FakeSession:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            def post(self, _url, headers=None, **kwargs):
+                auth = (headers or {}).get("Authorization", "")
+                key = auth.removeprefix("Bearer ").strip()
+                status, body = responses[key]
+                return _FakeResponse(status, json.dumps(body))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_path = Path(tmpdir) / "out.json"
+            ckpt_path = Path(tmpdir) / "checkpoint.json"
+            with (
+                mock.patch.object(engine, "CHECKPOINT_PATH", str(ckpt_path)),
+                mock.patch.object(engine, "OUTPUT_JSON_PATH", str(out_path)),
+                mock.patch.object(
+                    engine.aiohttp, "ClientSession", return_value=FakeSession()
+                ),
+            ):
+                asyncio.run(
+                    engine.run_provider(
+                        api_base="https://group.example",
+                        provider_type="openai",
+                        keys=["sk-bal-1", "sk-bal-2", "sk-diff-msg", "sk-diff-code"],
+                        models=["m1"],
+                        max_concurrency=1,
+                        test_path="/v1/chat/completions",
+                    )
+                )
+
+            report = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertNotIn("invalid_records", report)
+            self.assertEqual(report["valid_keys"], [])
+            groups = report["invalid_groups"]
+            self.assertEqual(len(groups), 3)
+
+            # Same code + same normalized message merges into one group keeping 1st reason only
+            self.assertEqual(groups[0]["error_code"], 402)
+            self.assertEqual(groups[0]["error_reason"], "test (123)")
+            self.assertEqual(groups[0]["error_detail"], {"message": "test (123)"})
+            self.assertEqual(groups[0]["api_keys"], ["sk-bal-1", "sk-bal-2"])
+
+            # Distinct message under same code remains separate with its own reason & detail
+            self.assertEqual(groups[1]["error_code"], 402)
+            self.assertEqual(groups[1]["error_reason"], "different cause")
+            self.assertEqual(groups[1]["error_detail"], {"message": "different cause"})
+            self.assertEqual(groups[1]["api_keys"], ["sk-diff-msg"])
+
+            # Same normalized message under different status code remains separate
+            self.assertEqual(groups[2]["error_code"], 401)
+            self.assertEqual(groups[2]["error_reason"], "test (789)")
+            self.assertEqual(groups[2]["error_detail"], {"message": "test (789)"})
+            self.assertEqual(groups[2]["api_keys"], ["sk-diff-code"])
 
 
 if __name__ == "__main__":

@@ -758,7 +758,7 @@ test("rename 来源管理, results mono (none) + line numbers + 6/3 key masking,
 
   // 2. Results invalid keys empty state matches failed models: mono (none)
   const resultsJs = read("js/results.js");
-  assert.match(resultsJs, /if \(!records\.length\) return `<p class="mono-list muted">\(none\)<\/p>`;/);
+  assert.match(resultsJs, /if \(!groups\.length\) return `<p class="mono-list muted">\(none\)<\/p>`;/);
 
   // 3. Results valid keys line numbers: guard hidden clientWidth<=0 & resync on group open
   const lineNumsJs = read("js/line-numbers.js");
@@ -772,8 +772,8 @@ test("rename 来源管理, results mono (none) + line numbers + 6/3 key masking,
   // 5. Results valid keys and invalid keys display masked (前 6 後 3) while copy keeps raw keys
   assert.match(resultsJs, /data-copy-val="\$\{escAttr\(validKeys\.join\("\\n"\)\)\}"/);
   assert.match(resultsJs, /\$\{esc\(validKeys\.map\(maskKey\)\.join\("\\n"\)\)\}/);
-  assert.match(resultsJs, /<span class="inv-key-mono">\$\{esc\(maskKey\(rec\.api_key \|\| ""\)\)\}<\/span>/);
-  assert.match(resultsJs, /const keysToCopy = recs\.map\(\(rec\) => rec\.api_key\)\.join\("\\n"\);/);
+  assert.match(resultsJs, /<span class="inv-key-mono">\$\{esc\(maskKey\(apiKey\)\)\}<\/span>/);
+  assert.match(resultsJs, /const keysToCopy = keys\.join\("\\n"\);/);
 
   // 6. Keys search: remove clear button, add X / Y counter + next-match arrow button + scroll to first line or bottom
   assert.ok(!html.includes('id="ed-keys-search-clear"'), "clear button must be removed");
@@ -796,32 +796,77 @@ test("rename 来源管理, results mono (none) + line numbers + 6/3 key masking,
   assert.match(providersJs, /ta\.scrollTop = Math\.min\(targetTop, maxScrollTop\);/);
 });
 
-test("normalizeMessage ignores parenthesized segments and digits without key/hex special-casing", () => {
+test("results rendering consumes pre-grouped invalid_groups without frontend normalizeMessage and stays compatible with legacy invalid_records", () => {
   const commonJs = read("js/common.js");
-  const start = commonJs.indexOf("function normalizeMessage(");
-  const end = commonJs.indexOf("// Fixed YYYY-MM-DD");
-  const normalizeMessage = new Function(
-    `${commonJs.slice(start, end)}\nreturn normalizeMessage;`,
-  )();
+  const textUtilsJs = read("js/text-utils.js");
+  const resultsJs = read("js/results.js");
+  const mockJson = JSON.parse(read("mock.json"));
 
+  // Frontend no longer duplicates normalizeMessage()
+  assert.ok(!commonJs.includes("function normalizeMessage("));
+
+  // mock.json uses pre-grouped invalid_groups
+  const firstMockResult = Object.values(mockJson.results).find((v) => v.exists).results;
+  assert.ok(Array.isArray(firstMockResult.invalid_groups));
+  assert.equal("invalid_records" in firstMockResult, false);
+
+  const fnStart = resultsJs.indexOf("function resolveInvalidGroups(");
+  const fnEnd = resultsJs.indexOf("// ── Error detail modal");
+  const helperCode = [
+    'const COPY_ICON_SVG = "<svg></svg>";',
+    commonJs.slice(
+      commonJs.indexOf("function esc("),
+      commonJs.indexOf("// Fixed YYYY-MM-DD"),
+    ),
+    textUtilsJs.slice(
+      textUtilsJs.indexOf("function maskKey("),
+      textUtilsJs.indexOf("function maskKeyMobile("),
+    ),
+    resultsJs.slice(fnStart, fnEnd),
+    "return { resolveInvalidGroups, renderInvalidGroups };",
+  ].join("\n");
+  const { resolveInvalidGroups, renderInvalidGroups } = new Function(helperCode)();
+
+  // 1. Pre-grouped invalid_groups preserves distinct groups & total key count
+  const grouped = resolveInvalidGroups({
+    invalid_groups: [
+      {
+        error_code: 402,
+        error_reason: "test (123)",
+        error_detail: { message: "test (123)" },
+        api_keys: ["sk-111111aaaa111", "sk-222222bbbb222"],
+      },
+      {
+        error_code: 401,
+        error_reason: "different cause",
+        error_detail: null,
+        api_keys: ["sk-333333cccc333"],
+      },
+    ],
+  });
+  assert.equal(grouped.length, 2);
   assert.equal(
-    normalizeMessage("Insufficient Balance (request_id: 2a00d4f3-0b91-4c5f-a0f4-344a088e7551)"),
-    "insufficient balance",
+    grouped.reduce((sum, g) => sum + g.api_keys.length, 0),
+    3,
   );
-  assert.equal(
-    normalizeMessage("Insufficient Balance (request_id: 9c54a0a9-2480-48b9-bd66-65dc3e2e1de4)"),
-    "insufficient balance",
-  );
-  assert.equal(
-    normalizeMessage("Error (outer (inner)) 42"),
-    "error <n>",
-  );
-  // Non-ASCII parens and full-width digits are left untouched (ASCII-only rules)
-  assert.equal(normalizeMessage("余额不足（１２３）"), "余额不足（１２３）");
-  // Parens-only messages keep their text so distinct causes do not collapse to ""
-  assert.equal(normalizeMessage("(invalid key)"), "(invalid key)");
-  assert.notEqual(normalizeMessage("(invalid key)"), normalizeMessage("(rate limit)"));
-  // Key fragments and hex IDs outside parens are no longer special-cased
-  assert.equal(normalizeMessage("Invalid key sk-abcxyz"), "invalid key sk-abcxyz");
-  assert.equal(normalizeMessage("Trace deadbeef"), "trace deadbeef");
+  const htmlOut = renderInvalidGroups(grouped);
+  assert.match(htmlOut, /402 · test \(123\)/);
+  assert.match(htmlOut, /401 · different cause/);
+  assert.match(htmlOut, /sk-111\*\*\*111/);
+  assert.match(htmlOut, /sk-222\*\*\*222/);
+  assert.match(htmlOut, /data-copy-val="sk-111111aaaa111\nsk-222222bbbb222"/);
+  assert.equal(renderInvalidGroups([]), '<p class="mono-list muted">(none)</p>');
+
+  // 2. Legacy flat invalid_records still renders safely by exact (code, reason)
+  const legacy = resolveInvalidGroups({
+    invalid_records: [
+      { api_key: "sk-old-1", error_code: 401, error_reason: "bad", error_detail: null },
+      { api_key: "sk-old-2", error_code: 401, error_reason: "bad", error_detail: { message: "bad" } },
+      { api_key: "sk-old-3", error_code: 402, error_reason: "quota", error_detail: null },
+    ],
+  });
+  assert.equal(legacy.length, 2);
+  assert.deepEqual(legacy[0].api_keys, ["sk-old-1", "sk-old-2"]);
+  assert.deepEqual(legacy[0].error_detail, { message: "bad" });
+  assert.deepEqual(legacy[1].api_keys, ["sk-old-3"]);
 });

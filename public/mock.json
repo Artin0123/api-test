@@ -45,42 +45,36 @@
         "api_base": "https://dashscope.aliyuncs.com/compatible-mode",
         "uploaded_at": "2026-05-20T02:15:00Z",
         "valid_keys": ["sk-aaaaaaaaaaaaaaaa", "sk-bbbbbbbbbbbbbbbb"],
-        "invalid_records": [
+        "invalid_groups": [
           {
-            "api_key": "sk-cccccccccccccccc",
-            "error_reason": "Incorrect API key provided: sk-cc**cccc. You can find your API key at https://platform.example.com/account/api-keys. (request id: req-9f8e7d6c5b4a)",
             "error_code": 401,
+            "error_reason": "Incorrect API key provided. You can find your API key at https://platform.example.com/account/api-keys. (request id: req-9f8e7d6c5b4a)",
             "error_detail": {
-              "message": "Incorrect API key provided: sk-cc**cccc. You can find your API key at https://platform.example.com/account/api-keys. (request id: req-9f8e7d6c5b4a)",
+              "message": "Incorrect API key provided. You can find your API key at https://platform.example.com/account/api-keys. (request id: req-9f8e7d6c5b4a)",
               "type": "invalid_request_error",
               "code": "invalid_api_key"
-            }
+            },
+            "api_keys": ["sk-cccccccccccccccc", "sk-dddddddddddddddd"]
           },
           {
-            "api_key": "sk-dddddddddddddddd",
-            "error_reason": "Incorrect API key provided: sk-dd**dddd. You can find your API key at https://platform.example.com/account/api-keys. (request id: req-1a2b3c4d5e6f)",
             "error_code": 401,
-            "error_detail": null
-          },
-          {
-            "api_key": "sk-ffffffffffffffff",
             "error_reason": "Your account has been deactivated. Please contact support.",
-            "error_code": 401,
             "error_detail": {
               "message": "Your account has been deactivated. Please contact support.",
               "type": "account_deactivated",
               "code": "account_deactivated"
-            }
+            },
+            "api_keys": ["sk-ffffffffffffffff"]
           },
           {
-            "api_key": "sk-eeeeeeeeeeeeeeee",
-            "error_reason": "余额不足，请充值后重试",
             "error_code": 402,
+            "error_reason": "余额不足，请充值后重试",
             "error_detail": {
               "message": "余额不足，请充值后重试",
               "type": "insufficient_quota",
               "code": "402"
-            }
+            },
+            "api_keys": ["sk-eeeeeeeeeeeeeeee"]
           }
         ],
         "proven_working_models": ["qwen-max", "qwen-plus"],

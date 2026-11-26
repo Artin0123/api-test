@@ -14,35 +14,28 @@
 
 - **實作陷阱**：早期先執行 `error_body = err[:512]` 再解析，導致超過 512 字元的 JSON（如 OpenAI 401 回應）被切斷而 `json.loads` 失敗、畫面只剩半截原始字串。改為在錯誤本文仍完整時先解析成結構化 `error_detail`，再將其中**每個欄位**限制上限 512 字元；讀取舊版 checkpoint 缺少 `error_detail` 時退回解析 `error_body`／`error`。
 
-### 1.3 分組與去重鍵：`error_code` ＋ 正規化訊息
+### 1.3 分組與去重鍵：`error_code` ＋ 正規化訊息（寫入期整合）
 
 **問題**：供應商常在錯誤訊息的括號附註中嵌入每次請求不同的追蹤資訊（如 `Insufficient Balance (request_id: 2a00d4f3-0b91-4c5f-a0f4-344a088e7551)`）或數值，逐字比對會讓每把 Key 各自成組，只比對 `error_code` 則會把同狀態碼的不同原因誤併；早期針對 Key 片段與 8 位以上 hex ID 的特例規則無法涵蓋帶連字號的 UUID 等常見格式。
 
-**決策**：`normalize_message()`（Python）與 `normalizeMessage()`（JS）先忽略 ASCII 括號片段 `(...)`（支援巢狀；若移除後無剩餘文字則保留原文，避免整段都在括號內的不同原因誤併），再將 ASCII 數字 `[0-9]+` 換為 `<n>`、轉小寫並摺疊空白後比對；移除過於特例的 Key 片段與長 hex ID 遮蔽規則，亦不做非 ASCII 的額外篩選。
+**決策**：統一由 `async_test_keys.py` 的 `normalize_message()` 於寫入前計算分組鍵：先忽略 ASCII 括號片段 `(...)`（支援巢狀；若移除後無剩餘文字則保留原文，避免整段都在括號內的不同原因誤併），再將 ASCII 數字 `[0-9]+` 換為 `<n>`（明確不用 `\d`，避免誤處理全形數字）、轉小寫並摺疊空白後比對；移除過於特例的 Key 片段與長 hex ID 遮蔽規則，亦不做非 ASCII 的額外篩選。
 
 - **不採用「取前 X 字元」的原因**：動態片段位置不固定，縮短 X 又會誤併開頭相同的不同原因（如 `deactivated` 與 `suspended`）。
 - **可接受副作用**：僅差在括號附註或數字的兩種原因（如 `100/min` 與 `1000/min`）會合併為同一組。
 
-### 1.4 保留各自 `error_reason`，僅對 `error_detail` 去重
+### 1.4 寫入期直接整合為 `invalid_groups`，移除雙語同步負擔
 
-覆寫整組 `error_reason` 會永久抹除同組其他失敗原因。單一供應商 66 把 Key 實測顯示：保留各自 `error_reason` ＋ 對多欄位物件 `error_detail` 去重（13,717 bytes），僅比全部覆寫多 1,736 bytes（佔 KV 單值上限 25 MB 的 0.0069%），並較完全不去重（22,816 bytes）省下近 40% 空間。
+早期採「Python 僅去重 `error_detail`、前端再以同套規則對扁平 `invalid_records` 分組」的兩段式設計，但儲存中仍為每把失敗 Key 重複保存 `error_reason`（前端實務上只展示每組代表訊息，並未逐 Key 呈現各自原文），且須長期在 Python 與 JS 兩端手動維護逐位元組一致的正則規則。
 
-### 1.5 跨語言正規化差異與相容限制
+**決策**：`async_test_keys.py` 直接輸出預先整合好的 `invalid_groups: [{ error_code, error_reason, error_detail, api_keys: [...] }]`：
+- **同規則組內去重**：落入相同 `(error_code, normalize_message(error_reason))` 的第 2 把以後 Key（例如 `test (123)` 與 `test (456)`），僅加入該組 `api_keys`，不再重複保存各自的 `error_reason` 與 `error_detail`（若首筆 Key 無結構化 `error_detail` 而同組後續 Key 有，則自動補上）。
+- **不同原因各自獨立保留**：不同狀態碼或正規化後不同的錯誤各自成為獨立群組，完整保留各自的 `error_reason`、`error_detail` 與 `api_keys`。
+- **單一真相來源與相容過渡**：移除前端 `public/js/common.js` 的 `normalizeMessage()`；Worker `POST /api/results`（對帳 `dead_keys` 前自動展開 `invalid_groups`）與前端 `resolveInvalidGroups()` 皆向下相容舊版已存的扁平 `invalid_records`。
+- **承受代價**：若日後調整 `normalize_message()` 規則，已儲存的舊 `invalid_groups` 須待下次重跑才會依新規則重新分組；同組內第 2 把以後 Key 各自的括號附註（如個別 `request_id`）不再留存。
 
-Python 負責寫入時保留哪筆 `error_detail`，JS 負責渲染時即時分組（讓 KV 內舊結果不需重跑即可套用新規則）。兩端規則必須同步，且須避開兩個引擎的語法差異：
+### 1.5 顯示截斷與 `error_code` 來源對齊
 
-| 語法 | Python `re`                           | JavaScript `RegExp`            | 實測差異                               |
-| ---- | ------------------------------------- | ------------------------------ | -------------------------------------- |
-| `\d` | 匹配全形數字 `１２３４`               | 僅匹配 ASCII `0-9`             | 中文訊息含全形數字時兩端遮蔽結果相反   |
-| `\b` | CJK 算 word 字元，`码abcdef12` 無邊界 | CJK 不算 word 字元，該處有邊界 | 中文後緊接 hex ID 時兩端遮蔽範圍不一致 |
-
-- **解法**：兩邊皆改用明確 ASCII 字元類別 `[0-9]+` 與 `\([^()]*\)`（不依賴 `\d`、`\b` 或 lookbehind）。
-- **不用 lookbehind `(?<!...)`**：Safari 16.4 以下版本會在解析期直接報錯導致整份 `app.js` 無法執行，遠高於其餘程式碼要求的 Safari 13.1 門檻。
-- **不共用的原因與容錯**：專案維持無建置步驟，無法共用模組；若兩邊規則暫時不同步，前端在找不到對應 `error_detail` 時會退回以該組錯誤訊息組成 `{message}`，確保 📋 詳情視窗仍有原文可看。
-
-### 1.6 顯示截斷與 `error_code` 來源對齊
-
-群組標題截斷至 120 字元（完整原文置於 `title` 與詳情視窗），Python 端將 `error_reason` 壓在 200 字元並去除換行。進入備援說明分支時，`error_code` 必須取該備援文字自身的狀態碼，避免併發下先 429 後 401 時顯示成 `429 · ... 401`。
+群組標題截斷至 120 字元（完整原文置於 `title` 與詳情視窗），Python 端將 `error_reason` 壓在 200 字元並去除換行。進入備援說明分支時，`error_code` 必須取該備援文字自身的狀態碼，避免併發下先 429 後 401 時顯示成 `429 · ... 401`。若該群組無結構化 `error_detail` 但標題因超長被截斷，前端仍會以 `{ message: fullReason }` 呈現 📋 詳情視窗。
 
 ---
 
@@ -171,7 +164,7 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 | 安全標頭位置                | Worker 出口統一附加                                                                    | 多一層包裝（因 `_headers` 對 `_worker.js` 無效）                                                            |
 | `app_settings` 並發         | 樂觀鎖 `version` ＋ 409；`proxy_test_models` 獨立拆鍵                                  | 仍存在毫秒級競爭窗，但不再靜默覆蓋；切換測試模型不再誤遞增 `version`                                        |
 | `dead_keys` 並發與生命週期  | 單一 KV 陣列、每日結果依 `fp` 對帳 ＋ 刪卡清理                                         | 不保留已恢復歷史；刪卡與刪除金鑰時由 `POST /api/settings` 同步掃除並交棒 `error_detail`                     |
-| 錯誤分組與樣本裁切          | 正規化訊息去重；樣本各限 2048 字元掐頭留尾                                             | 僅數字不同的原因會合併；超長回應中段省略；Python／JS 正規化須手動同步                                       |
+| 錯誤分組與樣本裁切          | Python 寫入期依正規化訊息整合為 `invalid_groups`；樣本各限 2048 字元掐頭留尾           | 僅括號附註或數字不同的原因會合併並僅保留首筆代表訊息；改規則須待下次重跑生效；超長回應中段省略               |
 | 單一 Key 測試次數           | 純非串流連跑兩輪；`Ctrl+C` 本機斷點＋全局 `run-status`                                 | 單 Key 服務商請求數加倍；正常跑完不寫進度檔，改靠全局執行狀態指示與 90 分鐘過期保底                         |
 | 儲存後端預設值              | 未填 `STORAGE_BACKEND` ＝ `d1`                                                         | KV 模式隱藏並停用「轮询转发」與「请求记录」（回 `503 PROXY_DISABLED`）                                      |
 | `store`、`key_state` 與日誌 | `store` 存 JSON、`key_state` 存帳本、`proxy_logs` 存轉發日誌（上限 1,980 筆）          | 全透過 `db.batch()` 交易執行；`proxy_logs` 不建次要索引以消除寫入放大，列表查詢掃描最多 1,980 列            |

@@ -142,7 +142,11 @@ function renderProviderResult({ provider, host, resultData }) {
 
 function renderResultBody(r) {
   const validKeys = r.valid_keys || [];
-  const invalidRecs = r.invalid_records || [];
+  const invalidGroups = resolveInvalidGroups(r);
+  const invalidKeyCount = invalidGroups.reduce(
+    (sum, g) => sum + g.api_keys.length,
+    0,
+  );
   const provenModels = r.proven_working_models || [];
   const failedModels = r.failed_models || [];
   const modelPerf = r.model_performance || {};
@@ -188,9 +192,9 @@ function renderResultBody(r) {
     <div class="result-section">
       <div class="section-title">
         失效 Key
-        <span class="badge badge-fail">${invalidRecs.length}</span>
+        <span class="badge badge-fail">${invalidKeyCount}</span>
       </div>
-      ${renderInvalidGroups(invalidRecs)}
+      ${renderInvalidGroups(invalidGroups)}
     </div>
   `;
 }
@@ -257,54 +261,80 @@ function renderPerfTable(modelPerf) {
 }
 
 // ── Invalid key groups ───────────────────────────────────────────────────
-function renderInvalidGroups(records) {
-  if (!records.length) return `<p class="mono-list muted">(none)</p>`;
-
-  // Group by error_code + normalized message. Raw text would split one cause across
-  // every key (providers embed the key fragment in the message); error_code alone
-  // would merge two genuinely different causes sharing a code.
-  const groups = new Map();
-  for (const rec of records) {
-    const reason = rec.error_reason || "未知原因";
-    const groupKey = `${rec.error_code ?? ""}|${normalizeMessage(reason)}`;
-    if (!groups.has(groupKey)) groups.set(groupKey, []);
-    groups.get(groupKey).push(rec);
+// Results written by async_test_keys.py already group invalid keys into
+// `invalid_groups` at write time (single source of truth). Legacy payloads
+// still carrying flat `invalid_records` fall back to exact (code, reason) groups.
+function resolveInvalidGroups(r) {
+  if (Array.isArray(r?.invalid_groups)) {
+    return r.invalid_groups
+      .filter((g) => g && Array.isArray(g.api_keys))
+      .map((g) => ({
+        error_code: g.error_code ?? null,
+        error_reason: g.error_reason || "未知原因",
+        error_detail: g.error_detail || null,
+        api_keys: g.api_keys.filter((k) => typeof k === "string" && k),
+      }))
+      .filter((g) => g.api_keys.length > 0);
   }
+  const legacy = Array.isArray(r?.invalid_records) ? r.invalid_records : [];
+  const byKey = new Map();
+  for (const rec of legacy) {
+    if (!rec || typeof rec.api_key !== "string" || !rec.api_key) continue;
+    const errorCode = rec.error_code ?? null;
+    const reason = rec.error_reason || "未知原因";
+    const groupKey = `${errorCode ?? ""}|${reason}`;
+    let group = byKey.get(groupKey);
+    if (!group) {
+      group = {
+        error_code: errorCode,
+        error_reason: reason,
+        error_detail: rec.error_detail || null,
+        api_keys: [],
+      };
+      byKey.set(groupKey, group);
+    } else if (!group.error_detail && rec.error_detail) {
+      group.error_detail = rec.error_detail;
+    }
+    group.api_keys.push(rec.api_key);
+  }
+  return Array.from(byKey.values());
+}
 
-  return Array.from(groups.values())
-    .map((recs) => {
-      // Every record keeps its own message; the group shows the first one.
-      const reason = recs[0].error_reason || "未知原因";
-      const items = recs
+function renderInvalidGroups(groups) {
+  if (!groups.length) return `<p class="mono-list muted">(none)</p>`;
+
+  return groups
+    .map((group) => {
+      const reason = group.error_reason || "未知原因";
+      const keys = group.api_keys || [];
+      const items = keys
         .map(
-          (rec) => `<div class="inv-key-item">
-        <span class="inv-key-mono">${esc(maskKey(rec.api_key || ""))}</span>
+          (apiKey) => `<div class="inv-key-item">
+        <span class="inv-key-mono">${esc(maskKey(apiKey))}</span>
       </div>`,
         )
         .join("");
 
-      // Only one record per cause carries error_detail (the rest are nulled by dedup).
-      const withDetail = recs.find((rec) => rec.error_detail);
-      const errorCode = recs[0].error_code ?? null;
+      const errorCode = group.error_code ?? null;
       const fullReason = truncate(reason, Infinity);
       const shownReason = truncate(reason);
       const title =
         errorCode != null ? `${errorCode} · ${shownReason}` : shownReason;
-      // When no record in the group carries a detail, still offer the modal if the
-      // title had to be cut — reading the whole message is the point of the button.
+      // When no structured detail is stored on the group, still offer the modal if
+      // the title had to be cut — reading the whole message is the point of the button.
       const detail =
-        withDetail?.error_detail ??
+        group.error_detail ??
         (shownReason !== fullReason ? { message: fullReason } : null);
       const detailBtn = detail
         ? `<button class="btn btn-ghost btn-sm" type="button" title="查看错误详情" aria-label="查看错误详情"
-             data-errdetail="${escAttr(JSON.stringify({ error_code: withDetail?.error_code ?? errorCode, error_detail: detail }))}">📋</button>`
+             data-errdetail="${escAttr(JSON.stringify({ error_code: errorCode, error_detail: detail }))}">📋</button>`
         : "";
 
-      const keysToCopy = recs.map((rec) => rec.api_key).join("\n");
+      const keysToCopy = keys.join("\n");
       return `<div class="inv-group">
       <div class="inv-group-header" tabindex="0" role="button" aria-expanded="false">
         <span class="inv-group-title" title="${escAttr(reason)}">${esc(title)}</span>
-        <span class="badge badge-fail">${recs.length}</span>
+        <span class="badge badge-fail">${keys.length}</span>
         ${detailBtn}
         <button class="btn btn-ghost btn-xs btn-icon copy-btn" data-copy-val="${escAttr(keysToCopy)}" type="button" title="复制本组全部 KEY" aria-label="复制本组全部 KEY">${COPY_ICON_SVG}</button>
         <span class="inv-group-toggle">▼</span>
