@@ -107,7 +107,7 @@ docs/                   规范快照、扩展计划与决策记录
 
 | 网页「设定」栏位 | 用途 |
 |---|---|
-| `代理转发密码` | 外部客户端调用 `/proxy/{别名}` 的认证密码；须与 `ADMIN_PASSWORD` 不同 |
+| `代理转发密钥` | 外部客户端调用 `/proxy/{别名}` 的认证密钥；须与 `ADMIN_PASSWORD` 不同 |
 | `失败禁用门槛` | 连续失败几次后禁用密钥，默认为 3 |
 | `最多重试次数` | 失败后最多换几把密钥重试（上限 3），默认为 3 |
 | `上游超时 (ms)` | 等待上游首字节响应标头的超时毫秒数（1000～600000），默认为 120000 |
@@ -133,7 +133,7 @@ docs/                   规范快照、扩展计划与决策记录
 
 转发密码支持通过 `Authorization: Bearer`、`x-api-key` 或 `x-goog-api-key` 传递；携带 `ADMIN_PASSWORD` 一律返回 401。
 
-> 必须已在网页「设定」填好 `代理转发密码`（且 `STORAGE_BACKEND=d1`），`/proxy/*`、「轮询转发」与「请求记录」才会启用，否则回传 503 提示所缺配置。
+> 必须已在网页「设定」填好 `代理转发密钥`（且 `STORAGE_BACKEND=d1`），`/proxy/*`、「轮询转发」与「请求记录」才会启用，否则回传 503 提示所缺配置。
 
 ### 1.3 来源管理的密钥工具
 
@@ -147,8 +147,8 @@ docs/                   规范快照、扩展计划与决策记录
 ### 2. 配置 GitHub Actions 与填写设定
 
 1. 在仓库 Settings → Secrets 添加 `PAGES_URL`（如 `https://xxx.pages.dev`）与 `ADMIN_PASSWORD`。
-2. 登录网页后，在「来源管理」添加 Provider：填入 `api_base`（例如 `https://api.openai.com`）、`测试路径`（`openai` / `anthropic` 必填，例如 `/v1/chat/completions`）、Keys（每行一把，至少保留一把）与 Models（英文逗号分隔；系统保存时会自动清理多余空白与空行）。可选填 `Extra Body`、`Custom Headers`（同名覆盖默认标头）与 `Max Concurrency`。
-3. 点击顶部栏「设定」填入 Discord Webhook URL（浏览器端测试通知受 CSP `connect-src` 限制仅放行 `discord.com` 与 `discordapp.com`，使用自架代理域名需同步更新 `_worker.js`）、GitHub Actions URL（设定后启用「测试结果」右上角「立即执行 / 查看记录 ↗」按钮），以及代理转发密码与重试参数。
+2. 登录网页后，在「来源管理」添加 Provider：填入 `API Base URL`（例如 `https://api.openai.com`）、`测试路径`（`openai` / `anthropic` 必填，例如 `/v1/chat/completions`）、`API Keys`（每行一把，上限 999 把）与 `模型`（一行一个或英文逗号分隔，上限 999 个；系统保存时会自动转为一行一个并清理多余空白与重复项）。可选填 `额外请求体`、`请求头`（同名覆盖默认标头）与 `最大并发`。
+3. 点击顶部栏「设定」填入 Discord Webhook URL（浏览器端测试通知受 CSP `connect-src` 限制仅放行 `discord.com` 与 `discordapp.com`，使用自架代理域名需同步更新 `_worker.js`）、GitHub Actions URL（设定后启用「测试结果」右上角「立即执行 / 查看记录 ↗」按钮），以及代理转发密钥与重试参数。
 4. 在「测试结果」点击「立即执行 / 查看记录 ↗」手动触发 GitHub Actions workflow，或等待每日定时任务（UTC 00:00）完成（执行期间全局标题旁显示 `⏳ 执行中`）；完成后至「测试结果」与「失效密钥」查看自动汇总与对账结果。
 
 ## 认证与环境变量一览
@@ -173,7 +173,7 @@ pip install aiohttp && python async_test_keys.py
 
 # 2. 本地启动 Pages（KV 模式）或带本地 D1 调试轮询转发
 npm run dev       # 默认绑定 STORAGE_BACKEND=kv
-npm run dev:d1    # 本地 D1（需在根目录 .dev.vars 配置 ADMIN_PASSWORD；代理转发密码在前端「设定」中填写）
+npm run dev:d1    # 本地 D1（需在根目录 .dev.vars 配置 ADMIN_PASSWORD；代理转发密钥在前端「设定」中填写）
 
 # 3. 离线开发 UI（免登录，读取 public/mock.json）
 # 浏览器打开 http://127.0.0.1:8788/?mock

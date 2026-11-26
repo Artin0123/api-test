@@ -221,7 +221,7 @@ flowchart TD
 
 | 鍵名／資料表 | 寫入端與讀取端 | 具體 JSON 結構／表欄位 |
 |---|---|---|
-| `app_settings`（JSON） | **寫**：前端「`来源管理`」「`设定`」<br>**讀**：前端、Python 腳本、GHA 通知、轉發快照、失效密鑰對帳 | `{ providers: [...], github_url, discord_webhook_url, proxy_password, proxy_fail_threshold, proxy_max_retries, proxy_upstream_timeout_ms, version: <遞增整數> }`（舊版 `ai_gateway_*` 若存在則原樣保留於底層供回滾，不對外輸出）。每個 `provider` 含 `enabled`、`provider_type`、`api_base`（限 `https://` 或本機 loopback）、`test_path`（`openai`/`anthropic` 必填）、`keys`（`\n` 分隔）、`models`（`,` 分隔）、`extra_body`、`custom_headers`（`[{key, value}]`）、`max_concurrency`，及選填 `alias`。 |
+| `app_settings`（JSON） | **寫**：前端「`来源管理`」「`设定`」<br>**讀**：前端、Python 腳本、GHA 通知、轉發快照、失效密鑰對帳 | `{ providers: [...], github_url, discord_webhook_url, proxy_password, proxy_fail_threshold, proxy_max_retries, proxy_upstream_timeout_ms, version: <遞增整數> }`（舊版 `ai_gateway_*` 若存在則原樣保留於底層供回滾，不對外輸出）。每個 `provider` 含 `enabled`、`provider_type`、`api_base`（限 `https://` 或本機 loopback）、`test_path`（`openai`/`anthropic` 必填）、`keys`（`\n` 分隔）、`models`（`\n` 分隔）、`extra_body`、`custom_headers`（`[{key, value}]`）、`max_concurrency`，及選填 `alias`。 |
 | `proxy_test_models`（JSON） | **寫**：前端「`轮询转发`」按下測試時平行呼叫 `/api/proxy/test-model`（或 `/api/proxy/test` 帶新 `model`）<br>**讀**：轉發快照 | `{ [fp]: model }`（獨立於 `app_settings`，不影響 `app_settings.version`）。 |
 | `test_run_status`（JSON） | **寫**：`async_test_keys.py` 啟動時（`POST /api/run-status`）<br>**刪**：腳本 `finally`、GHA `if: always()` 或 `GET` 超過 90 分鐘惰性刪除<br>**讀**：前端「`测试结果`」 | `{ started_at }`（單一全域執行中旗標）。本機單獨中斷才另外在工作目錄產出 `checkpoint.json`。 |
 | `results:{fp}`（JSON） | **寫**：`async_test_keys.py` 上傳（後端補 `uploaded_at`）<br>**讀**：前端「`测试结果`」 | `{ provider_type, api_base, uploaded_at, valid_keys: [...], invalid_groups: [{ error_code, error_reason, error_detail, api_keys: [...] }], proven_working_models: [...], failed_models: [...], model_performance: { [model]: { sample_count, content_ever_seen, has_thinking_ratio, avg_total, timeout_count, total_tested, timeout_rate, answer_verified, sample } } }`。 |
@@ -249,7 +249,7 @@ flowchart TD
 | `POST /api/login` | 瀏覽器登入遮罩按「`登入`」 | 明文 `ADMIN_PASSWORD`（Body） | 驗證密碼並簽發 30 天 `atk_session` HttpOnly Cookie（`SameSite=Strict; Path=/api`）。 |
 | `POST /api/logout` | 瀏覽器點頂部「`登出`」 | 無（清除 Cookie） | 回傳 `Max-Age=0` 的 `Set-Cookie` 讓瀏覽器清除憑證。 |
 | `GET /api/settings` | ① 網頁載入啟動驗證、切換「`来源管理`」與其他分頁初始化<br>② `async_test_keys.py` 啟動巡檢<br>③ GHA 通知步驟 | 管理認證 | 讀取 `app_settings`（包含 `providers`、`github_url`、`discord_webhook_url`、轉發設定、`version`，並主動剝除底層保留之舊 `ai_gateway_*`）。 |
-| `POST /api/settings` | **僅前端介面 4 種操作會呼叫**：<br>①「`设定`」彈窗按「`储存`」<br>② 編輯器新增／編輯服務商按「`储存`」<br>③ 卡片按「`删除`」確認<br>④ 勾選多張卡片按「`启用选中`」／「`停用选中`」 | 管理認證（＋選填 `version` 樂觀鎖） | 驗證 `provider_type`、`api_base`（限 `https://` 或本機 loopback，禁內網 IP 與路徑穿越）、別名、测试路径、每家 1～999 把 Key、無重複 `(provider_type, api_base)` 與代理密碼不撞 `ADMIN_PASSWORD`；以 D1 `db.batch()` 原子寫入 `app_settings`、刪除已移除卡片的 `results:{fp}` 與 `proxy_test_models[fp]`、掃除並交棒 `dead_keys` 並精準同步 `key_state` 列。 |
+| `POST /api/settings` | **僅前端介面 4 種操作會呼叫**：<br>①「`设定`」彈窗按「`储存`」<br>② 編輯器新增／編輯服務商按「`储存`」<br>③ 卡片按「`删除`」確認<br>④ 勾選多張卡片按「`启用选中`」／「`停用选中`」 | 管理認證（＋選填 `version` 樂觀鎖） | 驗證 `provider_type`、`api_base`（限 `https://` 或本機 loopback，禁內網 IP 與路徑穿越）、別名、测试路径、每家 1～999 把 Key、1～999 個模型、無重複 `(provider_type, api_base)` 與代理密碼不撞 `ADMIN_PASSWORD`；以 D1 `db.batch()` 原子寫入 `app_settings`、刪除已移除卡片的 `results:{fp}` 與 `proxy_test_models[fp]`、掃除並交棒 `dead_keys` 並精準同步 `key_state` 列。 |
 | `GET /api/results?fp=...` | 前端「`测试结果`」分頁為每家服務商平行拉取 | 管理認證 | 讀取 `results:{fp}` 回傳最新報告（含明文 Key 供複製）。 |
 | `POST /api/results` | `async_test_keys.py` 測完單一服務商時上傳 | 管理認證 | **一次做三件事**：① 寫入 `results:{fp}`（加 `uploaded_at`）、② 以 `fp` 觸發 `dead_keys` 雙向對帳、③ D1 模式下把 `valid_keys` 在 `key_state` 解除禁用與歸零失敗次數。 |
 | `GET /api/run-status` | 前端「`测试结果`」分頁與 `GET /api/results` 平行查詢 | 管理認證 | 讀取全域 `test_run_status`；若距 `started_at` 超過 **90 分鐘** 則當場惰性刪除並回傳 `{ running: false, expired: true }`。 |
@@ -408,7 +408,7 @@ flowchart TD
 
 #### 三、其餘重要跨端規則精要
 
-- **全站統一圖示複製按鈕**（`public/app.js`）：五個分頁裡所有複製動作（包含「`测试结果`」的有效 Key、有效模型、無效分組，「`失效密钥`」清單、「`轮询转发`」的轉發網址與金鑰小卡，以及「`请求记录`」表格與詳情彈窗）**一律共用同一個 `COPY_ICON_SVG` 圖示按鈕（`.copy-btn.btn-icon`）與 [`copyText()`](../public/app.js)**（優先 Clipboard API，失敗自動退回建立隱藏 `textarea` ＋ `execCommand("copy")`，統一切換綠色勾勾 1.5 秒）。
+- **全站統一圖示複製按鈕**（`public/app.js`）：五個分頁裡所有複製動作（包含「`测试结果`」`API Keys` 的 `2XX` 與失效分組卡片、`模型` 的 `有效`／`失效` 卡片，「`失效密钥`」清單、「`轮询转发`」的轉發網址與金鑰小卡，以及「`请求记录`」表格與詳情彈窗）**一律共用同一個 `COPY_ICON_SVG` 圖示按鈕（`.copy-btn.btn-icon`）與 [`copyText()`](../public/app.js)**（優先 Clipboard API，失敗自動退回建立隱藏 `textarea` ＋ `execCommand("copy")`，統一切換綠色勾勾 1.5 秒）。
 - **嚴格 CSP 與安全防線**（`public/_worker.js` ＋ `boot.js` ＋ `app.js`）：安全標頭全數於 `public/_worker.js` 出口統一附加；`script-src 'self'`（主題腳本獨立為 `boot.js`）、`style-src 'self'` 禁止任何 `style=""`、`connect-src` 僅放行自身與 `discord.com`／`discordapp.com`。
 - **測試引擎關鍵細節**（`async_test_keys.py` ＋ `app.js`）：
   - 全程採用**純非串流**請求（`stream=False`／Google `:generateContent`），`MAX_CONCURRENCY = 2`、`TOTAL_TIMEOUT = 20s`、`MAX_OUTPUT_TOKENS = 512`（單金鑰服務商連測 2 輪，間隔 `2.0` 秒）。

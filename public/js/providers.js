@@ -534,6 +534,7 @@ function providersEqual(a, b) {
 }
 
 const MAX_PROVIDER_KEYS = 999;
+const MAX_PROVIDER_MODELS = 999;
 const FRONTEND_PROXY_ALIAS_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 function hasFrontendPathTraversal(rawPath) {
@@ -657,11 +658,17 @@ async function saveEditor() {
     );
   }
   if (!models.trim()) return failValidation("请填写至少一个模型名");
+  const modelCount = splitModels(models).length;
+  if (modelCount > MAX_PROVIDER_MODELS) {
+    return failValidation(
+      `最多只能保存 ${MAX_PROVIDER_MODELS} 个模型（当前 ${modelCount} 个）`,
+    );
+  }
   if (extraBodyRaw) {
     try {
       JSON.parse(extraBodyRaw);
     } catch {
-      return failValidation("Extra Body 不是有效的 JSON");
+      return failValidation("额外请求体不是有效的 JSON");
     }
   }
   if (invalidHeaders.length) {
@@ -672,7 +679,7 @@ async function saveEditor() {
   if (maxConcurrencyRaw !== "") {
     const n = parseInt(maxConcurrencyRaw, 10);
     if (!Number.isInteger(n) || n < 1) {
-      return failValidation("Max Concurrency 必须是正整数");
+      return failValidation("最大并发必须是正整数");
     }
     maxConcurrency = n;
   }

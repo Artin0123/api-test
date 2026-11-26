@@ -212,35 +212,13 @@ function bindEvents() {
     if (e.target.dataset.closeModal === "logdetail") closeLogDetail();
   });
 
-  // Result body delegated scroll (capture phase — scroll doesn't bubble from textarea)
-  dom.resultsBody.addEventListener(
-    "scroll",
-    (e) => {
-      if (
-        e.target.tagName === "TEXTAREA" &&
-        e.target.closest(".result-lined-editor")
-      ) {
-        syncLineNums(e.target);
-      }
-    },
-    true,
-  );
-
   // Result group open & performance table sorting — delegated
   const toggleResultGroupHeader = (header) => {
     const g = header.closest(".result-group");
     if (!g) return;
     const open = g.classList.toggle("open");
     header.setAttribute("aria-expanded", String(open));
-    if (open) {
-      g.querySelectorAll(".result-lined-editor textarea").forEach(syncLineNums);
-    }
   };
-  window.addEventListener("resize", () => {
-    dom.resultsBody
-      .querySelectorAll(".result-group.open .result-lined-editor textarea")
-      .forEach(syncLineNums);
-  });
   const toggleInvGroupHeader = (invHeader) => {
     const g = invHeader.closest(".inv-group");
     if (!g) return;

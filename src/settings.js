@@ -185,9 +185,9 @@ function splitUniqueDelimited(raw, splitRe) {
   return out;
 }
 
-/** Normalize comma/newline-separated model names into canonical deduplicated CSV form. */
+/** Normalize comma/newline-separated model names into canonical deduplicated LF form. */
 function normalizeModelsString(raw) {
-  return splitUniqueDelimited(raw, /[,\r\n]+/).join(",");
+  return splitUniqueDelimited(raw, /[,\r\n]+/).join("\n");
 }
 
 /** Normalize newline-separated API keys into canonical deduplicated LF form. */
@@ -292,6 +292,7 @@ function normalizeProxyTestModels(raw) {
 }
 
 const MAX_PROVIDER_KEYS = 999;
+const MAX_PROVIDER_MODELS = 999;
 
 function validateProviderKeys(providers) {
   for (let i = 0; i < providers.length; i++) {
@@ -312,11 +313,12 @@ function validateProviderModels(providers) {
   for (let i = 0; i < providers.length; i++) {
     const p = providers[i];
     if (!p || typeof p !== "object") continue;
-    if (typeof p.models !== "string" || !providerModels(p).length) {
-      return `providers[${i}] 没有任何模型；至少要保留一个模型`;
+    const models = typeof p.models === "string" ? providerModels(p) : [];
+    if (models.length > MAX_PROVIDER_MODELS) {
+      return `providers[${i}] 最多只能保存 ${MAX_PROVIDER_MODELS} 个模型（当前 ${models.length} 个）`;
     }
-    if (/[\r\n]/.test(p.models)) {
-      return `providers[${i}].models 格式不正确：请以逗号分隔`;
+    if (!models.length) {
+      return `providers[${i}] 没有任何模型；至少要保留一个模型`;
     }
   }
   return null;

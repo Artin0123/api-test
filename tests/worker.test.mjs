@@ -1778,7 +1778,7 @@ test("settings deduplicate keys/models preserving first occurrence and reject mi
   assert.equal(got.status, 200);
   assert.equal(got.data.storage_backend, "d1");
   assert.equal(got.data.settings.providers[0].keys, "k-first\nk-second\nk-third");
-  assert.equal(got.data.settings.providers[0].models, "gpt-4o,gpt-4.1,o3,claude-3-7");
+  assert.equal(got.data.settings.providers[0].models, "gpt-4o\ngpt-4.1\no3\nclaude-3-7");
 
   const proxyState = await asJson(
     await request(env, "/api/proxy/state", { headers: adminHeaders() }),
@@ -1813,6 +1813,23 @@ test("settings enforce at most 999 unique keys per provider", async () => {
 
   const tooManyRes = await postSettings(env, [
     provider({ alias: "limit-too-many", keys: makeKeys(1000) }),
+  ]);
+  assert.equal(tooManyRes.status, 400);
+  assert.match(tooManyRes.data.error, /999/);
+});
+
+test("settings enforce at most 999 unique models per provider", async () => {
+  const env = makeEnv();
+  const makeModels = (n) =>
+    Array.from({ length: n }, (_, i) => `model-limit-${i + 1}`).join("\n");
+
+  const okRes = await postSettings(env, [
+    provider({ alias: "model-limit-ok", models: makeModels(999) }),
+  ]);
+  assert.equal(okRes.status, 200);
+
+  const tooManyRes = await postSettings(env, [
+    provider({ alias: "model-limit-too-many", models: makeModels(1000) }),
   ]);
   assert.equal(tooManyRes.status, 400);
   assert.match(tooManyRes.data.error, /999/);

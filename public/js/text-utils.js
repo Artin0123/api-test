@@ -13,9 +13,9 @@ function splitUniqueDelimited(raw, splitRe) {
 }
 
 // Accepts comma-separated and/or newline-separated model names; trims items,
-// drops empties, deduplicates keeping first occurrence, and joins with commas.
+// drops empties, deduplicates keeping first occurrence, and joins with newlines.
 function normalizeModels(raw) {
-  return splitUniqueDelimited(raw, /[,\r\n]+/).join(",");
+  return splitUniqueDelimited(raw, /[,\r\n]+/).join("\n");
 }
 
 function normalizeKeys(raw) {

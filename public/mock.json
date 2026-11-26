@@ -8,7 +8,7 @@
         "alias": "dashscope",
         "api_base": "https://dashscope.aliyuncs.com/compatible-mode",
         "keys": "sk-aaaaaaaaaaaaaaaa\nsk-bbbbbbbbbbbbbbbb\nsk-cccccccccccccccc\nsk-dddddddddddddddd\nsk-eeeeeeeeeeeeeeee\nsk-ffffffffffffffff\nsk-gggggggggggggggg\nsk-hhhhhhhhhhhhhhhh\nsk-iiiiiiiiiiiiiiii\nsk-jjjjjjjjjjjjjjjj\nsk-kkkkkkkkkkkkkkkk",
-        "models": "qwen-max,qwen-plus,qwen-turbo",
+        "models": "qwen-max\nqwen-plus\nqwen-turbo",
         "custom_headers": [
           { "key": "HTTP-Referer", "value": "https://example.com" }
         ]
@@ -27,7 +27,7 @@
         "provider_type": "google",
         "api_base": "https://generativelanguage.googleapis.com",
         "keys": "AIza-mockkey-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-        "models": "gemini-2.5-pro,gemini-2.0-flash"
+        "models": "gemini-2.5-pro\ngemini-2.0-flash"
       }
     ],
     "github_url": "https://github.com/owner/repo/actions/workflows/main.yml",

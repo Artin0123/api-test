@@ -93,12 +93,6 @@ async function loadResults() {
 
     dom.resultsBody.innerHTML = withResults.map(renderProviderResult).join("");
     dom.resultsBody.classList.remove("hidden");
-    // Seed line numbers in result copy blocks
-    dom.resultsBody
-      .querySelectorAll(".result-lined-editor textarea")
-      .forEach(function (textarea) {
-        syncLineNums(textarea);
-      });
   } catch (err) {
     if (reqId !== state.reqSeq.results) return;
     dom.resultsError.textContent = `读取失败：${err.message}`;
@@ -154,47 +148,29 @@ function renderResultBody(r) {
   return `
     <div class="result-section">
       <div class="section-title">
-        有效 Key
-        <span class="badge badge-ok">${validKeys.length}</span>
-        <button class="btn btn-ghost btn-xs btn-icon copy-btn" data-copy-val="${escAttr(validKeys.join("\n"))}" type="button" title="复制全部有效 Key" aria-label="复制全部有效 Key"${validKeys.length ? "" : " disabled"}>${COPY_ICON_SVG}</button>
+        API Keys
+        <span class="section-badges">
+          <span class="badge badge-ok badge-count">${validKeys.length}</span>
+          <span class="badge badge-fail badge-count">${invalidKeyCount}</span>
+        </span>
       </div>
-      <div class="lined-editor result-lined-editor result-editor-box">
-        <div class="line-nums" aria-hidden="true"></div>
-        <textarea class="copy-textarea lined-textarea" readonly spellcheck="false">${esc(validKeys.map(maskKey).join("\n"))}</textarea>
-      </div>
+      ${renderApiKeyGroups(validKeys, invalidGroups)}
     </div>
 
     <div class="result-section">
       <div class="section-title">
-        有效模型
-        <span class="badge badge-ok">${provenModels.length}</span>
-        <button class="btn btn-ghost btn-xs btn-icon copy-btn" data-copy-val="${escAttr(provenModels.join(","))}" type="button" title="复制全部有效模型" aria-label="复制全部有效模型"${provenModels.length ? "" : " disabled"}>${COPY_ICON_SVG}</button>
+        模型
+        <span class="section-badges">
+          <span class="badge badge-ok badge-count">${provenModels.length}</span>
+          <span class="badge badge-fail badge-count">${failedModels.length}</span>
+        </span>
       </div>
-      <div class="lined-editor lined-editor--wrap result-lined-editor result-editor-box">
-        <div class="line-nums" aria-hidden="true"></div>
-        <textarea class="copy-textarea lined-textarea" readonly spellcheck="false">${esc(provenModels.join(","))}</textarea>
-      </div>
+      ${renderModelGroups(provenModels, failedModels)}
     </div>
 
     <div class="result-section">
       <div class="section-title">模型性能</div>
       ${renderPerfTable(modelPerf)}
-    </div>
-
-    <div class="result-section">
-      <div class="section-title">
-        失效模型
-        <span class="badge badge-fail">${failedModels.length}</span>
-      </div>
-      <p class="mono-list muted">${failedModels.length ? esc(failedModels.join(", ")) : "(none)"}</p>
-    </div>
-
-    <div class="result-section">
-      <div class="section-title">
-        失效 Key
-        <span class="badge badge-fail">${invalidKeyCount}</span>
-      </div>
-      ${renderInvalidGroups(invalidGroups)}
     </div>
   `;
 }
@@ -276,49 +252,120 @@ function getInvalidGroups(r) {
     .filter((g) => g.api_keys.length > 0);
 }
 
-function renderInvalidGroups(groups) {
-  if (!groups.length) return `<p class="mono-list muted">(none)</p>`;
-
-  return groups
-    .map((group) => {
-      const reason = group.error_reason || "未知原因";
-      const keys = group.api_keys || [];
-      const items = keys
-        .map(
-          (apiKey) => `<div class="inv-key-item">
-        <span class="inv-key-mono">${esc(maskKey(apiKey))}</span>
+function renderResultGroupCard({
+  title,
+  titleTooltip = title,
+  count,
+  badgeClass,
+  detailBtn = "",
+  copyVal,
+  copyTitle,
+  rows,
+}) {
+  const items = rows
+    .map(
+      (text) => `<div class="inv-key-item">
+        <span class="inv-key-mono">${esc(text)}</span>
       </div>`,
-        )
-        .join("");
-
-      const errorCode = group.error_code ?? null;
-      const fullReason = truncate(reason, Infinity);
-      const shownReason = truncate(reason);
-      const title =
-        errorCode != null ? `${errorCode} ${shownReason}` : shownReason;
-      // When no structured detail is stored on the group, still offer the modal if
-      // the title had to be cut — reading the whole message is the point of the button.
-      const detail =
-        group.error_detail ??
-        (shownReason !== fullReason ? { message: fullReason } : null);
-      const detailBtn = detail
-        ? `<button class="btn btn-ghost btn-sm" type="button" title="查看错误详情" aria-label="查看错误详情"
-             data-errdetail="${escAttr(JSON.stringify({ error_code: errorCode, error_detail: detail }))}">📋</button>`
-        : "";
-
-      const keysToCopy = keys.join("\n");
-      return `<div class="inv-group">
+    )
+    .join("");
+  return `<div class="inv-group">
       <div class="inv-group-header" tabindex="0" role="button" aria-expanded="false">
-        <span class="inv-group-title" title="${escAttr(reason)}">${esc(title)}</span>
-        <span class="badge badge-fail">${keys.length}</span>
+        <span class="inv-group-title" title="${escAttr(titleTooltip)}">${esc(title)}</span>
+        <span class="badge ${badgeClass} badge-count">${count}</span>
         ${detailBtn}
-        <button class="btn btn-ghost btn-xs btn-icon copy-btn" data-copy-val="${escAttr(keysToCopy)}" type="button" title="复制本组全部 KEY" aria-label="复制本组全部 KEY">${COPY_ICON_SVG}</button>
+        <button class="btn btn-ghost btn-xs btn-icon copy-btn" data-copy-val="${escAttr(copyVal)}" type="button" title="${escAttr(copyTitle)}" aria-label="${escAttr(copyTitle)}">${COPY_ICON_SVG}</button>
         <span class="inv-group-toggle">▼</span>
       </div>
       <div class="inv-group-body">${items}</div>
     </div>`;
-    })
-    .join("");
+}
+
+function renderApiKeyGroups(validKeys, groups) {
+  const cards = [];
+
+  if (validKeys.length) {
+    cards.push(
+      renderResultGroupCard({
+        title: "2XX",
+        count: validKeys.length,
+        badgeClass: "badge-ok",
+        copyVal: validKeys.join("\n"),
+        copyTitle: "复制本组全部 KEY",
+        rows: validKeys.map(maskKey),
+      }),
+    );
+  }
+
+  for (const group of groups) {
+    const reason = group.error_reason || "未知原因";
+    const keys = group.api_keys || [];
+    const errorCode = group.error_code ?? null;
+    const fullReason = truncate(reason, Infinity);
+    const shownReason = truncate(reason);
+    const title =
+      errorCode != null ? `${errorCode} ${shownReason}` : shownReason;
+    // When no structured detail is stored on the group, still offer the modal if
+    // the title had to be cut — reading the whole message is the point of the button.
+    const detail =
+      group.error_detail ??
+      (shownReason !== fullReason ? { message: fullReason } : null);
+    const detailBtn = detail
+      ? `<button class="btn btn-ghost btn-sm" type="button" title="查看错误详情" aria-label="查看错误详情"
+             data-errdetail="${escAttr(JSON.stringify({ error_code: errorCode, error_detail: detail }))}">📋</button>`
+      : "";
+
+    cards.push(
+      renderResultGroupCard({
+        title,
+        titleTooltip: reason,
+        count: keys.length,
+        badgeClass: "badge-fail",
+        detailBtn,
+        copyVal: keys.join("\n"),
+        copyTitle: "复制本组全部 KEY",
+        rows: keys.map(maskKey),
+      }),
+    );
+  }
+
+  if (!cards.length) return `<p class="mono-list muted">(none)</p>`;
+  return cards.join("");
+}
+
+function renderModelGroups(provenModels, failedModels) {
+  const cards = [];
+  const groups = [
+    {
+      title: "有效",
+      badgeClass: "badge-ok",
+      models: provenModels,
+      copyTitle: "复制全部有效模型",
+    },
+    {
+      title: "失效",
+      badgeClass: "badge-fail",
+      models: failedModels,
+      copyTitle: "复制全部失效模型",
+    },
+  ];
+
+  for (const group of groups) {
+    if (!group.models.length) continue;
+    cards.push(
+      renderResultGroupCard({
+        title: group.title,
+        count: group.models.length,
+        badgeClass: group.badgeClass,
+        copyVal: group.models.join("\n"),
+        copyTitle: group.copyTitle,
+        rows: group.models,
+      }),
+    );
+  }
+
+  if (!cards.length) return `<p class="mono-list muted">(none)</p>`;
+  return cards.join("");
 }
 
 // ── Error detail modal (shared by results tab and dead keys tab) ─────────

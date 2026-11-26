@@ -361,7 +361,7 @@
 
                     <label class="field">
                         <span class="field-label">
-                            <span class="field-label-title">Provider Type<span class="field-required"
+                            <span class="field-label-title">接口格式<span class="field-required"
                                     aria-hidden="true">*</span></span>
                             <span class="info-icon" tabindex="0">
                                 <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"
@@ -465,7 +465,7 @@
 
                     <label class="field">
                         <span class="field-label">
-                            <span class="field-label-title">Models<span class="field-required"
+                            <span class="field-label-title">模型<span class="field-required"
                                     aria-hidden="true">*</span></span>
                             <span class="info-icon" tabindex="0">
                                 <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"
@@ -474,19 +474,19 @@
                                     <line x1="12" y1="16" x2="12" y2="12"></line>
                                     <line x1="12" y1="8" x2="12.01" y2="8"></line>
                                 </svg>
-                                <span class="info-tooltip">逗号分隔或一行一个，保存时会自动转为逗号分隔</span>
+                                <span class="info-tooltip">一行一个或逗号分隔，保存时会自动转为一行一个</span>
                             </span>
                         </span>
                         <div class="lined-editor lined-editor--wrap modal-editor-box">
                             <div class="line-nums" aria-hidden="true"></div>
                             <textarea id="ed-models" class="input-textarea lined-textarea" spellcheck="false"
-                                placeholder="gpt-4o,gpt-4.1,gpt-4.1-mini" aria-required="true"></textarea>
+                                placeholder="gpt-4o&#10;gpt-4.1&#10;gpt-4.1-mini" aria-required="true"></textarea>
                         </div>
                     </label>
 
                     <label class="field">
                         <span class="field-label">
-                            Extra Body
+                            额外请求体
                             <span class="info-icon" tabindex="0">
                                 <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"
                                     fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -507,7 +507,7 @@
 
                     <div class="field">
                         <span class="field-label">
-                            Headers
+                            请求头
                             <span class="info-icon" tabindex="0">
                                 <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"
                                     fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -526,7 +526,7 @@
 
                     <label class="field">
                         <span class="field-label">
-                            Max Concurrency
+                            最大并发
                             <span class="info-icon" tabindex="0">
                                 <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"
                                     fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -586,7 +586,7 @@
                     <div id="settings-proxy-fields" class="settings-proxy-fields">
                         <div class="field">
                             <label class="field-label" for="set-proxy-password">
-                                代理转发密码
+                                代理转发密钥
                                 <span class="info-icon" tabindex="0">
                                     <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor"
                                         stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -606,7 +606,7 @@
                                 </div>
                                 <button id="set-proxy-password-copy"
                                     class="btn btn-ghost btn-icon copy-btn proxy-url-copy no-shrink" type="button"
-                                    aria-label="复制代理转发密码" title="复制代理转发密码"></button>
+                                    aria-label="复制代理转发密钥" title="复制代理转发密钥"></button>
                             </div>
                         </div>
                         <div class="settings-grid-3">

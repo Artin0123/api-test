@@ -332,7 +332,12 @@ test("editor modal marks required fields, places error left of save button, and 
 
   const reqMatches = [...editorMarkup.matchAll(/<span class="field-label-title"[^>]*>([\s\S]*?)<span[^>]*class="field-required"[^>]*>\*<\/span\s*>/g)];
   const reqTitles = reqMatches.map((m) => m[1].trim());
-  assert.deepEqual(reqTitles, ["Provider Type", "API Base URL", "测试路径", "API Keys", "Models"]);
+  assert.deepEqual(reqTitles, ["接口格式", "API Base URL", "测试路径", "API Keys", "模型"]);
+  assert.match(editorMarkup, /额外请求体/);
+  assert.match(editorMarkup, /请求头/);
+  assert.match(editorMarkup, /最大并发/);
+  assert.match(html, /代理转发密钥/);
+  assert.doesNotMatch(html, /代理转发密码/);
 
   const footerMatch = editorMarkup.match(/<div class="modal-footer modal-footer-stack">([\s\S]*?)<\/div>\s*<\/section>/);
   assert.ok(footerMatch, "editor modal-footer stack not found");
@@ -509,15 +514,15 @@ test("dead keys host menu uses Name - Format, date filters stay empty, proxy sum
   assert.match(summaryFn, /makeCount\("proxy-summary-fail",\s*disabled,\s*"无效数量"\)/);
 
   const resultBodyFn = app.slice(app.indexOf("function renderResultBody("), app.indexOf("function renderPerfTable("));
-  assert.match(resultBodyFn, /有效 Key[\s\S]*?badge-ok[\s\S]*?复制全部有效 Key[\s\S]*?<\/div>\s*<div class="lined-editor/);
-  assert.match(resultBodyFn, /有效模型[\s\S]*?badge-ok[\s\S]*?复制全部有效模型[\s\S]*?<\/div>\s*<div class="lined-editor/);
+  assert.match(resultBodyFn, /API Keys[\s\S]*?badge-ok badge-count[\s\S]*?badge-fail badge-count/);
+  assert.match(resultBodyFn, /模型[\s\S]*?badge-ok badge-count[\s\S]*?badge-fail badge-count/);
+  assert.match(resultBodyFn, /模型性能/);
   assert.doesNotMatch(resultBodyFn, /copy-block/);
-  assert.match(resultBodyFn, /失效 Key/);
-  assert.doesNotMatch(resultBodyFn, /无效 Key/);
+  assert.doesNotMatch(resultBodyFn, /lined-editor/);
 
-  const invalidGroupsFn = app.slice(app.indexOf("function renderInvalidGroups("), app.indexOf("function openErrorDetail("));
-  assert.match(invalidGroupsFn, /复制本组全部 KEY/);
-  assert.doesNotMatch(invalidGroupsFn, /title="复制 KEY"/);
+  const keyGroupsFn = app.slice(app.indexOf("function renderApiKeyGroups("), app.indexOf("function openErrorDetail("));
+  assert.match(keyGroupsFn, /复制本组全部 KEY/);
+  assert.doesNotMatch(keyGroupsFn, /title="复制 KEY"/);
 });
 
 test("editor deduplicates keys/models keeping first occurrence, results CTA updated, KV hides proxy UI, and settings fields reordered with secret controls", () => {
@@ -533,7 +538,7 @@ test("editor deduplicates keys/models keeping first occurrence, results CTA upda
     `${normBlock}\nreturn { normalizeKeys, normalizeModels };`,
   )();
   assert.equal(normalizeKeys("k1\n k2 \n\nk1\nk3\nk2"), "k1\nk2\nk3");
-  assert.equal(normalizeModels("gpt-4o, m2\ngpt-4o\r\nm3, m2"), "gpt-4o,m2,m3");
+  assert.equal(normalizeModels("gpt-4o, m2\ngpt-4o\r\nm3, m2"), "gpt-4o\nm2\nm3");
 
   // 2. Results header CTA text
   assert.match(html, /id="run-now-btn"[^>]*>立即执行 \/ 查看记录<span class="btn-ext"/);
@@ -620,7 +625,7 @@ test("proxy hides providers without alias, runs batch probes in parallel with si
   assert.doesNotMatch(dkJs, /全部供应商|全部 Code/);
   assert.doesNotMatch(html, /模糊匹配|搜索密钥，标橘色/);
   assert.doesNotMatch(read("js/providers.js"), /placeholder\s*=\s*"值"/);
-  assert.match(read("js/results.js"), /esc\(failedModels\.join\(", "\)\) : "\(none\)"/);
+  assert.match(read("js/results.js"), /copyVal:\s*group\.models\.join\("\\n"\)/);
   assert.match(read("style-modals.css"), /code\s*\{[^}]*font-size:\s*1em;/);
 });
 
@@ -756,24 +761,26 @@ test("rename 来源管理, results mono (none) + line numbers + 6/3 key masking,
   assert.match(html, /<h2>来源管理<\/h2>/);
   assert.match(html, /data-tab="config"[^>]*>\s*来源管理\s*<\/button>/);
 
-  // 2. Results invalid keys empty state matches failed models: mono (none)
+  // 2. Results empty state: mono (none)
   const resultsJs = read("js/results.js");
-  assert.match(resultsJs, /if \(!groups\.length\) return `<p class="mono-list muted">\(none\)<\/p>`;/);
+  assert.match(resultsJs, /if \(!cards\.length\) return `<p class="mono-list muted">\(none\)<\/p>`;/);
 
-  // 3. Results valid keys line numbers: guard hidden clientWidth<=0 & resync on group open
-  const lineNumsJs = read("js/line-numbers.js");
-  assert.match(lineNumsJs, /if \(textarea\.clientWidth <= 0\) return logicalLines\.map\(\(\) => 1\);/);
-  const appJs = read("app.js");
-  assert.match(appJs, /if \(open\) \{\s*g\.querySelectorAll\("\.result-lined-editor textarea"\)\.forEach\(syncLineNums\);/s);
+  // 3. Results badges reserve 3-digit centered width & Models editor enforces 999 limit + newline tooltip
+  assert.match(css, /\.badge-count\s*\{[^}]*justify-content:\s*center;[^}]*min-width:\s*calc\(3ch \+ 1\.2em \+ 2px\);/s);
+  assert.match(read("js/providers.js"), /MAX_PROVIDER_MODELS\s*=\s*999/);
+  assert.match(read("js/providers.js"), /modelCount > MAX_PROVIDER_MODELS/);
+  assert.match(html, /一行一个或逗号分隔，保存时会自动转为一行一个/);
 
   // 4. Extra Body blur JSON format
+  const appJs = read("app.js");
   assert.match(appJs, /dom\.edExtraBody\.addEventListener\("blur",[\s\S]*?JSON\.stringify\(JSON\.parse\(val\), null, 2\)/);
 
   // 5. Results valid keys and invalid keys display masked (前 6 後 3) while copy keeps raw keys
-  assert.match(resultsJs, /data-copy-val="\$\{escAttr\(validKeys\.join\("\\n"\)\)\}"/);
-  assert.match(resultsJs, /\$\{esc\(validKeys\.map\(maskKey\)\.join\("\\n"\)\)\}/);
-  assert.match(resultsJs, /<span class="inv-key-mono">\$\{esc\(maskKey\(apiKey\)\)\}<\/span>/);
-  assert.match(resultsJs, /const keysToCopy = keys\.join\("\\n"\);/);
+  assert.match(resultsJs, /<span class="inv-key-mono">\$\{esc\(text\)\}<\/span>/);
+  assert.match(resultsJs, /copyVal:\s*validKeys\.join\("\\n"\)/);
+  assert.match(resultsJs, /rows:\s*validKeys\.map\(maskKey\)/);
+  assert.match(resultsJs, /copyVal:\s*keys\.join\("\\n"\)/);
+  assert.match(resultsJs, /rows:\s*keys\.map\(maskKey\)/);
 
   // 6. Keys search: remove clear button, add X / Y counter + next-match arrow button + scroll to first line or bottom
   assert.ok(!html.includes('id="ed-keys-search-clear"'), "clear button must be removed");
@@ -824,9 +831,9 @@ test("results rendering consumes pre-grouped invalid_groups only and separates e
       textUtilsJs.indexOf("function maskKeyMobile("),
     ),
     resultsJs.slice(fnStart, fnEnd),
-    "return { getInvalidGroups, renderInvalidGroups };",
+    "return { getInvalidGroups, renderApiKeyGroups, renderModelGroups };",
   ].join("\n");
-  const { getInvalidGroups, renderInvalidGroups } = new Function(helperCode)();
+  const { getInvalidGroups, renderApiKeyGroups, renderModelGroups } = new Function(helperCode)();
 
   const grouped = getInvalidGroups({
     invalid_groups: [
@@ -849,13 +856,28 @@ test("results rendering consumes pre-grouped invalid_groups only and separates e
     grouped.reduce((sum, g) => sum + g.api_keys.length, 0),
     3,
   );
-  const htmlOut = renderInvalidGroups(grouped);
+  const htmlOut = renderApiKeyGroups(["sk-444444dddd444"], grouped);
+  assert.match(htmlOut, />2XX</);
+  assert.match(htmlOut, /badge-ok badge-count">1</);
+  assert.match(htmlOut, /sk-444\*\*\*444/);
+  assert.doesNotMatch(htmlOut, />2XX<[\s\S]*?data-errdetail[\s\S]*?>402 test/);
   assert.match(htmlOut, />402 test \(123\)</);
   assert.match(htmlOut, />401 different cause</);
   assert.doesNotMatch(htmlOut, /402 ·|401 ·/);
   assert.match(htmlOut, /sk-111\*\*\*111/);
   assert.match(htmlOut, /sk-222\*\*\*222/);
   assert.match(htmlOut, /data-copy-val="sk-111111aaaa111\nsk-222222bbbb222"/);
-  assert.equal(renderInvalidGroups([]), '<p class="mono-list muted">(none)</p>');
+  assert.equal(renderApiKeyGroups([], []), '<p class="mono-list muted">(none)</p>');
   assert.deepEqual(getInvalidGroups({}), []);
+
+  const modelsOut = renderModelGroups(["gpt-4o", "gpt-4.1"], ["o3"]);
+  assert.match(modelsOut, />有效</);
+  assert.match(modelsOut, />失效</);
+  assert.doesNotMatch(modelsOut, />有效模型</);
+  assert.doesNotMatch(modelsOut, />失效模型</);
+  assert.match(modelsOut, /badge-ok badge-count">2</);
+  assert.match(modelsOut, /badge-fail badge-count">1</);
+  assert.match(modelsOut, /data-copy-val="gpt-4o\ngpt-4\.1"/);
+  assert.match(modelsOut, /data-copy-val="o3"/);
+  assert.equal(renderModelGroups([], []), '<p class="mono-list muted">(none)</p>');
 });
