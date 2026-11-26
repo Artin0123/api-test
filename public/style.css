@@ -584,7 +584,7 @@ a:focus-visible,
 
 .inv-key-mono {
     font-family: var(--mono);
-    color: var(--text-muted);
+    color: var(--text);
     font-size: var(--text-xs);
     overflow: hidden;
     text-overflow: ellipsis;

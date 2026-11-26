@@ -408,7 +408,7 @@ flowchart TD
 
 #### 三、其餘重要跨端規則精要
 
-- **全站統一圖示複製按鈕**（`public/app.js`）：五個分頁裡所有複製動作（包含「`测试结果`」`API Keys` 的 `2XX` 與失效分組卡片、`模型` 的 `有效`／`失效` 卡片，「`失效密钥`」清單、「`轮询转发`」的轉發網址與金鑰小卡，以及「`请求记录`」表格與詳情彈窗）**一律共用同一個 `COPY_ICON_SVG` 圖示按鈕（`.copy-btn.btn-icon`）與 [`copyText()`](../public/app.js)**（優先 Clipboard API，失敗自動退回建立隱藏 `textarea` ＋ `execCommand("copy")`，統一切換綠色勾勾 1.5 秒）。
+- **全站統一圖示複製按鈕**（`public/app.js`）：五個分頁裡所有複製動作（包含「`测试结果`」`API Keys` 各列右側的單筆複製鈕、「`失效密钥`」清單、「`轮询转发`」的轉發網址與金鑰小卡，以及「`请求记录`」表格與詳情彈窗）**一律共用同一個 `COPY_ICON_SVG` 圖示按鈕（`.copy-btn.btn-icon`）與 [`copyText()`](../public/app.js)**（優先 Clipboard API，失敗自動退回建立隱藏 `textarea` ＋ `execCommand("copy")`，統一切換綠色勾勾 1.5 秒）。
 - **嚴格 CSP 與安全防線**（`public/_worker.js` ＋ `boot.js` ＋ `app.js`）：安全標頭全數於 `public/_worker.js` 出口統一附加；`script-src 'self'`（主題腳本獨立為 `boot.js`）、`style-src 'self'` 禁止任何 `style=""`、`connect-src` 僅放行自身與 `discord.com`／`discordapp.com`。
 - **測試引擎關鍵細節**（`async_test_keys.py` ＋ `app.js`）：
   - 全程採用**純非串流**請求（`stream=False`／Google `:generateContent`），`MAX_CONCURRENCY = 2`、`TOTAL_TIMEOUT = 20s`、`MAX_OUTPUT_TOKENS = 512`（單金鑰服務商連測 2 輪，間隔 `2.0` 秒）。

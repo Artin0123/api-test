@@ -521,8 +521,8 @@ test("dead keys host menu uses Name - Format, date filters stay empty, proxy sum
   assert.doesNotMatch(resultBodyFn, /lined-editor/);
 
   const keyGroupsFn = app.slice(app.indexOf("function renderApiKeyGroups("), app.indexOf("function openErrorDetail("));
-  assert.match(keyGroupsFn, /复制本组全部 KEY/);
-  assert.doesNotMatch(keyGroupsFn, /title="复制 KEY"/);
+  assert.match(keyGroupsFn, /copyTitle:\s*"复制 KEY"/);
+  assert.doesNotMatch(keyGroupsFn, /复制本组全部 KEY/);
 });
 
 test("editor deduplicates keys/models keeping first occurrence, results CTA updated, KV hides proxy UI, and settings fields reordered with secret controls", () => {
@@ -625,7 +625,6 @@ test("proxy hides providers without alias, runs batch probes in parallel with si
   assert.doesNotMatch(dkJs, /全部供应商|全部 Code/);
   assert.doesNotMatch(html, /模糊匹配|搜索密钥，标橘色/);
   assert.doesNotMatch(read("js/providers.js"), /placeholder\s*=\s*"值"/);
-  assert.match(read("js/results.js"), /copyVal:\s*group\.models\.join\("\\n"\)/);
   assert.match(read("style-modals.css"), /code\s*\{[^}]*font-size:\s*1em;/);
 });
 
@@ -777,10 +776,9 @@ test("rename 来源管理, results mono (none) + line numbers + 6/3 key masking,
 
   // 5. Results valid keys and invalid keys display masked (前 6 後 3) while copy keeps raw keys
   assert.match(resultsJs, /<span class="inv-key-mono">\$\{esc\(text\)\}<\/span>/);
-  assert.match(resultsJs, /copyVal:\s*validKeys\.join\("\\n"\)/);
-  assert.match(resultsJs, /rows:\s*validKeys\.map\(maskKey\)/);
-  assert.match(resultsJs, /copyVal:\s*keys\.join\("\\n"\)/);
-  assert.match(resultsJs, /rows:\s*keys\.map\(maskKey\)/);
+  assert.match(resultsJs, /text:\s*maskKey\(apiKey\)/);
+  assert.match(resultsJs, /copyVal:\s*apiKey/);
+  assert.doesNotMatch(resultsJs, /<div class="inv-group-header"[\s\S]*?copy-btn/);
 
   // 6. Keys search: remove clear button, add X / Y counter + next-match arrow button + scroll to first line or bottom
   assert.ok(!html.includes('id="ed-keys-search-clear"'), "clear button must be removed");
@@ -866,7 +864,10 @@ test("results rendering consumes pre-grouped invalid_groups only and separates e
   assert.doesNotMatch(htmlOut, /402 ·|401 ·/);
   assert.match(htmlOut, /sk-111\*\*\*111/);
   assert.match(htmlOut, /sk-222\*\*\*222/);
-  assert.match(htmlOut, /data-copy-val="sk-111111aaaa111\nsk-222222bbbb222"/);
+  assert.match(htmlOut, /data-copy-val="sk-444444dddd444"/);
+  assert.match(htmlOut, /data-copy-val="sk-111111aaaa111"/);
+  assert.match(htmlOut, /data-copy-val="sk-222222bbbb222"/);
+  assert.doesNotMatch(htmlOut, /data-copy-val="sk-111111aaaa111\nsk-222222bbbb222"/);
   assert.equal(renderApiKeyGroups([], []), '<p class="mono-list muted">(none)</p>');
   assert.deepEqual(getInvalidGroups({}), []);
 
@@ -877,7 +878,6 @@ test("results rendering consumes pre-grouped invalid_groups only and separates e
   assert.doesNotMatch(modelsOut, />失效模型</);
   assert.match(modelsOut, /badge-ok badge-count">2</);
   assert.match(modelsOut, /badge-fail badge-count">1</);
-  assert.match(modelsOut, /data-copy-val="gpt-4o\ngpt-4\.1"/);
-  assert.match(modelsOut, /data-copy-val="o3"/);
+  assert.doesNotMatch(modelsOut, /copy-btn/);
   assert.equal(renderModelGroups([], []), '<p class="mono-list muted">(none)</p>');
 });

@@ -258,23 +258,26 @@ function renderResultGroupCard({
   count,
   badgeClass,
   detailBtn = "",
-  copyVal,
-  copyTitle,
   rows,
 }) {
   const items = rows
-    .map(
-      (text) => `<div class="inv-key-item">
+    .map((row) => {
+      const text = typeof row === "string" ? row : row.text;
+      const copyBtn =
+        row && typeof row === "object" && row.copyVal
+          ? `<button class="btn btn-ghost btn-xs btn-icon copy-btn" data-copy-val="${escAttr(row.copyVal)}" type="button" title="${escAttr(row.copyTitle || "复制")}" aria-label="${escAttr(row.copyTitle || "复制")}">${COPY_ICON_SVG}</button>`
+          : "";
+      return `<div class="inv-key-item">
         <span class="inv-key-mono">${esc(text)}</span>
-      </div>`,
-    )
+        ${copyBtn}
+      </div>`;
+    })
     .join("");
   return `<div class="inv-group">
       <div class="inv-group-header" tabindex="0" role="button" aria-expanded="false">
         <span class="inv-group-title" title="${escAttr(titleTooltip)}">${esc(title)}</span>
         <span class="badge ${badgeClass} badge-count">${count}</span>
         ${detailBtn}
-        <button class="btn btn-ghost btn-xs btn-icon copy-btn" data-copy-val="${escAttr(copyVal)}" type="button" title="${escAttr(copyTitle)}" aria-label="${escAttr(copyTitle)}">${COPY_ICON_SVG}</button>
         <span class="inv-group-toggle">▼</span>
       </div>
       <div class="inv-group-body">${items}</div>
@@ -283,6 +286,12 @@ function renderResultGroupCard({
 
 function renderApiKeyGroups(validKeys, groups) {
   const cards = [];
+  const toKeyRows = (keys) =>
+    keys.map((apiKey) => ({
+      text: maskKey(apiKey),
+      copyVal: apiKey,
+      copyTitle: "复制 KEY",
+    }));
 
   if (validKeys.length) {
     cards.push(
@@ -290,9 +299,7 @@ function renderApiKeyGroups(validKeys, groups) {
         title: "2XX",
         count: validKeys.length,
         badgeClass: "badge-ok",
-        copyVal: validKeys.join("\n"),
-        copyTitle: "复制本组全部 KEY",
-        rows: validKeys.map(maskKey),
+        rows: toKeyRows(validKeys),
       }),
     );
   }
@@ -322,9 +329,7 @@ function renderApiKeyGroups(validKeys, groups) {
         count: keys.length,
         badgeClass: "badge-fail",
         detailBtn,
-        copyVal: keys.join("\n"),
-        copyTitle: "复制本组全部 KEY",
-        rows: keys.map(maskKey),
+        rows: toKeyRows(keys),
       }),
     );
   }
@@ -340,13 +345,11 @@ function renderModelGroups(provenModels, failedModels) {
       title: "有效",
       badgeClass: "badge-ok",
       models: provenModels,
-      copyTitle: "复制全部有效模型",
     },
     {
       title: "失效",
       badgeClass: "badge-fail",
       models: failedModels,
-      copyTitle: "复制全部失效模型",
     },
   ];
 
@@ -357,8 +360,6 @@ function renderModelGroups(provenModels, failedModels) {
         title: group.title,
         count: group.models.length,
         badgeClass: group.badgeClass,
-        copyVal: group.models.join("\n"),
-        copyTitle: group.copyTitle,
         rows: group.models,
       }),
     );
