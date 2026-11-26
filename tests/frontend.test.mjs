@@ -514,8 +514,9 @@ test("dead keys host menu uses Name - Format, date filters stay empty, proxy sum
   assert.match(summaryFn, /makeCount\("proxy-summary-fail",\s*disabled,\s*"无效数量"\)/);
 
   const resultBodyFn = app.slice(app.indexOf("function renderResultBody("), app.indexOf("function renderPerfTable("));
-  assert.match(resultBodyFn, /API Keys[\s\S]*?badge-ok badge-count[\s\S]*?badge-fail badge-count/);
-  assert.match(resultBodyFn, /模型[\s\S]*?badge-ok badge-count[\s\S]*?badge-fail badge-count/);
+  assert.doesNotMatch(resultBodyFn, /section-badges|section-count-ok|section-count-fail/);
+  assert.match(resultBodyFn, /<div class="section-title">API Keys<\/div>/);
+  assert.match(resultBodyFn, /<div class="section-title">模型<\/div>/);
   assert.match(resultBodyFn, /模型性能/);
   assert.doesNotMatch(resultBodyFn, /copy-block/);
   assert.doesNotMatch(resultBodyFn, /lined-editor/);
@@ -764,8 +765,8 @@ test("rename 来源管理, results mono (none) + line numbers + 6/3 key masking,
   const resultsJs = read("js/results.js");
   assert.match(resultsJs, /if \(!cards\.length\) return `<p class="mono-list muted">\(none\)<\/p>`;/);
 
-  // 3. Results badges reserve 3-digit centered width & Models editor enforces 999 limit + newline tooltip
-  assert.match(css, /\.badge-count\s*\{[^}]*justify-content:\s*center;[^}]*min-width:\s*calc\(3ch \+ 1\.2em \+ 2px\);/s);
+  // 3. Results group count reserves 3-digit width & Models editor enforces 999 limit + newline tooltip
+  assert.match(css, /\.group-count\s*\{[^}]*min-width:\s*3ch;[^}]*text-align:\s*center;/s);
   assert.match(read("js/providers.js"), /MAX_PROVIDER_MODELS\s*=\s*999/);
   assert.match(read("js/providers.js"), /modelCount > MAX_PROVIDER_MODELS/);
   assert.match(html, /一行一个或逗号分隔，保存时会自动转为一行一个/);
@@ -857,7 +858,7 @@ test("results rendering consumes pre-grouped invalid_groups only and separates e
   );
   const htmlOut = renderApiKeyGroups(["sk-444444dddd444"], grouped);
   assert.match(htmlOut, />2XX</);
-  assert.match(htmlOut, /badge-ok badge-count">1</);
+  assert.match(htmlOut, /group-count count-ok">1</);
   assert.match(htmlOut, /sk-444\*\*\*444/);
   assert.doesNotMatch(htmlOut, />2XX<[\s\S]*?复制错误讯息[\s\S]*?>402 test/);
   assert.doesNotMatch(htmlOut, /data-errdetail/);
@@ -880,8 +881,8 @@ test("results rendering consumes pre-grouped invalid_groups only and separates e
   assert.match(modelsOut, />失效</);
   assert.doesNotMatch(modelsOut, />有效模型</);
   assert.doesNotMatch(modelsOut, />失效模型</);
-  assert.match(modelsOut, /badge-ok badge-count">2</);
-  assert.match(modelsOut, /badge-fail badge-count">1</);
+  assert.match(modelsOut, /group-count count-ok">2</);
+  assert.match(modelsOut, /group-count count-fail">1</);
   assert.doesNotMatch(modelsOut, /copy-btn/);
   assert.equal(renderModelGroups([], []), '<p class="mono-list muted">(none)</p>');
 });

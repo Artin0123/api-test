@@ -40,7 +40,7 @@ function renderProviderCard(p, index) {
           <input type="checkbox" data-select="${index}"${isSelected ? " checked" : ""} />
         </label>
         <div class="provider-card-badges">
-          <span class="badge">${esc(p.provider_type)}</span>
+          <span class="provider-type-label">${esc(p.provider_type)}</span>
         </div>
         <div class="provider-card-actions">
           <button class="btn btn-secondary btn-sm" data-edit="${index}" type="button">编辑</button>

@@ -71,9 +71,9 @@ async function copyLogKeyById(id, btn) {
 function renderLogStatusBadge(status) {
   const code = Number(status);
   if (code >= 200 && code < 300) {
-    return `<span class="badge badge-ok">${esc(String(code))}</span>`;
+    return `<span class="log-status log-status--ok">${esc(String(code))}</span>`;
   }
-  return `<span class="badge badge-fail">${esc(String(code))}</span>`;
+  return `<span class="log-status log-status--fail">${esc(String(code))}</span>`;
 }
 
 function fillLogsFilterSelects(facets = {}) {
@@ -332,7 +332,7 @@ function renderProxyLogs(data) {
       const dur = formatLogLatency(r.duration_ms ?? r.ttfb_ms);
       const latencyHtml = esc(dur);
       const latencyTitle = `TTFB: ${ttfb} · 总耗时: ${dur}`;
-      const streamText = r.stream ? "是" : "否";
+      const streamText = r.stream ? "Y" : "N";
       const keyMask = r.key_masked || "";
       const localPlain = resolveLogPlainKeyLocally(r.alias, keyMask);
       const copyAttr = localPlain
@@ -457,19 +457,14 @@ function renderLogDetailModal(log) {
 
   const ttfbText = log.stream ? formatLogLatency(log.ttfb_ms) : "-";
   const durText = formatLogLatency(log.duration_ms);
-  const streamText = log.stream ? "是" : "否";
+  const streamText = log.stream ? "Y" : "N";
 
   const reqFormatted = formatPayloadForDisplay(log.req_body);
   const resFormatted = formatPayloadForDisplay(log.res_body);
 
-  const renderPayloadSection = (title, content) => {
-    const copyBtn = content
-      ? `<button class="btn btn-ghost btn-xs btn-icon copy-btn" type="button" title="复制内容" aria-label="复制内容" data-copy-val="${escAttr(content)}">${COPY_ICON_SVG}</button>`
-      : "";
-    return `<div class="logdetail-section">
+  const renderPayloadSection = (title, content) => `<div class="logdetail-section">
       <div class="logdetail-section-head">
         <span class="sample-block-label">${esc(title)}</span>
-        ${copyBtn}
       </div>
       ${
         content
@@ -477,7 +472,6 @@ function renderLogDetailModal(log) {
           : `<p class="muted">（无内容）</p>`
       }
     </div>`;
-  };
 
   dom.logDetailContent.innerHTML = `
     <div class="logdetail-route-box">
@@ -505,7 +499,7 @@ function renderLogDetailModal(log) {
       </div>
       <div class="logdetail-meta-item">
         <span class="logdetail-meta-label">状态码</span>
-        <span class="logdetail-meta-val">${renderLogStatusBadge(log.status)}</span>
+        <span class="logdetail-meta-val">${esc(log.status != null ? String(log.status) : "-")}</span>
       </div>
       <div class="logdetail-meta-item">
         <span class="logdetail-meta-label">模型</span>

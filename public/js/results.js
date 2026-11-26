@@ -120,11 +120,13 @@ function renderProviderResult({ provider, host, resultData }) {
       <div class="result-group-header" tabindex="0" role="button" aria-expanded="false">
         <div class="rgh-main">
           <div class="rgh-top">
-            <span class="badge">${esc(provider.provider_type)}</span>
+            <div class="rgh-host" title="${esc(provider.api_base)}">${esc(host)}</div>
             <span class="rgh-arrow">▼</span>
           </div>
-          <div class="rgh-host" title="${esc(provider.api_base)}">${esc(host)}</div>
-          ${uploadedAt ? `<div class="rgh-time muted">${esc(uploadedAt)}</div>` : ""}
+          <div class="rgh-meta">
+            <span class="rgh-type">${esc(provider.provider_type)}</span>
+            ${uploadedAt ? `<span class="rgh-time muted">${esc(uploadedAt)}</span>` : ""}
+          </div>
         </div>
       </div>
       <div class="result-group-body">
@@ -147,24 +149,12 @@ function renderResultBody(r) {
 
   return `
     <div class="result-section">
-      <div class="section-title">
-        API Keys
-        <span class="section-badges">
-          <span class="badge badge-ok badge-count">${validKeys.length}</span>
-          <span class="badge badge-fail badge-count">${invalidKeyCount}</span>
-        </span>
-      </div>
+      <div class="section-title">API Keys</div>
       ${renderApiKeyGroups(validKeys, invalidGroups)}
     </div>
 
     <div class="result-section">
-      <div class="section-title">
-        模型
-        <span class="section-badges">
-          <span class="badge badge-ok badge-count">${provenModels.length}</span>
-          <span class="badge badge-fail badge-count">${failedModels.length}</span>
-        </span>
-      </div>
+      <div class="section-title">模型</div>
       ${renderModelGroups(provenModels, failedModels)}
     </div>
 
@@ -256,7 +246,7 @@ function renderResultGroupCard({
   title,
   titleTooltip = title,
   count,
-  badgeClass,
+  countClass,
   detailBtn = "",
   rows,
 }) {
@@ -275,8 +265,9 @@ function renderResultGroupCard({
     .join("");
   return `<div class="inv-group">
       <div class="inv-group-header" tabindex="0" role="button" aria-expanded="false">
+        <span class="group-count ${countClass}">${count}</span>
+        <span class="inv-group-sep" aria-hidden="true"></span>
         <span class="inv-group-title" title="${escAttr(titleTooltip)}">${esc(title)}</span>
-        <span class="badge ${badgeClass} badge-count">${count}</span>
         ${detailBtn}
         <span class="inv-group-toggle">▼</span>
       </div>
@@ -298,7 +289,7 @@ function renderApiKeyGroups(validKeys, groups) {
       renderResultGroupCard({
         title: "2XX",
         count: validKeys.length,
-        badgeClass: "badge-ok",
+        countClass: "count-ok",
         rows: toKeyRows(validKeys),
       }),
     );
@@ -323,7 +314,7 @@ function renderApiKeyGroups(validKeys, groups) {
         title,
         titleTooltip: reason,
         count: keys.length,
-        badgeClass: "badge-fail",
+        countClass: "count-fail",
         detailBtn,
         rows: toKeyRows(keys),
       }),
@@ -339,12 +330,12 @@ function renderModelGroups(provenModels, failedModels) {
   const groups = [
     {
       title: "有效",
-      badgeClass: "badge-ok",
+      countClass: "count-ok",
       models: provenModels,
     },
     {
       title: "失效",
-      badgeClass: "badge-fail",
+      countClass: "count-fail",
       models: failedModels,
     },
   ];
@@ -355,7 +346,7 @@ function renderModelGroups(provenModels, failedModels) {
       renderResultGroupCard({
         title: group.title,
         count: group.models.length,
-        badgeClass: group.badgeClass,
+        countClass: group.countClass,
         rows: group.models,
       }),
     );
