@@ -13,6 +13,11 @@ function _ensureMirror() {
   document.body.appendChild(_mirror);
 }
 function _measureVisualLines(textarea, logicalLines) {
+  // Hidden / unlaid-out textareas have clientWidth === 0; measuring against a
+  // 1px mirror would wrap every single character onto its own visual line and
+  // push line 2+ out of sight. Fall back to 1 visual line per logical line
+  // until the container becomes visible and syncLineNums() runs again.
+  if (textarea.clientWidth <= 0) return logicalLines.map(() => 1);
   _ensureMirror();
   const cs = getComputedStyle(textarea);
   // Copy all properties that affect line-wrapping from the source textarea.
@@ -38,6 +43,18 @@ function _measureVisualLines(textarea, logicalLines) {
     _mirror.textContent = line || "\u00A0";
     return Math.max(1, Math.round(_mirror.scrollHeight / oneLineH));
   });
+}
+
+function _measureOneLineHeight(textarea) {
+  const cs = getComputedStyle(textarea);
+  const parsed = parseFloat(cs.lineHeight);
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  _ensureMirror();
+  _mirror.style.font = cs.font;
+  _mirror.style.lineHeight = cs.lineHeight;
+  _mirror.style.width = "auto";
+  _mirror.textContent = "X";
+  return _mirror.scrollHeight || 20;
 }
 
 function syncLineNums(textarea) {

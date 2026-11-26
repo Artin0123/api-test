@@ -56,12 +56,12 @@ Python 負責寫入時保留哪筆 `error_detail`，JS 負責渲染時即時分�
 
 `api_key` 在同一個服務商作用域（`fp`）下不重複；`error_detail` 依 `(fp, error_code)` 僅於同組第一筆保留（不同 `provider_type` 即便同主機域名也不互相覆蓋或繼承詳情）。刪除或換碼離組時，若原本持有 `error_detail` 的列離開該組，必須透過 `rebalanceErrorDetail()` 將 `error_detail` 轉移給同組下一筆列，否則同組剩餘列會因 `error_detail: null` 而集體遺失詳情資料。
 
-### 2.3 自動對帳與「來源設定」連動清理
+### 2.3 自動對帳與「來源管理」連動清理
 
-`POST /api/results` 上傳時透過 `syncDeadKeysFromResults()` 以該服務商的 **`fp`** 為作用域自動對帳：來源設定該卡片內仍存在且失敗的 Key 自動寫入（附帶 `fp` 與 `provider_host`），已恢復（`valid_keys`）的 Key 自動刪除。**新增與刪除必須成對實作**：有了自動恢復刪除，系統才敢於紀錄 429／500 等暫時性失敗，而不會將正常 Key 永久釘在清單上。
+`POST /api/results` 上傳時透過 `syncDeadKeysFromResults()` 以該服務商的 **`fp`** 為作用域自動對帳：來源管理該卡片內仍存在且失敗的 Key 自動寫入（附帶 `fp` 與 `provider_host`），已恢復（`valid_keys`）的 Key 自動刪除。**新增與刪除必須成對實作**：有了自動恢復刪除，系統才敢於紀錄 429／500 等暫時性失敗，而不會將正常 Key 永久釘在清單上。
 
 - **嚴禁重複服務商與取消手動編輯**：前端 `saveEditor()` 與後端 `POST /api/settings` 皆拒絕相同 `(provider_type, api_base)` 的重複卡片（`400`），徹底移除早年為容忍重複卡片而存在的 `_uiKey`（`fp#0`）與同主機聯集（`collectConfiguredKeysForHost()`）；同步移除「`失效密钥`」單筆編輯彈窗與 `PUT /api/dead-keys` 端點，將清單嚴格收斂為來源對帳與批次刪除。
-- **刪卡／刪 Key 連動清理**：於「`来源设定`」刪除卡片、更改 `api_base`/`provider_type` 或從編輯區刪除部分金鑰時，`POST /api/settings` 會一併刪除已消失卡片的 `results:{fp}`，並從 `dead_keys` 移除已不在該卡片清單內的紀錄（同時執行 `rebalanceErrorDetail()`），免去以往刪卡後殘留幽靈死鑰的問題。
+- **刪卡／刪 Key 連動清理**：於「`来源管理`」刪除卡片、更改 `api_base`/`provider_type` 或從編輯區刪除部分金鑰時，`POST /api/settings` 會一併刪除已消失卡片的 `results:{fp}`，並從 `dead_keys` 移除已不在該卡片清單內的紀錄（同時執行 `rebalanceErrorDetail()`），免去以往刪卡後殘留幽靈死鑰的問題。
 - **兩階段狀態碼同步**：因 Python 上傳與現存的 `error_detail` 持有者可能不同，先於換碼階段對變更 `error_code` 的列執行舊組交棒與清空自身 detail，再於 `(fp, error_code)` 群組刷新階段比對本次非空 detail 決定是否更新 KV（空本文不覆寫既有詳情）。
 
 ### 2.4 批次刪除與前端實作注意細節
@@ -144,7 +144,7 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 ### 7.3 設定並發控制與不設登入限流
 
 - **`app_settings` 樂觀鎖**：以 `version` 欄位將跨分頁同時存檔的靜默覆蓋轉為看得見的 `409 Conflict`（前端收到後重拉最新設定）；刻意放行不帶 `version` 的請求以利 `curl` 手動搶修；「`设定`」彈窗僅回傳自身管理的全域／轉發設定欄位避免夾帶過時 `providers[]`。此外，`canonicalProviderForCompare()` 已納入 `test_path` 並移除廢棄的 `gateway_provider`，確保單獨修改 `test_path` 時不會被誤判為 `unchanged: true`。
-- **`dead_keys` 規模**：因同一把 Key 不重複新增，清單上限僅等於來源設定不重複 Key 總數，不會隨天數膨脹，故不做筆數截斷。
+- **`dead_keys` 規模**：因同一把 Key 不重複新增，清單上限僅等於來源管理不重複 Key 總數，不會隨天數膨脹，故不做筆數截斷。
 - **登入不設速率限制**：WAF 免費版只有 1 條 10 秒窗規則效果極弱，而 KV 計數反而會讓攻擊者用幾百次錯誤登入耗盡每日 1,000 次寫入額度（把認證問題變為可用性故障），故依賴高熵密碼防護。
 
 ---
@@ -214,7 +214,7 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 
 ### 12.4 獨立 `proxy_test_models`（JSON1 原子更新）與批量測試單次提交（`test-commit`）
 
-- **`proxy_test_models` 拆出 `app_settings` 並採 SQLite JSON1 原子更新**：過往保存測試模型會改寫整包 `app_settings` 並遞增 `version`，若管理員同時在另一分頁編輯「来源设定」就會無故撞上 `409 Conflict`。拆為獨立鍵 `store('proxy_test_models')` 並透過 `json_set` / `json_remove` 單鍵原子更新後，不僅不會遞增 `version`，跨執行體併發修改不同服務商的測試模型也不會互相覆寫。單卡測試直接在 `/api/proxy/test` 的 `db.batch()` 內順帶寫入，批量測試則平行呼叫 `/api/proxy/test-model`。
+- **`proxy_test_models` 拆出 `app_settings` 並採 SQLite JSON1 原子更新**：過往保存測試模型會改寫整包 `app_settings` 並遞增 `version`，若管理員同時在另一分頁編輯「来源管理」就會無故撞上 `409 Conflict`。拆為獨立鍵 `store('proxy_test_models')` 並透過 `json_set` / `json_remove` 單鍵原子更新後，不僅不會遞增 `version`，跨執行體併發修改不同服務商的測試模型也不會互相覆寫。單卡測試直接在 `/api/proxy/test` 的 `db.batch()` 內順帶寫入，批量測試則平行呼叫 `/api/proxy/test-model`。
 - **取消首把單獨等待、改採 `defer_write: true` ＋ `POST /api/proxy/test-commit`**：批量測試不再先單跑第 1 把金鑰，直接以併發池平行探測全部目標金鑰（各探測請求帶 `defer_write: true`，僅回傳預估計數、不寫 D1；若因本地網路或前置驗證錯誤未實際發出上游探測，標記 `probeSkipped` 不計入扣點），待整批完成後由 `/api/proxy/test-commit` 以**單一 `db.batch()`**（每 90 個 ID 分塊 `IN (...)`）一次寫入 D1 並同步記憶體快照。
 
 ### 12.5 D1 `proxy_logs` 設計取捨：零次要索引、無篩選主鍵直掃、列表遮罩最小揭露與串流保護

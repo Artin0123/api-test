@@ -1229,7 +1229,7 @@ test("removing a key or deleting a provider prunes results and dead_keys with de
     }),
   });
 
-  // Remove sk-dead1 in 来源设定 -> dead_keys drops sk-dead1 and hands error_detail to sk-dead2.
+  // Remove sk-dead1 in 来源管理 -> dead_keys drops sk-dead1 and hands error_detail to sk-dead2.
   const editRes = await postSettings(env, [{ ...p, keys: "sk-dead2\nsk-good1" }]);
   assert.equal(editRes.status, 200);
   const dkAfterEdit = await asJson(

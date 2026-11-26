@@ -154,7 +154,7 @@
     white-space: nowrap;
 }
 
-/* The probe model now comes from the provider's own Models list (来源设定), so it
+/* The probe model now comes from the provider's own Models list (来源管理), so it
    is a select too — 15rem, enough for the longest model name without taking a
    third of the row. `flex: none` plus an explicit width matter for the group's
    intrinsic size: with a shrinkable flex-basis the group measured only the

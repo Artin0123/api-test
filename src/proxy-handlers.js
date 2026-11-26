@@ -52,7 +52,7 @@ async function handleGetProxyState(request, env, url, ctx) {
           ? snapshot.testModels[meta.fp]
           : "",
       // The proxy toolbar offers these as the probe-model menu. Keeping the
-      // whole list (not just the first entry) is what lets 来源设定 stay the one
+      // whole list (not just the first entry) is what lets 来源管理 stay the one
       // place where a provider's models are typed.
       models: meta.models,
       keys_total: keys.length,
@@ -141,7 +141,7 @@ function proxyProviderActionError(meta) {
   if (!meta.alias) {
     return json(
       {
-        error: "请先在「来源设定」填写转发别名 (alias)，才能操作代理密钥",
+        error: "请先在「来源管理」填写转发别名 (alias)，才能操作代理密钥",
       },
       400,
     );
@@ -194,7 +194,7 @@ async function handleProxyTest(request, env, _url, ctx) {
   }
 
   if (meta.providerType !== "google" && !meta.testPath) {
-    return json({ error: "请先在「来源设定」填写测试路径" }, 400);
+    return json({ error: "请先在「来源管理」填写测试路径" }, 400);
   }
   const probe = testRequestFor(meta.provider, testModel);
   if (!probe) return json({ error: "无效的测试模型设定" }, 400);
@@ -633,7 +633,7 @@ function buildTestModelUpsertStmt(db, fp, model) {
 
 // Stores which model each provider should probe with, keyed by fingerprint, in
 // its own `store('proxy_test_models')` entry so changing the probe model never
-// increments `app_settings.version` or causes 409 conflicts with 来源设定.
+// increments `app_settings.version` or causes 409 conflicts with 来源管理.
 async function handleProxyTestModel(request, env, _url, ctx) {
   if (!(await requireAuth(request, env))) {
     return json({ error: "Unauthorized" }, 401);

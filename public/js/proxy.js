@@ -462,7 +462,7 @@ function renderProxyState(
   renderProxyKeyCards({ preserveOrder });
 }
 
-/** The probe model options come from the provider's own Models field in 来源设定,
+/** The probe model options come from the provider's own Models field in 来源管理,
  *  not from a second text box on this tab. A saved value that is no longer in that
  *  comma list stays at the top, so an edit over there cannot silently turn the
  *  current selection into a different model. */

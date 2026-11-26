@@ -339,22 +339,45 @@
 
 /* Takes the leftover width of the band; min-width is what makes the row wrap on
    a narrow screen instead of squeezing the box down to a few characters. The
-   wrapper owns the width now, because the clear button has to sit inside the
-   box's right end and an absolutely positioned child of the input is impossible. */
+   wrapper owns the input chrome (border + focus ring) so the counter and next
+   button sit in flex flow on the right and input text can never overlap them. */
 .keys-search-wrap {
     position: relative;
     display: flex;
+    align-items: center;
     flex: 1;
     min-width: 10rem;
+    height: var(--control-h);
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    transition:
+        border-color 0.15s,
+        box-shadow 0.15s;
+}
+
+.keys-search-wrap:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
 }
 
 .keys-search-wrap .keys-search {
-    /* Room for the clear button, so a long query never runs underneath it. */
-    padding-right: 2.4rem;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 0.5rem 0 0.9rem;
+    border: none;
+    background: transparent;
+    box-shadow: none;
 }
 
-/* Chrome/Safari draw their own clear × inside a type="search" input; ours does
-   the same job and sits where that × used to be. */
+.keys-search-wrap .keys-search:focus {
+    border-color: transparent;
+    box-shadow: none;
+}
+
+/* Chrome/Safari draw their own clear × inside a type="search" input; hide it so
+   only the match counter and next-match arrow occupy the right end. */
 .keys-search::-webkit-search-cancel-button,
 .keys-search::-webkit-search-decoration {
     -webkit-appearance: none;
@@ -362,23 +385,46 @@
     display: none;
 }
 
-.keys-search-clear {
-    right: 0.3rem;
-    width: 1.85rem;
-    height: 1.85rem;
-    /* Dimmed while there is nothing to clear, so an empty box does not offer a
-       dead control, but it never appears and disappears under the cursor. */
-    opacity: 0.45;
-    cursor: default;
+.keys-search-count {
+    flex-shrink: 0;
+    margin-right: 0.25rem;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    white-space: nowrap;
+    user-select: none;
 }
 
-.keys-search-clear.is-active {
+.keys-search-next {
+    flex-shrink: 0;
+    margin-right: 0.3rem;
+    width: 1.85rem;
+    height: 1.85rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    /* Dimmed and disabled while there is no matching text. */
+    opacity: 0.45;
+    cursor: not-allowed;
+    transition:
+        color 0.15s,
+        opacity 0.15s,
+        background 0.15s;
+}
+
+.keys-search-next.is-active {
     opacity: 1;
     color: var(--text);
     cursor: pointer;
 }
 
-.keys-search-clear.is-active:hover {
+.keys-search-next.is-active:hover {
     background: var(--bg-3);
 }
 
@@ -455,6 +501,10 @@
        line box without touching the line's height or the horizontal run, which
        keeping the glyphs over the mark depends on. */
     padding: 0.22em 0;
+}
+
+.keys-highlight mark.is-current {
+    background: var(--mark-keys-current);
 }
 
 /* ── In-place delete confirmation (in editor footer, CSP-safe class toggle) ── */

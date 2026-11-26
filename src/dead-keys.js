@@ -95,7 +95,7 @@ async function configuredKeysIndex(providers) {
 }
 
 /** Drop dead_keys entries whose card (fp) was deleted or whose key was removed
- *  from 来源设定, returning null if nothing changed so saves avoid empty writes. */
+ *  from 来源管理, returning null if nothing changed so saves avoid empty writes. */
 async function pruneDeadKeysForSettings(rawDeadKeys, providers) {
   const list = parseJsonOrNull(rawDeadKeys);
   if (!Array.isArray(list) || !list.length) return null;
@@ -116,7 +116,7 @@ async function pruneDeadKeysForSettings(rawDeadKeys, providers) {
 }
 
 /** Reconcile dead_keys for one provider `fp` against a fresh test upload and
- *  来源设定. Recovered keys and keys no longer configured on this card are
+ *  来源管理. Recovered keys and keys no longer configured on this card are
  *  dropped; error_code/error_detail stay deduplicated within `(fp, code)`. */
 async function syncDeadKeysFromResults(
   kv,

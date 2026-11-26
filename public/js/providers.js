@@ -199,6 +199,22 @@ function _placeKeysHighlight(layer, inner, ta) {
   return true;
 }
 
+function findKeysMatches(value, query) {
+  const trimmed = String(query || "").trim();
+  if (!trimmed) return [];
+  const hay = String(value || "").toLowerCase();
+  const needle = trimmed.toLowerCase();
+  const matches = [];
+  let from = 0;
+  for (; ;) {
+    const at = hay.indexOf(needle, from);
+    if (at < 0) break;
+    matches.push({ start: at, end: at + needle.length });
+    from = at + needle.length;
+  }
+  return matches;
+}
+
 function syncKeysHighlight() {
   const ta = dom.edKeys;
   const layer = dom.edKeysHighlight;
@@ -216,24 +232,18 @@ function syncKeysHighlight() {
   const typed = (dom.edKeysSearch && dom.edKeysSearch.value.trim()) || "";
   const query = typed || value.slice(ta.selectionStart, ta.selectionEnd);
   const frag = document.createDocumentFragment();
-  const mark = (text) => {
-    const el = document.createElement("mark");
-    el.textContent = text;
-    frag.appendChild(el);
-  };
-  if (query.trim()) {
-    // Case-insensitive substring match, same rule the old hit list used: every
-    // occurrence gets a band, and the browser's find-bar look (square, no
-    // rounding) is what tells them apart from the markup around them.
-    const hay = value.toLowerCase();
-    const needle = query.toLowerCase();
+  const matches = findKeysMatches(value, query);
+  if (matches.length) {
     let from = 0;
-    for (; ;) {
-      const at = hay.indexOf(needle, from);
-      if (at < 0) break;
-      if (at > from) frag.appendChild(document.createTextNode(value.slice(from, at)));
-      mark(value.slice(at, at + needle.length));
-      from = at + needle.length;
+    for (let i = 0; i < matches.length; i++) {
+      const m = matches[i];
+      if (m.start > from)
+        frag.appendChild(document.createTextNode(value.slice(from, m.start)));
+      const el = document.createElement("mark");
+      if (typed && i === state.editorSearchIndex) el.className = "is-current";
+      el.textContent = value.slice(m.start, m.end);
+      frag.appendChild(el);
+      from = m.end;
     }
     if (from < value.length)
       frag.appendChild(document.createTextNode(value.slice(from)));
@@ -260,49 +270,104 @@ function scheduleKeysHighlight() {
   });
 }
 
-// The clear button never moves, so the box does not change shape under the
-// cursor: it only lights up (and becomes clickable and tabbable) when there is
-// something to clear.
-function syncSearchClearButton() {
-  const btn = dom.edKeysSearchClear;
-  if (!btn || !dom.edKeysSearch) return;
-  const has = !!dom.edKeysSearch.value;
-  btn.classList.toggle("is-active", has);
-  btn.disabled = !has;
+// Updates the X / Y match readout and enables/disables the next-match button.
+function syncKeysSearchState({ resetIndex = false } = {}) {
+  const input = dom.edKeysSearch;
+  const countEl = dom.edKeysSearchCount;
+  const nextBtn = dom.edKeysSearchNext;
+  if (!input || !countEl || !nextBtn) return [];
+
+  const raw = input.value;
+  const hasAnyInput = raw.length > 0;
+  const matches = hasAnyInput ? findKeysMatches(dom.edKeys?.value || "", raw) : [];
+
+  if (resetIndex || !matches.length || state.editorSearchIndex >= matches.length) {
+    state.editorSearchIndex = -1;
+  }
+
+  if (hasAnyInput) {
+    const currentPos = state.editorSearchIndex >= 0 ? state.editorSearchIndex + 1 : 0;
+    countEl.textContent = `${currentPos} / ${matches.length}`;
+    countEl.classList.remove("hidden");
+  } else {
+    countEl.textContent = "";
+    countEl.classList.add("hidden");
+  }
+
+  const canAdvance = matches.length > 0;
+  nextBtn.classList.toggle("is-active", canAdvance);
+  nextBtn.disabled = !canAdvance;
+  return matches;
+}
+
+// Scrolls the textarea so the logical line containing `charOffset` sits on the
+// first visible row, clamping to the bottom when the line is too near the end.
+function scrollKeyLineToTop(ta, charOffset) {
+  if (!ta) return;
+  const before = ta.value.slice(0, Math.max(0, charOffset));
+  const logicalLineIndex = before.split("\n").length - 1;
+  const logicalLines = ta.value.split("\n");
+  const visualBefore =
+    logicalLineIndex > 0
+      ? _measureVisualLines(ta, logicalLines.slice(0, logicalLineIndex)).reduce(
+          (sum, n) => sum + n,
+          0,
+        )
+      : 0;
+  const oneLineH = _measureOneLineHeight(ta);
+  const targetTop = visualBefore * oneLineH;
+  const maxScrollTop = Math.max(0, ta.scrollHeight - ta.clientHeight);
+  ta.scrollTop = Math.min(targetTop, maxScrollTop);
+  syncLineNums(ta);
+  syncKeysHighlight();
+}
+
+function jumpToNextKeyMatch() {
+  const input = dom.edKeysSearch;
+  const ta = dom.edKeys;
+  if (!input || !ta) return;
+  const matches = findKeysMatches(ta.value, input.value);
+  if (!matches.length) {
+    syncKeysSearchState({ resetIndex: true });
+    return;
+  }
+  state.editorSearchIndex = (state.editorSearchIndex + 1) % matches.length;
+  syncKeysSearchState();
+  scrollKeyLineToTop(ta, matches[state.editorSearchIndex].start);
 }
 
 function bindKeysHighlight() {
   const ta = dom.edKeys;
   if (!ta || !dom.edKeysHighlight) return;
-  ta.addEventListener("input", scheduleKeysHighlight);
+  ta.addEventListener("input", () => {
+    syncKeysSearchState();
+    scheduleKeysHighlight();
+  });
   ta.addEventListener("scroll", scheduleKeysHighlight, { passive: true });
   if (dom.edKeysSearch) {
-    // "search" as well as "input": the box's own clear button fires both in
-    // Chrome, but the box is also cleared by Esc, which only fires "search".
+    // "search" as well as "input": Esc inside a type="search" input fires "search".
     dom.edKeysSearch.addEventListener("input", () => {
-      syncSearchClearButton();
+      syncKeysSearchState({ resetIndex: true });
       scheduleKeysHighlight();
     });
     dom.edKeysSearch.addEventListener("search", () => {
-      syncSearchClearButton();
+      syncKeysSearchState({ resetIndex: true });
       scheduleKeysHighlight();
     });
-    if (dom.edKeysSearchClear)
-      dom.edKeysSearchClear.addEventListener("mousedown", (e) => {
-        // Keeps the caret where it is; focusing the box below is then enough.
+    dom.edKeysSearch.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        jumpToNextKeyMatch();
+      }
+    });
+    if (dom.edKeysSearchNext) {
+      dom.edKeysSearchNext.addEventListener("mousedown", (e) => {
+        // Keeps focus in the search box so keyboard users can press Enter again.
         e.preventDefault();
       });
-    if (dom.edKeysSearchClear)
-      dom.edKeysSearchClear.addEventListener("click", () => {
-        if (!dom.edKeysSearch.value) return;
-        dom.edKeysSearch.value = "";
-        syncSearchClearButton();
-        // The box no longer fires "input" when a script writes value, so the
-        // marks are rebuilt from here.
-        syncKeysHighlight();
-        dom.edKeysSearch.focus();
-      });
-    syncSearchClearButton();
+      dom.edKeysSearchNext.addEventListener("click", jumpToNextKeyMatch);
+    }
+    syncKeysSearchState({ resetIndex: true });
   }
   document.addEventListener("selectionchange", () => {
     // Ignore selections that have nothing to do with this textarea, so marks
@@ -325,6 +390,7 @@ function cycleEditorSort() {
   );
   dom.edSortKeysBtn.textContent = SORT_LABELS[state.editorSortMode];
   syncLineNums(dom.edKeys);
+  syncKeysSearchState({ resetIndex: true });
   syncKeysHighlight();
 }
 
@@ -403,7 +469,7 @@ function openEditor(index = -1) {
   // A query left over from the last time the editor was open would paint marks
   // on a provider the user never searched in.
   if (dom.edKeysSearch) dom.edKeysSearch.value = "";
-  syncSearchClearButton();
+  syncKeysSearchState({ resetIndex: true });
   hideEditorConfirm();
   state.editorSnapshot = dom.edKeys.value;
   openModal(dom.editorOverlay, dom.edApiBase);

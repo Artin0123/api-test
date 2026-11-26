@@ -31,7 +31,7 @@ function splitKeyLines(raw) {
 }
 
 /** Comma list helper, mirroring providerModels() in `_worker.js`: the proxy page
- *  offers the provider's own Models (来源设定) as the probe model, so both sides
+ *  offers the provider's own Models (来源管理) as the probe model, so both sides
  *  must split the same string the same way. */
 function splitModels(raw) {
   return String(raw || "")

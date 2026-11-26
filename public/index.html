@@ -64,7 +64,7 @@
                     </div>
                     <nav class="tabs">
                         <button class="tab-btn active" data-tab="config" type="button">
-                            来源设定
+                            来源管理
                         </button>
                         <button class="tab-btn" data-tab="results" type="button">
                             测试结果
@@ -98,7 +98,7 @@
                 <section id="tab-config" class="tab-panel active">
                     <div class="panel-head">
                         <div>
-                            <h2>来源设定</h2>
+                            <h2>来源管理</h2>
                             <p class="muted">
                                 管理各 API 服务商的 Keys 和 Models。
                             </p>
@@ -228,10 +228,10 @@
                     <div id="proxy-loading" class="state-card">读取中...</div>
                     <div id="proxy-error" class="alert alert-error hidden"></div>
                     <div id="proxy-empty" class="state-card hidden">
-                        尚未添加已设定转发别名的服务商，请先到「来源设定」配置转发别名。
+                        尚未添加已设定转发别名的服务商，请先到「来源管理」配置转发别名。
                     </div>
                     <div id="proxy-key-empty" class="state-card hidden">
-                        这个服务商没有密钥，请到「来源设定」补上。
+                        这个服务商没有密钥，请到「来源管理」补上。
                     </div>
 
                     <div id="proxy-toolbar" class="proxy-toolbar hidden">
@@ -434,14 +434,14 @@
                             <div class="keys-search-wrap">
                                 <input type="search" id="ed-keys-search" class="input-text input-mono keys-search"
                                     placeholder="sk-..." aria-label="搜索密钥" spellcheck="false" autocomplete="off" />
-                                <button id="ed-keys-search-clear" class="keys-search-clear" type="button"
-                                    aria-label="清除搜索" title="清除搜索">
-                                    <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor"
+                                <span id="ed-keys-search-count" class="keys-search-count hidden" aria-live="polite"></span>
+                                <button id="ed-keys-search-next" class="keys-search-next" type="button"
+                                    aria-label="下一个匹配" title="下一个匹配" disabled>
+                                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor"
                                         stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"
                                         aria-hidden="true">
-                                        <polygon points="21 5 21 19 8 19 2 12 8 5"></polygon>
-                                        <line x1="11.5" y1="9.5" x2="16.5" y2="14.5"></line>
-                                        <line x1="16.5" y1="9.5" x2="11.5" y2="14.5"></line>
+                                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                                        <polyline points="19 12 12 19 5 12"></polyline>
                                     </svg>
                                 </button>
                             </div>

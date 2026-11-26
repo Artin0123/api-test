@@ -47,12 +47,12 @@ api-test/
 |---|---|---|
 | **根目錄（`/`）** | 放置每日並發測試引擎 [async_test_keys.py](../async_test_keys.py)、Node/Python 設定與指令入口（[package.json](../package.json)、[requirements.txt](../requirements.txt)）及操作手冊（[README.md](../README.md)）。 | 測試引擎連線 `public/` 閘道讀取設定並回傳進度與結果；亦可脫離雲端，改讀 `valid_keys/` 與 `models_list/` 單機運行。 |
 | **`.github/workflows/`** | 放置自動化排程檔 [main.yml](../.github/workflows/main.yml)（每天 UTC 00:00 自動跑或手動觸發，最長 90 分鐘、禁止同時重疊多輪）。 | 啟動根目錄的 `async_test_keys.py` 執行巡檢；結束時透過 `if: always()` 清除全域執行中狀態並向 `public/` 閘道查詢 Discord Webhook 發送通知。 |
-| **`public/`** | 整個線上站台所在：包含靜態單頁前端（[index.html](../public/index.html)、[boot.js](../public/boot.js)、[app.js](../public/app.js) 入口與分段邏輯 [js/](../public/js/)、[style.css](../public/style.css) 及其分段樣式 `style-*.css`、離線範例 [mock.json](../public/mock.json)、未匹配路徑錯誤頁 [404.html](../public/404.html)）與 Cloudflare Pages 邊緣閘道 `_worker.js`。 | 對瀏覽器提供 5 個管理分頁（`来源设定`、`测试结果`、`失效密钥`、`轮询转发`、`请求记录`）與登入認證；對測試引擎提供設定／全局執行狀態／結果 API；對外部軟體提供 `/proxy/{別名}/...` 直連輪詢轉發與 D1／KV 儲存層抽象。`_worker.js` 為生成檔不入庫：部署時由 Pages 的 build command（`npm run build`）從 `src/` 拼接生成。 |
+| **`public/`** | 整個線上站台所在：包含靜態單頁前端（[index.html](../public/index.html)、[boot.js](../public/boot.js)、[app.js](../public/app.js) 入口與分段邏輯 [js/](../public/js/)、[style.css](../public/style.css) 及其分段樣式 `style-*.css`、離線範例 [mock.json](../public/mock.json)、未匹配路徑錯誤頁 [404.html](../public/404.html)）與 Cloudflare Pages 邊緣閘道 `_worker.js`。 | 對瀏覽器提供 5 個管理分頁（`来源管理`、`测试结果`、`失效密钥`、`轮询转发`、`请求记录`）與登入認證；對測試引擎提供設定／全局執行狀態／結果 API；對外部軟體提供 `/proxy/{別名}/...` 直連輪詢轉發與 D1／KV 儲存層抽象。`_worker.js` 為生成檔不入庫：部署時由 Pages 的 build command（`npm run build`）從 `src/` 拼接生成。 |
 | **`src/`** | 放置 `public/_worker.js` 的 13 個分段原始碼（`entry`／`storage`／`auth`／`utils`／`settings`／`settings-handlers`／`results`／`run-status`／`dead-keys`／`proxy-state`／`proxy-logs`／`proxy`／`proxy-handlers`）。 | 由 `scripts/build-worker.mjs` 依固定順序拼接回單一 `public/_worker.js`；拼接順序不可改動（頂層 `const` 宣告按原檔順序求值）。生成檔不入庫（`.gitignore`），本地 `npm run dev`／`npm test` 會以前置步驟自動生成，部署由 Pages 的 build command 生成。 |
 | **`scripts/`** | 放置 Worker 拼接腳本 [build-worker.mjs](../scripts/build-worker.mjs)（把 `src/*.js` 依序組回 `public/_worker.js`）與語法檢查 [check-syntax.mjs](../scripts/check-syntax.mjs)。 | 對全專案 34 個 JS 檔執行語法把關，並生成部署用的單一 `_worker.js`。 |
 | **`tests/`** | 放置全離線測試（[worker.test.mjs](../tests/worker.test.mjs) 與 [frontend.test.mjs](../tests/frontend.test.mjs) 透過 `npm test` 執行 75 項 JS／Worker 檢查；另有 Python 測試 [test_async_engine.py](../tests/test_async_engine.py) 驗證離線巡檢與 `checkpoint.json` 續跑邏輯）。 | 以記憶體 SQLite、模擬 `aiohttp` 與暫時本地 HTTP 伺服器同時驗證前後端、儲存同步、記憶體快照、SSE 重組日誌與測試引擎合約，不碰真實金鑰或外網。 |
 | **`local_test/`** | 放置 3 支本機 Python 模型過濾腳本（查上架日 → 實測聊天 → 抽出通過名單）及 `alibaba-cn/`、`nvidia/`、`siliconflow-cn/` 三家快照與結果子目錄。 | 獨立於線上系統之外，協助管理員先把上百個模型篩出近期可用的精簡名單，再貼回網頁設定或收進 `models_list/`。 |
-| **`models_list/`** | 放置整理完畢的純文字逗號分隔模型清單（Aliyun、Groq、Moonshot、Nvidia NIM、SiliconFlow）。 | 提供複製貼入網頁「`来源设定`」或本機單機測試的現成清單庫。 |
+| **`models_list/`** | 放置整理完畢的純文字逗號分隔模型清單（Aliyun、Groq、Moonshot、Nvidia NIM、SiliconFlow）。 | 提供複製貼入網頁「`来源管理`」或本機單機測試的現成清單庫。 |
 | **`docs/`** | 放置本架構說明（[architecture.md](./architecture.md)）、持續維護的設計取捨紀錄（`docs/decision-*.md`）、擴充需求規格（[api-test-擴充需求計畫書.md](./api-test-擴充需求計畫書.md)）與早期封存快照（[SPEC-0813.md](./SPEC-0813.md) 等）。 | 記錄各階段演進脈絡與不能輕易破壞的設計約束。 |
 
 ---
@@ -72,7 +72,7 @@ flowchart TD
         N5["在登入畫面輸入管理密碼"]
         N6["驗證管理密碼並核發瀏覽器登入憑證"]
         N7["管理後台主畫面（頂部五分頁與右上角全域設定／主題／登出）"]
-        N8["来源设定分頁：卡片管理（禁止重複型別與網址、限定加密網址）、批量啟停與編輯器輔助工具"]
+        N8["来源管理分頁：卡片管理（禁止重複型別與網址、限定加密網址）、批量啟停與編輯器輔助工具"]
         N9["设定彈窗：保存自動排程、通知網址、代理密碼與重試門檻"]
         N10["以單一原子批次更新後端設定、同步金鑰帳本，並連帶清理已刪卡片的結果與死鑰"]
 
@@ -169,7 +169,7 @@ flowchart TD
 | 一、入口與後台 | `?mock` 離線展示模式 | 載入內建範例資料並跳過密碼驗證 | [public/app.js](../public/app.js) ＋ [public/mock.json](../public/mock.json) |
 | 一、入口與後台 | 管理員登入介面與憑證核發 | 在登入畫面輸入管理密碼 ／ 驗證管理密碼並核發瀏覽器登入憑證 | [public/index.html](../public/index.html) ＋ [public/app.js](../public/app.js) ⇄ [public/_worker.js](../src/entry.js)（無狀態 HMAC Cookie 與 Bearer） |
 | 一、入口與後台 | 單頁導覽列、切換主題與登出 | 管理後台主畫面… | [public/index.html](../public/index.html) ＋ [public/app.js](../public/app.js) |
-| 一、入口與後台 | 「`来源设定`」與「`设定`」彈窗管理 | `来源设定`分頁… ／ `设定`彈窗… | [public/index.html](../public/index.html) ＋ [public/app.js](../public/app.js) ＋ [public/style.css](../public/style.css) |
+| 一、入口與後台 | 「`来源管理`」與「`设定`」彈窗管理 | `来源管理`分頁… ／ `设定`彈窗… | [public/index.html](../public/index.html) ＋ [public/app.js](../public/app.js) ＋ [public/style.css](../public/style.css) |
 | 一、入口與後台 | `app_settings` 原子寫入與 D1 `db.batch()` 同步 | 以單一原子批次更新後端設定、同步金鑰帳本，並連帶清理已刪卡片的結果與死鑰 | [public/_worker.js](../src/entry.js)（重複卡片阻擋、版本鎖、D1 原子批次寫入） |
 | 二、批量檢測 | GitHub Actions 每日自動巡檢與 `if: always()` 清理通知 | GitHub 每日定時或…手動觸發巡檢 ／ 無論成功或異常皆清除全局執行中狀態並發送 Discord…通知 | [.github/workflows/main.yml](../.github/workflows/main.yml) ⇄ [async_test_keys.py](../async_test_keys.py) ＆ [public/_worker.js](../src/entry.js) |
 | 二、批量檢測 | 全局執行中狀態 ＋ 讀取遠端設定或本機文字檔 | 標記全局執行中狀態，並向後台讀取啟用中的服務商清單 ／ 單機測試模式改讀… | [async_test_keys.py](../async_test_keys.py) ⇄ [public/_worker.js](../src/entry.js)（`POST`/`DELETE /api/run-status` ＋ `GET /api/settings`） |
@@ -221,7 +221,7 @@ flowchart TD
 
 | 鍵名／資料表 | 寫入端與讀取端 | 具體 JSON 結構／表欄位 |
 |---|---|---|
-| `app_settings`（JSON） | **寫**：前端「`来源设定`」「`设定`」<br>**讀**：前端、Python 腳本、GHA 通知、轉發快照、失效密鑰對帳 | `{ providers: [...], github_url, discord_webhook_url, proxy_password, proxy_fail_threshold, proxy_max_retries, proxy_upstream_timeout_ms, version: <遞增整數> }`（舊版 `ai_gateway_*` 若存在則原樣保留於底層供回滾，不對外輸出）。每個 `provider` 含 `enabled`、`provider_type`、`api_base`（限 `https://` 或本機 loopback）、`test_path`（`openai`/`anthropic` 必填）、`keys`（`\n` 分隔）、`models`（`,` 分隔）、`extra_body`、`custom_headers`（`[{key, value}]`）、`max_concurrency`，及選填 `alias`。 |
+| `app_settings`（JSON） | **寫**：前端「`来源管理`」「`设定`」<br>**讀**：前端、Python 腳本、GHA 通知、轉發快照、失效密鑰對帳 | `{ providers: [...], github_url, discord_webhook_url, proxy_password, proxy_fail_threshold, proxy_max_retries, proxy_upstream_timeout_ms, version: <遞增整數> }`（舊版 `ai_gateway_*` 若存在則原樣保留於底層供回滾，不對外輸出）。每個 `provider` 含 `enabled`、`provider_type`、`api_base`（限 `https://` 或本機 loopback）、`test_path`（`openai`/`anthropic` 必填）、`keys`（`\n` 分隔）、`models`（`,` 分隔）、`extra_body`、`custom_headers`（`[{key, value}]`）、`max_concurrency`，及選填 `alias`。 |
 | `proxy_test_models`（JSON） | **寫**：前端「`轮询转发`」按下測試時平行呼叫 `/api/proxy/test-model`（或 `/api/proxy/test` 帶新 `model`）<br>**讀**：轉發快照 | `{ [fp]: model }`（獨立於 `app_settings`，不影響 `app_settings.version`）。 |
 | `test_run_status`（JSON） | **寫**：`async_test_keys.py` 啟動時（`POST /api/run-status`）<br>**刪**：腳本 `finally`、GHA `if: always()` 或 `GET` 超過 90 分鐘惰性刪除<br>**讀**：前端「`测试结果`」 | `{ started_at }`（單一全域執行中旗標）。本機單獨中斷才另外在工作目錄產出 `checkpoint.json`。 |
 | `results:{fp}`（JSON） | **寫**：`async_test_keys.py` 上傳（後端補 `uploaded_at`）<br>**讀**：前端「`测试结果`」 | `{ provider_type, api_base, uploaded_at, valid_keys: [...], invalid_records: [{ api_key, error_reason, error_code, error_detail }], proven_working_models: [...], failed_models: [...], model_performance: { [model]: { sample_count, content_ever_seen, has_thinking_ratio, avg_total, timeout_count, total_tested, timeout_rate, answer_verified, sample } } }`。 |
@@ -248,7 +248,7 @@ flowchart TD
 |---|---|---|---|
 | `POST /api/login` | 瀏覽器登入遮罩按「`登入`」 | 明文 `ADMIN_PASSWORD`（Body） | 驗證密碼並簽發 30 天 `atk_session` HttpOnly Cookie（`SameSite=Strict; Path=/api`）。 |
 | `POST /api/logout` | 瀏覽器點頂部「`登出`」 | 無（清除 Cookie） | 回傳 `Max-Age=0` 的 `Set-Cookie` 讓瀏覽器清除憑證。 |
-| `GET /api/settings` | ① 網頁載入啟動驗證、切換「`来源设定`」與其他分頁初始化<br>② `async_test_keys.py` 啟動巡檢<br>③ GHA 通知步驟 | 管理認證 | 讀取 `app_settings`（包含 `providers`、`github_url`、`discord_webhook_url`、轉發設定、`version`，並主動剝除底層保留之舊 `ai_gateway_*`）。 |
+| `GET /api/settings` | ① 網頁載入啟動驗證、切換「`来源管理`」與其他分頁初始化<br>② `async_test_keys.py` 啟動巡檢<br>③ GHA 通知步驟 | 管理認證 | 讀取 `app_settings`（包含 `providers`、`github_url`、`discord_webhook_url`、轉發設定、`version`，並主動剝除底層保留之舊 `ai_gateway_*`）。 |
 | `POST /api/settings` | **僅前端介面 4 種操作會呼叫**：<br>①「`设定`」彈窗按「`储存`」<br>② 編輯器新增／編輯服務商按「`储存`」<br>③ 卡片按「`删除`」確認<br>④ 勾選多張卡片按「`启用选中`」／「`停用选中`」 | 管理認證（＋選填 `version` 樂觀鎖） | 驗證 `provider_type`、`api_base`（限 `https://` 或本機 loopback，禁內網 IP 與路徑穿越）、別名、测试路径、每家 1～999 把 Key、無重複 `(provider_type, api_base)` 與代理密碼不撞 `ADMIN_PASSWORD`；以 D1 `db.batch()` 原子寫入 `app_settings`、刪除已移除卡片的 `results:{fp}` 與 `proxy_test_models[fp]`、掃除並交棒 `dead_keys` 並精準同步 `key_state` 列。 |
 | `GET /api/results?fp=...` | 前端「`测试结果`」分頁為每家服務商平行拉取 | 管理認證 | 讀取 `results:{fp}` 回傳最新報告（含明文 Key 供複製）。 |
 | `POST /api/results` | `async_test_keys.py` 測完單一服務商時上傳 | 管理認證 | **一次做三件事**：① 寫入 `results:{fp}`（加 `uploaded_at`）、② 以 `fp` 觸發 `dead_keys` 雙向對帳、③ D1 模式下把 `valid_keys` 在 `key_state` 解除禁用與歸零失敗次數。 |
@@ -303,7 +303,7 @@ flowchart TD
     end
 
     subgraph TRIGGERS["四個寫入與更新來源"]
-        T1["在来源设定儲存服務商或金鑰變動（單一原子批次）"]
+        T1["在来源管理儲存服務商或金鑰變動（單一原子批次）"]
         T2["每日巡檢上傳最終測試結果"]
         T3["在轮询转发點擊单卡／批量测试、禁用或恢复"]
         T4["外部軟體發起輪詢轉發請求"]

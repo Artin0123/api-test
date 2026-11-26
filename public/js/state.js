@@ -15,6 +15,7 @@ const state = {
   editorPendingRemoved: null, // keys shown in the current confirmation
   editorSortMode: "none",
   editorSortOrigin: "",
+  editorSearchIndex: -1,
   proxy: null,
   proxyStateSeq: null,
   proxySelected: null, // currently selected provider fp
@@ -95,7 +96,8 @@ const dom = {
   edTestPath: $("ed-test-path"),
   edKeysHighlight: $("ed-keys-highlight"),
   edKeysSearch: $("ed-keys-search"),
-  edKeysSearchClear: $("ed-keys-search-clear"),
+  edKeysSearchCount: $("ed-keys-search-count"),
+  edKeysSearchNext: $("ed-keys-search-next"),
   edSortKeysBtn: $("ed-sort-keys-btn"),
   edExportKeysBtn: $("ed-export-keys-btn"),
   editorConfirm: $("editor-confirm"),

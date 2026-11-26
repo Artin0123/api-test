@@ -86,7 +86,8 @@ test("proxy assets referenced by the page exist in style.css", () => {
     "keys-toolbar",
     "keys-search",
     "keys-search-wrap",
-    "keys-search-clear",
+    "keys-search-count",
+    "keys-search-next",
     "keys-highlight",
     "keys-highlight-inner",
     "editor-confirm",
@@ -591,8 +592,8 @@ test("proxy hides providers without alias, runs batch probes in parallel with si
   assert.match(proxyJs, /dom\.proxyTestModel\.disabled\s*=\s*!enabled;\s*renderProxyModelSelect\(p,\s*keepModelChoice\);/);
   assert.match(proxyJs, /const da = a\.k\.disabled \? 1 : 0;[\s\S]*return da - db \|\| a\.idx - b\.idx;/);
   assert.match(proxyJs, /preserveOrder &&[\s\S]*state\.proxyCardOrder/);
-  assert.doesNotMatch(proxyJs, /此服务商已停用，请先在「来源设定」启用/);
-  assert.doesNotMatch(proxyJs, /来源设定未填 Models|请先在「来源设定」填写 Models/);
+  assert.doesNotMatch(proxyJs, /此服务商已停用，请先在「来源管理」启用/);
+  assert.doesNotMatch(proxyJs, /来源管理未填 Models|请先在「来源管理」填写 Models/);
 
   const proxyActionsJs = read("js/proxy-actions.js");
   assert.doesNotMatch(proxyActionsJs, /await runOne\(keys\[0\]\)/, "batch test must not block on solo first key");
@@ -602,7 +603,7 @@ test("proxy hides providers without alias, runs batch probes in parallel with si
   assert.match(read("js/auth.js"), /state\.proxySelected\s*=\s*null;[\s\S]*state\.proxyCardOrder\s*=\s*null;/);
   assert.match(read("app.js"), /if \(activeTab !== "config"\)\s*\{\s*switchTab\(activeTab\);\s*\}/);
   assert.match(proxyActionsJs, /beforeProvider\.test_model\s*=\s*result\.model;[\s\S]*renderProxyToolbar\(\);/);
-  assert.doesNotMatch(proxyActionsJs, /请先在「来源设定」填写 Models/);
+  assert.doesNotMatch(proxyActionsJs, /请先在「来源管理」填写 Models/);
   assert.match(html, /<option value="google">google<\/option>/);
   assert.match(html, /id="ed-test-path" class="input-text"/);
   assert.match(read("js/providers.js"), /syncEditorTestPathVisibility/);
@@ -744,4 +745,53 @@ test("5th navbar tab 请求记录, live per-second proxyTimeLabel, stateSeq poll
     assert.match(dk.fp, /^[0-9a-f]{64}$/, `mock.json dead_key ${dk.id} must carry SHA-256 fp`);
   }
   assert.ok(Array.isArray(mockJson.proxy_logs) && mockJson.proxy_logs.length >= 3);
+});
+
+test("rename 来源管理, results mono (none) + line numbers + 6/3 key masking, extra body blur format, and keys search next/counter", () => {
+  // 1. 来源设定 -> 来源管理 across frontend & worker
+  assert.doesNotMatch(html, /来源设定|來源設定/);
+  assert.doesNotMatch(app, /来源设定|來源設定/);
+  assert.doesNotMatch(css, /来源设定|來源設定/);
+  assert.doesNotMatch(worker, /来源设定|來源設定/);
+  assert.match(html, /<h2>来源管理<\/h2>/);
+  assert.match(html, /data-tab="config"[^>]*>\s*来源管理\s*<\/button>/);
+
+  // 2. Results invalid keys empty state matches failed models: mono (none)
+  const resultsJs = read("js/results.js");
+  assert.match(resultsJs, /if \(!records\.length\) return `<p class="mono-list muted">\(none\)<\/p>`;/);
+
+  // 3. Results valid keys line numbers: guard hidden clientWidth<=0 & resync on group open
+  const lineNumsJs = read("js/line-numbers.js");
+  assert.match(lineNumsJs, /if \(textarea\.clientWidth <= 0\) return logicalLines\.map\(\(\) => 1\);/);
+  const appJs = read("app.js");
+  assert.match(appJs, /if \(open\) \{\s*g\.querySelectorAll\("\.result-lined-editor textarea"\)\.forEach\(syncLineNums\);/s);
+
+  // 4. Extra Body blur JSON format
+  assert.match(appJs, /dom\.edExtraBody\.addEventListener\("blur",[\s\S]*?JSON\.stringify\(JSON\.parse\(val\), null, 2\)/);
+
+  // 5. Results valid keys and invalid keys display masked (前 6 後 3) while copy keeps raw keys
+  assert.match(resultsJs, /data-copy-val="\$\{escAttr\(validKeys\.join\("\\n"\)\)\}"/);
+  assert.match(resultsJs, /\$\{esc\(validKeys\.map\(maskKey\)\.join\("\\n"\)\)\}/);
+  assert.match(resultsJs, /<span class="inv-key-mono">\$\{esc\(maskKey\(rec\.api_key \|\| ""\)\)\}<\/span>/);
+  assert.match(resultsJs, /const keysToCopy = recs\.map\(\(rec\) => rec\.api_key\)\.join\("\\n"\);/);
+
+  // 6. Keys search: remove clear button, add X / Y counter + next-match arrow button + scroll to first line or bottom
+  assert.ok(!html.includes('id="ed-keys-search-clear"'), "clear button must be removed");
+  assert.ok(html.includes('id="ed-keys-search-count"'), "search count readout missing");
+  assert.ok(html.includes('id="ed-keys-search-next"'), "search next button missing");
+  assert.ok(!css.includes(".keys-search-clear"), "stale .keys-search-clear rule must be removed");
+
+  const providersJs = read("js/providers.js");
+  const findStart = providersJs.indexOf("function findKeysMatches(");
+  const findEnd = providersJs.indexOf("function syncKeysHighlight(");
+  const findKeysMatches = new Function(
+    `${providersJs.slice(findStart, findEnd)}\nreturn findKeysMatches;`,
+  )();
+  assert.deepEqual(findKeysMatches("sk-aaa\nsk-bbb\nsk-AAA-2", "aaa"), [
+    { start: 3, end: 6 },
+    { start: 17, end: 20 },
+  ]);
+  assert.deepEqual(findKeysMatches("sk-aaa", "   "), []);
+  assert.match(providersJs, /countEl\.textContent = `\$\{currentPos\} \/ \$\{matches\.length\}`;/);
+  assert.match(providersJs, /ta\.scrollTop = Math\.min\(targetTop, maxScrollTop\);/);
 });

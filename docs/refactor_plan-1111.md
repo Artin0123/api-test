@@ -51,7 +51,7 @@
 2. **簡化前端與 `dead_keys` 雙向清理**：
    - 刪除 `assignProxyUiKeys()`、`_uiKey`、`syncProxyPlainKeys()` 內針對同 `fp` 多張卡片的匹配邏輯；「`轮询转发`」下拉選單與明文複製配對皆直接使用 `fp`。
    - `dead_keys` 每筆紀錄補入並以 `fp`（同時保留 `provider_host` 供舊紀錄相容或介面搜尋參考）作為對帳與同組詳情去重邊界，徹底移除 `collectConfiguredKeysForHost()` 跨卡片取聯集邏輯。
-   - **刪卡／改址同步清除**：當 `POST /api/settings` 偵測到某個 `fp` 已不在最新服務商清單中（代表該卡片被刪除，或更改了 `api_base`/`provider_type`），後端同時清理其 **`results:{fp}`** 與 **`dead_keys` 中對應的紀錄**（若編輯既有卡片刪掉其中幾把金鑰，亦於存檔或下次對帳順手清理，讓「`来源设定`」「`测试结果`」「`失效密钥`」三邊完全同步）。
+   - **刪卡／改址同步清除**：當 `POST /api/settings` 偵測到某個 `fp` 已不在最新服務商清單中（代表該卡片被刪除，或更改了 `api_base`/`provider_type`），後端同時清理其 **`results:{fp}`** 與 **`dead_keys` 中對應的紀錄**（若編輯既有卡片刪掉其中幾把金鑰，亦於存檔或下次對帳順手清理，讓「`来源管理`」「`测试结果`」「`失效密钥`」三邊完全同步）。
 
 ---
 

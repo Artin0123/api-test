@@ -49,6 +49,7 @@ function bindEvents() {
     if (dom.edKeys.value !== normalized) {
       dom.edKeys.value = normalized;
       syncLineNums(dom.edKeys);
+      syncKeysSearchState();
       syncKeysHighlight();
     }
   });
@@ -60,8 +61,8 @@ function bindEvents() {
     }
   });
 
-  // Extra Body JSON live validation
-  dom.edExtraBody.addEventListener("input", () => {
+  // Extra Body JSON live validation & format on blur
+  const updateExtraBodyStatus = () => {
     const val = dom.edExtraBody.value.trim();
     if (!val) {
       dom.edExtraBodyStatus.textContent = "";
@@ -76,6 +77,28 @@ function bindEvents() {
       dom.edExtraBodyStatus.textContent = "✗ 格式错误";
       dom.edExtraBodyStatus.className = "json-status json-err";
     }
+  };
+  dom.edExtraBody.addEventListener("input", updateExtraBodyStatus);
+  dom.edExtraBody.addEventListener("blur", () => {
+    const val = dom.edExtraBody.value.trim();
+    if (!val) {
+      if (dom.edExtraBody.value !== "") {
+        dom.edExtraBody.value = "";
+        syncLineNums(dom.edExtraBody);
+      }
+      updateExtraBodyStatus();
+      return;
+    }
+    try {
+      const formatted = JSON.stringify(JSON.parse(val), null, 2);
+      if (dom.edExtraBody.value !== formatted) {
+        dom.edExtraBody.value = formatted;
+        syncLineNums(dom.edExtraBody);
+      }
+    } catch {
+      // Keep invalid JSON intact so the user can fix the syntax error.
+    }
+    updateExtraBodyStatus();
   });
 
   // Config
@@ -209,7 +232,15 @@ function bindEvents() {
     if (!g) return;
     const open = g.classList.toggle("open");
     header.setAttribute("aria-expanded", String(open));
+    if (open) {
+      g.querySelectorAll(".result-lined-editor textarea").forEach(syncLineNums);
+    }
   };
+  window.addEventListener("resize", () => {
+    dom.resultsBody
+      .querySelectorAll(".result-group.open .result-lined-editor textarea")
+      .forEach(syncLineNums);
+  });
   const toggleInvGroupHeader = (invHeader) => {
     const g = invHeader.closest(".inv-group");
     if (!g) return;

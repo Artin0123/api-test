@@ -68,6 +68,7 @@
        strong enough to read as orange and dark enough to keep the glyphs legible
        — amber (#f59e0b) came out brown against --bg-2, this orange does not. */
     --mark-keys: rgba(234, 88, 12, 0.55);
+    --mark-keys-current: rgba(234, 88, 12, 0.85);
     --radius: 10px;
     --radius-sm: 6px;
     /* Height of one single-line control. Single-line inputs and the small
@@ -88,6 +89,7 @@
     --line-num: #8a93aa;
     /* line number gutter text — light mode */
     --mark-keys: rgba(234, 88, 12, 0.45);
+    --mark-keys-current: rgba(234, 88, 12, 0.68);
     /* The pale pair is unreadable on a white page, so light mode softens the
        other way: same hue, less saturation, still enough contrast to read. */
     --ok-soft: #2f8f5b;

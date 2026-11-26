@@ -65,9 +65,8 @@
     border: 0;
 }
 
-/* Embedded right-side square icon buttons inside inputs (calendar, key clear & reveal eye). */
+/* Embedded right-side square icon buttons inside inputs (calendar & reveal eye). */
 .dk-date-btn,
-.keys-search-clear,
 .input-secret-toggle {
     position: absolute;
     top: 50%;

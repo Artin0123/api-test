@@ -1,4 +1,4 @@
-# 失效密鑰自動對帳邏輯改造計畫（Plan B：結合來源設定雙向對帳）
+# 失效密鑰自動對帳邏輯改造計畫（Plan B：結合來源管理雙向對帳）
 
 **狀態：已於 2026-08-17 完成實作並合入代碼庫**（Commit: `c50da0d`）實作程式碼位於 `public/_worker.js`，後續維護與決策依據請參閱 `docs/decision-*.md`。
 
@@ -10,18 +10,18 @@
 - **刪除（現狀）**：只將本次測試「判定有效」的 Key（`valid_keys`）從 `dead_keys` 移除。
 
 ### 1.2 現況產生的問題
-使用者在「來源設定」中主動刪除或更換某支失效 Key 後：
+使用者在「來源管理」中主動刪除或更換某支失效 Key 後：
 - 該 Key 不會再被送入測試，因此下次測試時它**既不會在 `valid_keys` 也不會在 `invalid_records`**。
 - 現有機制不會觸發刪除，導致該 Key 變成「幽靈失效密鑰」永久殘留在 `dead_keys` 清單中，使用者必須手動進入失效密鑰分頁勾選批量刪除。
 
 ### 1.3 為什麼不採用「單次結果覆蓋全 Host 快照」（Plan A）？
 若單純以「本次測試的 `invalid_records` 判定留存，其餘一律 drop」，在同一個 Host（例如聚合網關 `my-proxy.com`）配置了多張卡片（例如 `/v1` 與 `/anthropic`）時，排程依序上傳時會產生「後上傳的卡片將前面卡片的失效 Key 當成幽靈誤刪」的互相覆蓋問題。
 
-### 1.4 目標架構（Plan B：結合來源設定 `app_settings`）
-將 `dead_keys` 清單的語意徹底收斂為：**「反映來源設定中目前測試依然失敗的 Key（來源為唯一標準）」**，同時具備「同 Host 多卡片相容性」：
+### 1.4 目標架構（Plan B：結合來源管理 `app_settings`）
+將 `dead_keys` 清單的語意徹底收斂為：**「反映來源管理中目前測試依然失敗的 Key（來源為唯一標準）」**，同時具備「同 Host 多卡片相容性」：
 1. **成功恢復**：在本次測試中判定為有效（`valid_keys`）的 Key $\rightarrow$ 自動刪除。
 2. **來源已移除（幽靈清空）**：比對當前 `app_settings`，只要該 Key **已從該 Host 的所有 Provider 卡片中被移除** $\rightarrow$ 自動刪除。
-3. **失敗維持**：仍存在於來源設定中且未通過測試的 Key $\rightarrow$ 維持保留。
+3. **失敗維持**：仍存在於來源管理中且未通過測試的 Key $\rightarrow$ 維持保留。
 
 ---
 
@@ -57,7 +57,7 @@
    if (!Array.isArray(list)) list = [];
    const settings = parseJsonOrNull(rawSettings) || {};
    ```
-3. **收集該 Host 在來源設定中的全部 Key（`configuredKeysForHost`）**：
+3. **收集該 Host 在來源管理中的全部 Key（`configuredKeysForHost`）**：
    ```js
    const configuredKeysForHost = new Set();
    const providers = Array.isArray(settings.providers) ? settings.providers : [];
@@ -97,7 +97,7 @@
      const isRecovered = recovered.has(key);
      const isRemovedFromSettings = !configuredKeysForHost.has(key);
 
-     // 滿足任一條件即自動刪除：測試已通過 OR 使用者已自來源設定移除
+     // 滿足任一條件即自動刪除：測試已通過 OR 使用者已自來源管理移除
      if (isRecovered || isRemovedFromSettings) {
        dropped.push(r);
      } else {
@@ -128,7 +128,7 @@
 
 ### 4.3 錯誤詳情交棒（`rebalanceErrorDetail` 安全性）
 - 系統對同 `provider_host` + 同 `error_code` 的錯誤詳情進行去重（只在第一筆存完整物件，其餘為 `null`）。
-- 當使用者在來源設定中刪除持有 `error_detail` 的 Key 時，該 Key 會被 drop。透過 `rebalanceErrorDetail` 自動將詳情指派給同群組內留下的其他失效 Key，確保前端 📋 按鈕內容不丟失。
+- 當使用者在來源管理中刪除持有 `error_detail` 的 Key 時，該 Key 會被 drop。透過 `rebalanceErrorDetail` 自動將詳情指派給同群組內留下的其他失效 Key，確保前端 📋 按鈕內容不丟失。
 
 ### 4.4 容錯與非阻塞（Best-effort Isolation）
 - `syncDeadKeysFromResults` 在 `handlePostResults` 中被 `try/catch` 包裹。

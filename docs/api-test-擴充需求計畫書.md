@@ -47,7 +47,7 @@
 
 | 既有模組 | 現況說明 |
 |---|---|
-| 「来源设定」分頁 | 維持既有服務商卡片與每行一把金鑰的純文字框操作方式 |
+| 「来源管理」分頁 | 維持既有服務商卡片與每行一把金鑰的純文字框操作方式 |
 | 自訂請求參數 | 每個服務商的 `Extra Body` 與 `Custom Headers` 在轉發時同樣套用 |
 | 每日定期檢測與通知 | GitHub Actions 排程、Discord 通知與 `async_test_keys.py` 邏輯維持不變（僅移除 `ollama` 分支） |
 | 「测试结果」／「失效密钥」分頁 | 維持原有功能；`dead_keys` 與轉發用的禁用帳本 `key_state` 完全獨立互不混用 |
@@ -66,7 +66,7 @@
 | R5 | 即時單鑰與批量測試 | 於「轮询转发」分頁支援單把與有效／無效批量即時測試 |
 | R6 | 新增「轮询转发」分頁 | 上方為服務商選單與工具列，下方為每把金鑰一張狀態卡片 |
 | R7 | 查看 AI Gateway 紀錄 | 不自建紀錄頁面；於「轮询转发」頁首提供連結開啟已依服務商篩選的 AI Gateway 日誌頁 |
-| R8 | 「来源设定」輔助工具 | 編輯視窗新增金鑰搜尋高亮、匯出 `.txt`、三段排序與刪除前數量減少確認 |
+| R8 | 「来源管理」輔助工具 | 編輯視窗新增金鑰搜尋高亮、匯出 `.txt`、三段排序與刪除前數量減少確認 |
 | R9 | 移除 `ollama` 型別 | `provider_type` 僅保留 `openai`、`gemini`、`anthropic` |
 
 ## 4. 與 Cloudflare AI Gateway 的整合方式
@@ -108,7 +108,7 @@ Gateway 請求 URL：https://gateway.ai.cloudflare.com/v1/{帳號}/{gateway}/cus
 ## 5. 明確不做的範圍
 
 - 不實作多會員註冊、多租戶隔離、計費、金鑰權重分配或多節點分發。
-- 不將來源設定改為逐筆表單式新增／刪除介面，維持純文字框編輯模式。
+- 不將來源管理改為逐筆表單式新增／刪除介面，維持純文字框編輯模式。
 - 不實作暫時性冷卻機制：禁用後僅能由每日測試自動恢復或人工點擊「恢复」。
 - 不變更 `async_test_keys.py` 每日測試核心邏輯；不開放跨網域網頁直接呼叫管理或轉發 API。
 - 不改寫非 JSON 格式請求內文（`Extra Body` 注入僅適用於 `Content-Type: application/json`）。
@@ -150,7 +150,7 @@ RETURNING id, api_key, fail_count;
 
 - **單一失敗規則**：任何非 2xx 回應或連線／逾時錯誤皆計一次失敗（`fail_count + 1`）並換鑰重試；達 `PROXY_FAIL_THRESHOLD`（預設 3）設為 `disabled = 1`。成功（2xx）且原 `fail_count <> 0` 時歸零。
 - **恢復管道**：每日排程上傳 `POST /api/results` 時，由 `recoverKeysFromResults()` 自動將 `valid_keys` 內的金鑰清為 `disabled = 0, fail_count = 0`；轉發頁卡片亦提供手動「恢复」按鈕。
-- **來源設定同步與 B′ 選後防護**：`POST /api/settings` 觸發 `syncKeyState()` 增刪帳本列。若取鑰時選中已不在 `provider.keys` 名單內的殘留列，立即刪除並重挑；僅當該指紋完全無列時才自動依 `provider.keys` 補列（無任何金鑰的服務商在儲存時回 400 阻擋）。
+- **來源管理同步與 B′ 選後防護**：`POST /api/settings` 觸發 `syncKeyState()` 增刪帳本列。若取鑰時選中已不在 `provider.keys` 名單內的殘留列，立即刪除並重挑；僅當該指紋完全無列時才自動依 `provider.keys` 補列（無任何金鑰的服務商在儲存時回 400 阻擋）。
 - **與 `dead_keys` 隔離**：兩者互不讀寫、互不影響（`dead_keys` 全域去重，`key_state` 依指紋獨立記帳）。
 
 ### R4　換鑰重試
@@ -162,7 +162,7 @@ RETURNING id, api_key, fail_count;
 ### R5　即時單鑰測試與批量測試
 
 - **API 契約**：`POST /api/proxy/test` 僅傳 `{ id, fp }`（前端全程不接觸明文金鑰），回傳 `{ ok, status, ms, model, error?, fail_count?, disabled? }`。須滿足 `d1` 模式（否則 503）、服務商已設定 Models 且已保存測試模型（否則 400）以及列歸屬正確（否則 404）。
-- **測試模型設定**：候選清單來自「来源设定」該服務商 `Models`，選擇結果獨立存於 `app_settings.proxy_test_models`（`POST /api/proxy/test-model`）。
+- **測試模型設定**：候選清單來自「来源管理」該服務商 `Models`，選擇結果獨立存於 `app_settings.proxy_test_models`（`POST /api/proxy/test-model`）。
 - **帳本更新規則**：手動單把與批量測試失敗會累加失敗次數並可觸發禁用；測試成功**不異動帳本**（不歸零、不解除禁用）。
 - **批量測試**：提供「测试有效密钥」（`disabled = 0`）與「测试无效密钥」（`disabled = 1`），依序逐把測試並顯示即時進度與彙整結果。
 
@@ -191,7 +191,7 @@ RETURNING id, api_key, fail_count;
 
 不自建紀錄頁面；透過頁首單一「Gateway 记录」按鈕依 `AI_GATEWAY_LOGS_URL` 模板帶入已 URL 編碼的目前服務商別名（`{provider}`）與標註佔位符開啟儀表板。
 
-### R8　「来源设定」輔助工具
+### R8　「来源管理」輔助工具
 
 - **搜尋高亮（`#ed-keys-search`）**：不分大小寫標出所有符合片段的橘色高亮；搜尋框留空時改標出文字框內反白選取的片段；自訂清除按鈕並隱藏瀏覽器原生清除鈕。
 - **行內刪除確認（`#editor-confirm`）**：保存時若金鑰數量減少（重複值按次數計算），就地展開顯示「即将删除 X 支密钥」與遮罩清單（最多直接顯示 5 筆，其餘捲動），取消時文字框復原，切換 `.hidden` class 符合 CSP。

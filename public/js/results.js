@@ -92,13 +92,13 @@ async function loadResults() {
     }
 
     dom.resultsBody.innerHTML = withResults.map(renderProviderResult).join("");
+    dom.resultsBody.classList.remove("hidden");
     // Seed line numbers in result copy blocks
     dom.resultsBody
       .querySelectorAll(".result-lined-editor textarea")
       .forEach(function (textarea) {
         syncLineNums(textarea);
       });
-    dom.resultsBody.classList.remove("hidden");
   } catch (err) {
     if (reqId !== state.reqSeq.results) return;
     dom.resultsError.textContent = `读取失败：${err.message}`;
@@ -156,7 +156,7 @@ function renderResultBody(r) {
       </div>
       <div class="lined-editor result-lined-editor result-editor-box">
         <div class="line-nums" aria-hidden="true"></div>
-        <textarea class="copy-textarea lined-textarea" readonly spellcheck="false">${esc(validKeys.join("\n"))}</textarea>
+        <textarea class="copy-textarea lined-textarea" readonly spellcheck="false">${esc(validKeys.map(maskKey).join("\n"))}</textarea>
       </div>
     </div>
 
@@ -258,7 +258,7 @@ function renderPerfTable(modelPerf) {
 
 // ── Invalid key groups ───────────────────────────────────────────────────
 function renderInvalidGroups(records) {
-  if (!records.length) return `<p class="muted">（无）</p>`;
+  if (!records.length) return `<p class="mono-list muted">(none)</p>`;
 
   // Group by error_code + normalized message. Raw text would split one cause across
   // every key (providers embed the key fragment in the message); error_code alone
@@ -278,7 +278,7 @@ function renderInvalidGroups(records) {
       const items = recs
         .map(
           (rec) => `<div class="inv-key-item">
-        <span class="inv-key-mono">${esc(rec.api_key || "")}</span>
+        <span class="inv-key-mono">${esc(maskKey(rec.api_key || ""))}</span>
       </div>`,
         )
         .join("");

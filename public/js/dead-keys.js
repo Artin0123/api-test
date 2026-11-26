@@ -86,7 +86,7 @@ function dkProviderTitle(recOrHost) {
   return bases.length ? `${label}\n${bases.join("\n")}` : label;
 }
 
-/** Provider dropdown mirrors 来源设定 cards (keyed by fp so same-host
+/** Provider dropdown mirrors 来源管理 cards (keyed by fp so same-host
  *  providers stay separate), plus any orphaned dead_keys scopes. */
 function fillHostSelect(select, { includeAll = false, selected = "" } = {}) {
   const entries = dkProviderEntries();
