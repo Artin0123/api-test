@@ -3058,3 +3058,46 @@ test("review hardening: snapshot epoch anti-race, split CRLF SSE + Anthropic emp
     env.DB.batch = origBatch;
   }
 });
+
+test("proxy_logs unwraps data-enveloped SSE chunks (e.g. Cline)", async () => {
+  const env = makeEnv();
+  await postSettings(env, [
+    provider({ alias: "cline-sse", provider_type: "openai", keys: "k-cline" }),
+  ]);
+
+  useUpstream((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write(
+      'data: {"data":{"model":"claude-sonnet","choices":[{"delta":{"content":"17 * 19 = "}}]}}\n\n',
+    );
+    res.write(
+      'data: {"data":{"choices":[{"delta":{"content":"323"},"finish_reason":"stop"}]}}\n\n',
+    );
+    res.write("data: [DONE]\n\n");
+    res.end();
+  });
+
+  const sseRes = await request(env, "/proxy/cline-sse/chat/completions", {
+    method: "POST",
+    headers: proxyHeaders(),
+    body: JSON.stringify({ model: "claude-sonnet", stream: true, messages: [] }),
+  });
+  assert.equal(sseRes.status, 200);
+  await sseRes.text();
+  await drainWaitUntil();
+
+  const logs = await asJson(
+    await request(env, "/api/proxy/logs?alias=cline-sse", {
+      headers: adminHeaders(),
+    }),
+  );
+  assert.equal(logs.data.logs.length, 1);
+  const detail = await asJson(
+    await request(env, `/api/proxy/logs?id=${logs.data.logs[0].id}`, {
+      headers: adminHeaders(),
+    }),
+  );
+  const parsedBody = JSON.parse(detail.data.log.res_body);
+  assert.equal(parsedBody.content, "17 * 19 = 323");
+  assert.equal(parsedBody.finish_reason, "stop");
+});

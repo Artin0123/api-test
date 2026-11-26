@@ -198,8 +198,21 @@ async function reassembleSseStream(streamBody, providerType) {
     const payload = dataParts.join("\n").trim();
     if (!payload || payload === "[DONE]") return;
 
-    const obj = parseJsonOrNull(payload);
-    if (!obj || typeof obj !== "object") return;
+    const rawObj = parseJsonOrNull(payload);
+    if (!rawObj || typeof rawObj !== "object") return;
+    // Some gateways (e.g. Cline) wrap standard provider chunks inside {"data": {...}}.
+    const obj =
+      rawObj.data &&
+      typeof rawObj.data === "object" &&
+      !Array.isArray(rawObj.data) &&
+      !Array.isArray(rawObj.choices) &&
+      !Array.isArray(rawObj.candidates) &&
+      typeof rawObj.type !== "string" &&
+      (Array.isArray(rawObj.data.choices) ||
+        Array.isArray(rawObj.data.candidates) ||
+        typeof rawObj.data.type === "string")
+        ? rawObj.data
+        : rawObj;
     parsedEvents += 1;
 
     if (!detectedModel) {

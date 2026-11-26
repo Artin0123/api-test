@@ -246,6 +246,37 @@ def sanitize_custom_headers(raw, origin=""):
     return out
 
 
+def _unwrap_response_data(data, expected_key):
+    """Unwrap gateway envelope responses like {"data": {"choices": [...]}}."""
+    if not isinstance(data, dict):
+        return {}
+    if expected_key in data:
+        return data
+    inner = data.get("data")
+    if isinstance(inner, dict) and expected_key in inner:
+        return inner
+    return data
+
+
+def _extract_openai_text(val):
+    """Extract plain text from either a string or an OpenAI content-part list."""
+    if isinstance(val, str):
+        return val
+    if isinstance(val, list):
+        parts = []
+        for item in val:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                text = item.get("text")
+                if not isinstance(text, str):
+                    text = item.get("content")
+                if isinstance(text, str):
+                    parts.append(text)
+        return "".join(parts)
+    return ""
+
+
 async def test_single_request(
     session,
     key,
@@ -291,22 +322,45 @@ async def test_single_request(
             try:
                 data = json.loads(body)
                 if provider_type == "openai":
-                    msg = data.get("choices", [{}])[0].get("message", {})
-                    sample_content = (msg.get("content") or "").strip()
+                    payload_data = _unwrap_response_data(data, "choices")
+                    choices = payload_data.get("choices")
+                    first_choice = (
+                        choices[0]
+                        if isinstance(choices, list)
+                        and choices
+                        and isinstance(choices[0], dict)
+                        else {}
+                    )
+                    msg = (
+                        first_choice.get("message")
+                        if isinstance(first_choice.get("message"), dict)
+                        else {}
+                    )
+                    sample_content = _extract_openai_text(msg.get("content")).strip()
                     reasoning = (
-                        (msg.get("reasoning_content") or "")
-                        or (msg.get("reasoning") or "")
-                        or (msg.get("thinking") or "")
+                        _extract_openai_text(msg.get("reasoning_content"))
+                        or _extract_openai_text(msg.get("reasoning"))
+                        or _extract_openai_text(msg.get("thinking"))
                     )
                     sample_content, xml_think = extract_think_xml(sample_content)
                     sample_thinking = (reasoning or xml_think).strip()
                     has_thinking = bool(sample_thinking)
                     has_content = bool(sample_content)
                 elif provider_type == "google":
-                    candidates = data.get("candidates", [])
-                    for c in candidates:
-                        parts = c.get("content", {}).get("parts", [])
-                        for p in parts:
+                    payload_data = _unwrap_response_data(data, "candidates")
+                    candidates = payload_data.get("candidates")
+                    for c in candidates if isinstance(candidates, list) else []:
+                        if not isinstance(c, dict):
+                            continue
+                        content_obj = (
+                            c.get("content")
+                            if isinstance(c.get("content"), dict)
+                            else {}
+                        )
+                        parts = content_obj.get("parts")
+                        for p in parts if isinstance(parts, list) else []:
+                            if not isinstance(p, dict):
+                                continue
                             text = p.get("text") or ""
                             # `thought: true` 才代表此 part 是思考文字；
                             # `thoughtSignature` 只是「有思考过」的凭证，text 仍是正文
@@ -323,7 +377,11 @@ async def test_single_request(
                     sample_thinking = sample_thinking.strip()
                 elif provider_type == "anthropic":
                     # Non-stream: {"content": [{"type": "text", "text": "..."}, ...]}
-                    for block in data.get("content", []):
+                    payload_data = _unwrap_response_data(data, "content")
+                    blocks = payload_data.get("content")
+                    for block in blocks if isinstance(blocks, list) else []:
+                        if not isinstance(block, dict):
+                            continue
                         if block.get("type") == "text":
                             sample_content += block.get("text") or ""
                             has_content = True

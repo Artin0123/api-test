@@ -265,6 +265,135 @@ class AsyncEngineRegressionTests(unittest.TestCase):
                 report["model_performance"]["m-timeout"]["timeout_count"], 2
             )
 
+    def test_data_envelope_and_list_content_responses_succeed(self):
+        engine = load_async_engine()
+        cases = [
+            (
+                "openai",
+                json.dumps(
+                    {
+                        "data": {
+                            "choices": [
+                                {
+                                    "finish_reason": "stop",
+                                    "message": {"content": "17 * 19 = 323"},
+                                }
+                            ]
+                        }
+                    }
+                ),
+                "17 * 19 = 323",
+                "",
+            ),
+            (
+                "openai",
+                json.dumps(
+                    {
+                        "choices": [
+                            {
+                                "message": {
+                                    "content": [
+                                        {"type": "text", "text": "Answer: "},
+                                        {"type": "text", "text": "323"},
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                ),
+                "Answer: 323",
+                "",
+            ),
+            (
+                "google",
+                json.dumps(
+                    {
+                        "data": {
+                            "candidates": [
+                                {
+                                    "content": {
+                                        "parts": [
+                                            {"text": "calc", "thought": True},
+                                            {"text": "323"},
+                                        ]
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                ),
+                "323",
+                "calc",
+            ),
+            (
+                "anthropic",
+                json.dumps(
+                    {
+                        "data": {
+                            "content": [
+                                {"type": "thinking", "thinking": "step"},
+                                {"type": "text", "text": "323"},
+                            ]
+                        }
+                    }
+                ),
+                "323",
+                "step",
+            ),
+        ]
+
+        for provider_type, body, expected_content, expected_thinking in cases:
+            with self.subTest(provider_type=provider_type):
+                class FakeSession:
+                    def post(self, *args, **kwargs):
+                        return _FakeResponse(200, body)
+
+                (
+                    success,
+                    status,
+                    err,
+                    _total_t,
+                    has_thinking,
+                    has_content,
+                    sample_content,
+                    sample_thinking,
+                ) = asyncio.run(
+                    engine.test_single_request(
+                        FakeSession(),
+                        key="sk-envelope",
+                        model="test-model",
+                        provider_type=provider_type,
+                        api_base="https://mock.example",
+                        test_path="/v1/chat/completions",
+                    )
+                )
+                self.assertTrue(success)
+                self.assertEqual(status, 200)
+                self.assertEqual(err, "")
+                self.assertTrue(has_content)
+                self.assertEqual(sample_content, expected_content)
+                self.assertEqual(has_thinking, bool(expected_thinking))
+                self.assertEqual(sample_thinking, expected_thinking)
+
+        # Empty choices should fail cleanly without raising IndexError
+        class EmptyChoicesSession:
+            def post(self, *args, **kwargs):
+                return _FakeResponse(200, json.dumps({"data": {"choices": []}}))
+
+        success, status, err, *_ = asyncio.run(
+            engine.test_single_request(
+                EmptyChoicesSession(),
+                key="sk-empty",
+                model="test-model",
+                provider_type="openai",
+                api_base="https://mock.example",
+                test_path="/v1/chat/completions",
+            )
+        )
+        self.assertFalse(success)
+        self.assertEqual(status, 200)
+        self.assertIn("choices", err)
+
 
 if __name__ == "__main__":
     unittest.main()
