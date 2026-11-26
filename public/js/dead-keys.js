@@ -512,12 +512,10 @@ function renderDeadKeysTable(rows, indexById) {
     .map((r, i) => {
       const detail = detailFor(r);
       const msg = detailMessage(detail);
-      const detailBtn = detail
-        ? `<button class="btn btn-ghost btn-xs" type="button" title="查看错误详情" aria-label="查看错误详情" data-dk-detail="${escAttr(r.id)}">📋</button>`
-        : `<span class="na">-</span>`;
       const preview = msg
         ? `<span class="dk-msg" title="${escAttr(msg)}">${esc(truncate(msg))}</span>`
-        : "";
+        : `<span class="dk-msg na">-</span>`;
+      const copyMsgBtn = `<button class="btn btn-ghost btn-xs btn-icon copy-btn" type="button" title="复制错误讯息" aria-label="复制错误讯息" data-copy-val="${escAttr(msg)}"${msg ? "" : " disabled"}>${COPY_ICON_SVG}</button>`;
       const checked = state.dkSelected.has(r.id) ? " checked" : "";
       const copyKeyBtn = r.api_key
         ? `<button class="btn btn-ghost btn-xs btn-icon copy-btn" type="button" title="复制 KEY" aria-label="复制 KEY" data-copy-val="${escAttr(r.api_key)}">${COPY_ICON_SVG}</button>`
@@ -531,7 +529,7 @@ function renderDeadKeysTable(rows, indexById) {
       <td class="dk-key-col"><div class="dk-key-line"><code class="dk-key-cell" title="${escAttr(r.api_key || "")}">${dkKeyHtml(r.api_key)}</code>${copyKeyBtn}</div></td>
       <td class="dk-date-col dk-date-cell">${esc(dkDateOf(r) || "-")}</td>
       <td class="dk-code-col">${r.error_code != null ? esc(r.error_code) : `<span class="na">-</span>`}</td>
-      <td class="dk-msg-col"><div class="dk-msg-line">${detailBtn}${preview}</div></td>
+      <td class="dk-msg-col"><div class="dk-msg-line">${preview}${copyMsgBtn}</div></td>
     </tr>`;
     })
     .join("");

@@ -312,15 +312,11 @@ function renderApiKeyGroups(validKeys, groups) {
     const shownReason = truncate(reason);
     const title =
       errorCode != null ? `${errorCode} ${shownReason}` : shownReason;
-    // When no structured detail is stored on the group, still offer the modal if
-    // the title had to be cut — reading the whole message is the point of the button.
-    const detail =
-      group.error_detail ??
-      (shownReason !== fullReason ? { message: fullReason } : null);
-    const detailBtn = detail
-      ? `<button class="btn btn-ghost btn-sm" type="button" title="查看错误详情" aria-label="查看错误详情"
-             data-errdetail="${escAttr(JSON.stringify({ error_code: errorCode, error_detail: detail }))}">📋</button>`
-      : "";
+    const copyVal =
+      (group.error_detail &&
+        (group.error_detail.message || group.error_detail.raw)) ||
+      fullReason;
+    const detailBtn = `<button class="btn btn-ghost btn-xs btn-icon copy-btn" type="button" title="复制错误讯息" aria-label="复制错误讯息" data-copy-val="${escAttr(copyVal)}">${COPY_ICON_SVG}</button>`;
 
     cards.push(
       renderResultGroupCard({
@@ -367,30 +363,4 @@ function renderModelGroups(provenModels, failedModels) {
 
   if (!cards.length) return `<p class="mono-list muted">(none)</p>`;
   return cards.join("");
-}
-
-// ── Error detail modal (shared by results tab and dead keys tab) ─────────
-function openErrorDetail(errorCode, detail, subtitle = "") {
-  dom.errDetailSubtitle.textContent = subtitle;
-  const entries = detail && typeof detail === "object" ? Object.entries(detail) : [];
-  const rows = entries.length
-    ? entries
-        .map(
-          ([k, v]) => `<div class="errdetail-row">
-        <div class="errdetail-key">${esc(k)}</div>
-        <pre class="errdetail-val">${esc(v)}</pre>
-      </div>`,
-        )
-        .join("")
-    : `<p class="muted">（无错误详情）</p>`;
-
-  dom.errDetailContent.innerHTML = `
-    ${errorCode != null ? `<div class="errdetail-code">状态码: <strong>${esc(errorCode)}</strong></div>` : ""}
-    ${rows}
-  `;
-  openModal(dom.errDetailOverlay);
-}
-
-function closeErrorDetail() {
-  closeModal(dom.errDetailOverlay);
 }

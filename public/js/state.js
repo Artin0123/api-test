@@ -146,12 +146,6 @@ const dom = {
   dkConfirmOk: $("dkconfirm-ok-btn"),
   dkConfirmCancel: $("dkconfirm-cancel-btn"),
 
-  // error detail modal
-  errDetailOverlay: $("errdetail-overlay"),
-  errDetailClose: $("errdetail-close-btn"),
-  errDetailSubtitle: $("errdetail-subtitle"),
-  errDetailContent: $("errdetail-content"),
-
   // proxy tab
   proxyNotice: $("proxy-notice"),
   proxyToastRoot: $("proxy-toast-root"),

@@ -500,6 +500,36 @@ class AsyncEngineRegressionTests(unittest.TestCase):
             self.assertEqual(groups[2]["error_detail"], {"message": "test (789)"})
             self.assertEqual(groups[2]["api_keys"], ["sk-diff-code"])
 
+    def test_parse_error_body_only_keeps_message_or_raw(self):
+        engine = load_async_engine()
+        # JSON with message and extra noise fields -> only message kept
+        self.assertEqual(
+            engine.parse_error_body(
+                json.dumps(
+                    {
+                        "error": {
+                            "message": "invalid key",
+                            "type": "auth_error",
+                            "code": "401",
+                            "param": "api_key",
+                            "status": 401,
+                        }
+                    }
+                )
+            ),
+            {"message": "invalid key"},
+        )
+        # msg alias is normalized to message
+        self.assertEqual(
+            engine.parse_error_body(json.dumps({"msg": "quota exceeded", "code": 429})),
+            {"message": "quota exceeded"},
+        )
+        # JSON without message/msg falls back to raw
+        raw_body = json.dumps({"error": {"type": "auth_error", "code": "invalid_key"}})
+        self.assertEqual(engine.parse_error_body(raw_body), {"raw": raw_body})
+        # Empty body returns empty dict
+        self.assertEqual(engine.parse_error_body(""), {})
+
 
 if __name__ == "__main__":
     unittest.main()

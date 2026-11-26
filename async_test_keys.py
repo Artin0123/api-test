@@ -73,10 +73,10 @@ REASON_MAX_LEN = 200
 
 
 def parse_error_body(body):
-    """解析供应商回传的错误 response body，提取结构化字段。
+    """解析供应商回传的错误 response body，只提取 message 或兜底 raw。
 
     覆盖 OpenAI / Gemini / Anthropic / 各类代理商格式；非 JSON（如 HTML 错误页）
-    时 fallback 存原始文字，确保永远能显示供应商的真实说法。
+    或无 message 时 fallback 存原始文字，确保永远能显示供应商的真实说法。
     """
     if not body:
         return {}
@@ -88,18 +88,17 @@ def parse_error_body(body):
     if not isinstance(data, dict):
         return {"raw": body[:ERROR_BODY_MAX_LEN]}
 
-    detail = {}
     # OpenAI/Anthropic 包在 error 里，其他供应商可能直接摊在顶层
     error_obj = data.get("error")
     if not isinstance(error_obj, dict):
         error_obj = data
-    for key in ("message", "msg", "type", "code", "param", "status"):
+    for key in ("message", "msg"):
         val = error_obj.get(key)
-        if val is not None and not isinstance(val, (dict, list)):
+        if val is not None and not isinstance(val, (dict, list)) and str(val).strip():
             # 逐栏截断：body 本身不设限，但单一栏位不让它无限膨胀 KV
-            detail[key] = str(val)[:ERROR_BODY_MAX_LEN]
+            return {"message": str(val)[:ERROR_BODY_MAX_LEN]}
 
-    return detail if detail else {"raw": body[:ERROR_BODY_MAX_LEN]}
+    return {"raw": body[:ERROR_BODY_MAX_LEN]}
 
 
 # 讯息里会逐次请求变动的片段：ASCII 括号附注（如 (request_id: uuid)）与 ASCII 数字。
@@ -698,7 +697,7 @@ async def run_provider(
                             r.get("error_body") or r.get("error") or ""
                         )
                 if status == 401:
-                    hard_failure_reason = "Key 专属硬伤 (Hard Failure - 401)"
+                    hard_failure_reason = "空响应"
                     hard_failure_status = status
 
         if key_all_failed:
@@ -712,11 +711,9 @@ async def run_provider(
                 own_reason = hard_failure_reason
                 error_code = hard_failure_status
             elif any(r["model"] in proven_working_models for r in records):
-                own_reason = (
-                    "全盘软失效 (测试的所有模型均失败，但部分模型被其他Key证实健康)"
-                )
+                own_reason = "全盘软失效"
             else:
-                own_reason = "全部模型皆无响应 (无法断定是Key的问题，因全网皆败)"
+                own_reason = "全部模型无响应"
 
             dedup_key = (error_code, normalize_message(own_reason))
             group = invalid_groups_map.get(dedup_key)

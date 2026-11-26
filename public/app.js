@@ -306,16 +306,6 @@ function bindEvents() {
         const payload = JSON.parse(sampleBtn.dataset.sample);
         openSample(payload.model, payload.sample);
       } catch {}
-      return;
-    }
-
-    const errBtn = e.target.closest("[data-errdetail]");
-    if (errBtn) {
-      e.stopPropagation();
-      try {
-        const payload = JSON.parse(errBtn.dataset.errdetail);
-        openErrorDetail(payload.error_code, payload.error_detail);
-      } catch {}
     }
   });
 
@@ -357,20 +347,6 @@ function bindEvents() {
     }
     const copyBtn = e.target.closest(".copy-btn");
     if (copyBtn) return copyText(copyBtn.dataset.copyVal || "", copyBtn);
-
-    const detailBtn = e.target.closest("[data-dk-detail]");
-    if (detailBtn) {
-      const rec = state.deadKeys.find(
-        (r) => r && r.id === detailBtn.dataset.dkDetail,
-      );
-      if (rec)
-        openErrorDetail(
-          rec.error_code,
-          detailFor(rec),
-          dkProviderLabel(rec),
-        );
-      return;
-    }
   });
   dom.dkTableWrap.addEventListener("change", onDkCheckChange);
 
@@ -379,12 +355,6 @@ function bindEvents() {
   dom.dkConfirmCancel.addEventListener("click", closeDkConfirm);
   dom.dkConfirmOverlay.addEventListener("click", (e) => {
     if (e.target.dataset.closeModal === "dkconfirm") closeDkConfirm();
-  });
-
-  // Error detail modal
-  dom.errDetailClose.addEventListener("click", closeErrorDetail);
-  dom.errDetailOverlay.addEventListener("click", (e) => {
-    if (e.target.dataset.closeModal === "errdetail") closeErrorDetail();
   });
 
   // Settings modal
@@ -429,7 +399,6 @@ function bindEvents() {
     [dom.settingsOverlay, closeSettings],
     [dom.sampleOverlay, closeSample],
     [dom.dkConfirmOverlay, closeDkConfirm],
-    [dom.errDetailOverlay, closeErrorDetail],
     [dom.logDetailOverlay, closeLogDetail],
   ]);
 

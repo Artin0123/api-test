@@ -264,11 +264,6 @@
         min-width: 10em;
     }
 
-    .errdetail-row {
-        grid-template-columns: 1fr;
-        gap: 0.3rem;
-    }
-
     /* Data table: horizontal scroll, smaller text */
     .table-scroll {
         font-size: var(--text-xs);

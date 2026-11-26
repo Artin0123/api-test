@@ -778,7 +778,8 @@ test("rename 来源管理, results mono (none) + line numbers + 6/3 key masking,
   assert.match(resultsJs, /<span class="inv-key-mono">\$\{esc\(text\)\}<\/span>/);
   assert.match(resultsJs, /text:\s*maskKey\(apiKey\)/);
   assert.match(resultsJs, /copyVal:\s*apiKey/);
-  assert.doesNotMatch(resultsJs, /<div class="inv-group-header"[\s\S]*?copy-btn/);
+  assert.match(resultsJs, /<div class="inv-group-header"[\s\S]*?\$\{detailBtn\}/);
+  assert.doesNotMatch(html, /id="errdetail-overlay"/);
 
   // 6. Keys search: remove clear button, add X / Y counter + next-match arrow button + scroll to first line or bottom
   assert.ok(!html.includes('id="ed-keys-search-clear"'), "clear button must be removed");
@@ -858,7 +859,10 @@ test("results rendering consumes pre-grouped invalid_groups only and separates e
   assert.match(htmlOut, />2XX</);
   assert.match(htmlOut, /badge-ok badge-count">1</);
   assert.match(htmlOut, /sk-444\*\*\*444/);
-  assert.doesNotMatch(htmlOut, />2XX<[\s\S]*?data-errdetail[\s\S]*?>402 test/);
+  assert.doesNotMatch(htmlOut, />2XX<[\s\S]*?复制错误讯息[\s\S]*?>402 test/);
+  assert.doesNotMatch(htmlOut, /data-errdetail/);
+  assert.match(htmlOut, /data-copy-val="test \(123\)"/);
+  assert.match(htmlOut, /data-copy-val="different cause"/);
   assert.match(htmlOut, />402 test \(123\)</);
   assert.match(htmlOut, />401 different cause</);
   assert.doesNotMatch(htmlOut, /402 ·|401 ·/);
