@@ -795,3 +795,35 @@ test("rename 来源管理, results mono (none) + line numbers + 6/3 key masking,
   assert.match(providersJs, /countEl\.textContent = `\$\{currentPos\} \/ \$\{matches\.length\}`;/);
   assert.match(providersJs, /ta\.scrollTop = Math\.min\(targetTop, maxScrollTop\);/);
 });
+
+test("normalizeMessage ignores parenthesized segments and digits without key/hex special-casing", () => {
+  const commonJs = read("js/common.js");
+  const start = commonJs.indexOf("function normalizeMessage(");
+  const end = commonJs.indexOf("// Fixed YYYY-MM-DD");
+  const normalizeMessage = new Function(
+    `${commonJs.slice(start, end)}\nreturn normalizeMessage;`,
+  )();
+
+  assert.equal(
+    normalizeMessage("Insufficient Balance (request_id: 2a00d4f3-0b91-4c5f-a0f4-344a088e7551)"),
+    "insufficient balance",
+  );
+  assert.equal(
+    normalizeMessage("Insufficient Balance (request_id: 9c54a0a9-2480-48b9-bd66-65dc3e2e1de4)"),
+    "insufficient balance",
+  );
+  assert.equal(
+    normalizeMessage("余额不足（请求ID: a1b2-c3d4）"),
+    "余额不足",
+  );
+  assert.equal(
+    normalizeMessage("Error (outer (inner)) 42"),
+    "error <n>",
+  );
+  // Parens-only messages keep their text so distinct causes do not collapse to ""
+  assert.equal(normalizeMessage("(invalid key)"), "(invalid key)");
+  assert.notEqual(normalizeMessage("(invalid key)"), normalizeMessage("(rate limit)"));
+  // Key fragments and hex IDs outside parens are no longer special-cased
+  assert.equal(normalizeMessage("Invalid key sk-abcxyz"), "invalid key sk-abcxyz");
+  assert.equal(normalizeMessage("Trace deadbeef"), "trace deadbeef");
+});

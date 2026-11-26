@@ -102,28 +102,29 @@ def parse_error_body(body):
     return detail if detail else {"raw": body[:ERROR_BODY_MAX_LEN]}
 
 
-# 讯息里会逐支 Key / 逐次请求变动的片段：Key 本体、遮罩尾码、hex id、任何数字。
-# 必须与 app.js 的 normalizeMessage() 输出完全一致，因此有两个限制：
-#   - 不用 \b 和 \d：Python 的 \w/\d 认得 CJK 与全形数字，JS 的只认 ASCII。
-#   - 不用 lookbehind：Safari 16.4 以下会直接语法错误，改用捕获前导字元。
-_VARIABLE_FRAGMENTS = (
-    (re.compile(r"(^|[^a-z0-9])(?:sk|gsk|api|key)[-_][a-z0-9_\-*]{3,}"), r"\1<key>"),
-    (re.compile(r"\*{2,}[a-z0-9]+"), "<key>"),
-    (re.compile(r"(^|[^a-z0-9])[0-9a-f]{8,}(?![a-z0-9])"), r"\1<id>"),
-    (re.compile(r"[0-9０-９]+"), "<n>"),
-)
+# 讯息里会逐次请求变动的片段：括号附注（如 (request_id: uuid) / （...））与数字。
+# 必须与 public/js/common.js 的 normalizeMessage() 输出完全一致（不用 \d，避免全形数字差异）。
+_PARENS_RE = re.compile(r"\([^()]*\)|（[^（）]*）")
+_DIGITS_RE = re.compile(r"[0-9０-９]+")
 
 
 def normalize_message(msg):
-    """把逐支 Key 变动的片段遮掉，用来判断两笔错误是不是「同一种原因」。
+    """忽略括号附注与数字，用来判断两笔错误是不是「同一种原因」。
 
-    供应商常把 Key 尾码写进 message（例："Your api key: ****2fb7 is invalid"），
-    逐字比对会让每支 Key 各成一组；只比 error_code 又会把同一个码底下两种真正
-    不同的原因（invalid key vs. 帐号停用）合并掉。遮掉变动片段后两者都成立。
+    供应商常在括号内附带 request_id / trace_id（例："Insufficient Balance (request_id: ...)"），
+    去掉括号片段并把数字换为 <n> 后即可自然归为同一组；若整条讯息全在括号内则保留原文，
+    避免不同原因同时变空而误合并。
     """
     s = str(msg or "").lower()
-    for pattern, placeholder in _VARIABLE_FRAGMENTS:
-        s = pattern.sub(placeholder, s)
+    stripped = s
+    while True:
+        nxt = _PARENS_RE.sub(" ", stripped)
+        if nxt == stripped:
+            break
+        stripped = nxt
+    if stripped.strip():
+        s = stripped
+    s = _DIGITS_RE.sub("<n>", s)
     return " ".join(s.split())[:REASON_MAX_LEN]
 
 

@@ -394,6 +394,42 @@ class AsyncEngineRegressionTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("choices", err)
 
+    def test_normalize_message_ignores_parens_and_digits_only(self):
+        engine = load_async_engine()
+        self.assertEqual(
+            engine.normalize_message(
+                "Insufficient Balance (request_id: 2a00d4f3-0b91-4c5f-a0f4-344a088e7551)"
+            ),
+            "insufficient balance",
+        )
+        self.assertEqual(
+            engine.normalize_message(
+                "Insufficient Balance (request_id: 9c54a0a9-2480-48b9-bd66-65dc3e2e1de4)"
+            ),
+            "insufficient balance",
+        )
+        self.assertEqual(
+            engine.normalize_message("余额不足（请求ID: a1b2-c3d4）"),
+            "余额不足",
+        )
+        self.assertEqual(
+            engine.normalize_message("Error (outer (inner)) 42"),
+            "error <n>",
+        )
+        self.assertEqual(engine.normalize_message("(invalid key)"), "(invalid key)")
+        self.assertNotEqual(
+            engine.normalize_message("(invalid key)"),
+            engine.normalize_message("(rate limit)"),
+        )
+        self.assertEqual(
+            engine.normalize_message("Invalid key sk-abcxyz"),
+            "invalid key sk-abcxyz",
+        )
+        self.assertEqual(
+            engine.normalize_message("Trace deadbeef"),
+            "trace deadbeef",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -101,19 +101,22 @@ function truncate(v, n = 120) {
   return s.length > n ? s.slice(0, n) + "..." : s;
 }
 
-// Mask the fragments that vary per key/request so two records can be compared as
-// "same cause". Must produce byte-identical output to normalize_message() in
-// async_test_keys.py, hence two constraints on these patterns:
-//   - no \b or \d: Python counts CJK as word chars and full-width digits as digits,
-//     JS does not, so they disagree on the Chinese messages providers return.
-//   - no lookbehind: it is a parse-time syntax error below Safari 16.4, which would
-//     take down this whole file; a captured leading char does the same job.
+// Normalize variable fragments so two records can be compared as "same cause".
+// Must produce byte-identical output to normalize_message() in async_test_keys.py:
+//   - strip parenthesized segments `(...)` / `（...）` (e.g. `(request_id: uuid)`),
+//     falling back to the unstripped text if nothing remains outside parens.
+//   - replace ASCII and full-width digits with `<n>` (no \d, since Python \d
+//     matches full-width digits while JS \d does not).
 function normalizeMessage(v) {
-  return String(v ?? "")
-    .toLowerCase()
-    .replace(/(^|[^a-z0-9])(?:sk|gsk|api|key)[-_][a-z0-9_\-*]{3,}/g, "$1<key>")
-    .replace(/\*{2,}[a-z0-9]+/g, "<key>")
-    .replace(/(^|[^a-z0-9])[0-9a-f]{8,}(?![a-z0-9])/g, "$1<id>")
+  let s = String(v ?? "").toLowerCase();
+  let stripped = s;
+  for (;;) {
+    const next = stripped.replace(/\([^()]*\)|（[^（）]*）/g, " ");
+    if (next === stripped) break;
+    stripped = next;
+  }
+  if (stripped.trim()) s = stripped;
+  return s
     .replace(/[0-9０-９]+/g, "<n>")
     .replace(/\s+/g, " ")
     .trim()
