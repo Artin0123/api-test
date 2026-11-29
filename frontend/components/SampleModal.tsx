@@ -25,8 +25,18 @@ export function SampleModal({ isOpen, onClose, model, sample }: SampleModalProps
       onClose={onClose}
       title={model || "模型回应样本"}
       className="modal-panel--wide"
+      footer={
+        <button
+          id="sample-close-btn"
+          type="button"
+          class="btn btn-ghost"
+          onClick={onClose}
+        >
+          关闭
+        </button>
+      }
     >
-      <div id="sample-content" class="sample-content">
+      <div id="sample-content" class="modal-body-inner" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
         {(thinking || hasThinking) && (
           <div class="sample-block">
             <div class="sample-block-label">Thinking</div>

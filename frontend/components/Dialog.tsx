@@ -72,17 +72,20 @@ export function Dialog({
     >
       <div class="modal-header">
         <h3 id={id ? `${id}-title` : undefined}>{title}</h3>
-        <button
-          type="button"
-          class="btn-ghost btn-sm"
-          onClick={onClose}
-          aria-label="Close"
-        >
-          关闭
-        </button>
       </div>
       <div class="modal-body">{children}</div>
-      {footer && <div class="modal-footer">{footer}</div>}
+      <div class="modal-footer">
+        {footer || (
+          <button
+            type="button"
+            class="btn btn-ghost"
+            onClick={onClose}
+          >
+            关闭
+          </button>
+        )}
+      </div>
     </dialog>
   );
+
 }

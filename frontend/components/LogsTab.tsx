@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "preact/hooks";
+import { useState, useRef } from "preact/hooks";
 import {
   maskKey,
   formatLogClock,
@@ -85,9 +85,7 @@ export function LogsTab({
   const [pageInput, setPageInput] = useState("1");
 
   const [selectedLog, setSelectedLog] = useState<ProxyLogRecord | null>(null);
-  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
 
-  const tableWrapRef = useRef<HTMLDivElement>(null);
   const datePickerRef = useRef<HTMLInputElement>(null);
 
   // Distinct aliases from logs + settings providers
@@ -109,10 +107,6 @@ export function LogsTab({
     if (s != null) statusSet.add(String(s));
   }
   const statusCodes = Array.from(statusSet).sort((a, b) => Number(a) - Number(b));
-
-  const hasActiveFilter = Boolean(
-    filterAlias || filterStatus || filterKey || filterModel || filterTo,
-  );
 
   const cutoffMs = parseCutoffMs(filterTo);
 
@@ -160,7 +154,6 @@ export function LogsTab({
     const target = Math.max(1, Math.min(p, totalPages));
     setCurrentPage(target);
     setPageInput(String(target));
-    tableWrapRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const commitPageInput = () => {
@@ -172,20 +165,9 @@ export function LogsTab({
     }
   };
 
-  const clearFilters = () => {
-    setFilterAlias("");
-    setFilterStatus("");
-    setFilterKey("");
-    setFilterModel("");
-    setFilterTo("");
-    setCurrentPage(1);
-    setPageInput("1");
-  };
-
   const openLogDetail = async (log: ProxyLogRecord) => {
     setSelectedLog(log);
     if (log.id && (!log.req_body || !log.res_body)) {
-      setIsLoadingDetail(true);
       try {
         const res = await api.getProxyLogs({ id: log.id });
         if (res?.log) {
@@ -193,8 +175,6 @@ export function LogsTab({
         }
       } catch {
         // Fallback to basic view
-      } finally {
-        setIsLoadingDetail(false);
       }
     }
   };
@@ -222,21 +202,12 @@ export function LogsTab({
         <div>
           <h2>请求记录</h2>
           <p class="muted">
-            保留最近 1980 笔轮询转发生效与失败明细（即时去敏感化储存）。
+            自动记录经由代理转发的请求详情与串流重组结果（每页 20 笔，最多保留 99 页）。
           </p>
-        </div>
-        <div class="panel-head-actions">
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            onClick={() => onRefresh()}
-          >
-            重新载入
-          </button>
         </div>
       </div>
 
-      <div class="logs-filter-panel">
+      <div id="logs-filter-panel" class="dk-filter-panel logs-filter-panel">
         <label class="field logs-filter-field--alias">
           <span class="field-label">供应商</span>
           <CustomSelect
@@ -264,11 +235,11 @@ export function LogsTab({
         </label>
 
         <label class="field logs-filter-field--key">
-          <span class="field-label">KEY 筛选</span>
+          <span class="field-label">Key 搜寻</span>
           <input
             type="search"
             id="logs-f-key"
-            class="input-text font-mono"
+            class="input-text input-mono"
             placeholder="sk-..."
             value={filterKey}
             onInput={(e) => {
@@ -279,11 +250,11 @@ export function LogsTab({
         </label>
 
         <label class="field logs-filter-field--model">
-          <span class="field-label">模型筛选</span>
+          <span class="field-label">模型搜寻</span>
           <input
             type="search"
             id="logs-f-model"
-            class="input-text font-mono"
+            class="input-text input-mono"
             placeholder="gpt-4o"
             value={filterModel}
             onInput={(e) => {
@@ -293,14 +264,16 @@ export function LogsTab({
           />
         </label>
 
-        <div class="field logs-filter-field--date">
-          <span class="field-label">时间早于</span>
-          <div class="dk-date-input-wrap">
+        <div class="field dk-filter-field--date">
+          <label class="field-label" for="logs-f-to">时间早于</label>
+          <div class="dk-date-wrap">
             <input
               type="text"
               id="logs-f-to"
-              class="input-text font-mono"
-              placeholder="YYYY/MM/DD HH:mm:ss"
+              class="input-text dk-date-input"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="YYYY/MM/DD"
               value={filterTo}
               onInput={(e) => {
                 setFilterTo((e.target as HTMLInputElement).value);
@@ -308,17 +281,15 @@ export function LogsTab({
               }}
             />
             <input
-              type="datetime-local"
-              id="logs-f-to-picker"
-              class="dk-date-picker-input"
+              type="date"
+              class="dk-date-picker"
               ref={datePickerRef}
               tabIndex={-1}
               aria-hidden="true"
               onChange={(e) => {
                 const val = (e.target as HTMLInputElement).value;
                 if (val) {
-                  const [d, t] = val.split("T");
-                  setFilterTo(`${d.replace(/-/g, "/")} ${t || "00:00:00"}`);
+                  setFilterTo(val.replace(/-/g, "/"));
                   setCurrentPage(1);
                 }
               }}
@@ -326,8 +297,8 @@ export function LogsTab({
             <button
               type="button"
               class="dk-date-btn"
-              aria-label="选择时间"
-              title="选择时间"
+              aria-label="选择日期"
+              title="选择日期"
               onClick={() => {
                 const el = datePickerRef.current;
                 if (!el) return;
@@ -342,27 +313,15 @@ export function LogsTab({
             </button>
           </div>
         </div>
-
-        {hasActiveFilter && (
-          <div class="field logs-filter-actions" style={{ alignSelf: "flex-end" }}>
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm"
-              onClick={clearFilters}
-            >
-              重设筛选
-            </button>
-          </div>
-        )}
       </div>
 
       {filteredLogs.length === 0 ? (
         <div id="logs-empty" class="state-card">
-          尚无符合条件的请求记录。
+          尚无请求记录。
         </div>
       ) : (
         <>
-          <div id="logs-table-wrap" class="table-scroll" ref={tableWrapRef}>
+          <div id="logs-table-wrap" class="table-scroll">
             <table class="data-table logs-table">
               <thead>
                 <tr>
@@ -522,12 +481,14 @@ export function LogsTab({
 
       {selectedLog && (
         <Dialog
+          id="logdetail-overlay"
           isOpen={true}
           onClose={() => setSelectedLog(null)}
           title="请求详情"
           className="modal-panel--wide"
           footer={
             <button
+              id="logdetail-close-btn"
               type="button"
               class="btn btn-ghost"
               onClick={() => setSelectedLog(null)}
@@ -539,7 +500,7 @@ export function LogsTab({
           {(() => {
             const time =
               selectedLog.ts || selectedLog.timestamp || selectedLog.created_at;
-            const fullTime = formatFullTime(time) || formatLogClock(time);
+            const fullTime = proxyTimeTitle(time) || formatLogClock(time);
             const route = `${selectedLog.method || "POST"} /proxy/${selectedLog.alias || ""}${selectedLog.path || ""}`;
             const upstreamUrl =
               resolveLogUpstreamUrl(selectedLog, providers) || "-";
@@ -568,7 +529,7 @@ export function LogsTab({
             const resFormatted = formatPayloadForDisplay(selectedLog.res_body);
 
             return (
-              <>
+              <div id="logdetail-content" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
                 <div class="logdetail-route-box">
                   <div class="logdetail-meta-item">
                     <span class="logdetail-meta-label">请求格式</span>
@@ -576,12 +537,7 @@ export function LogsTab({
                   </div>
                   <div class="logdetail-meta-item">
                     <span class="logdetail-meta-label">请求上游</span>
-                    <span class="logdetail-meta-val">
-                      <span>{upstreamUrl}</span>
-                      {upstreamUrl && upstreamUrl !== "-" && (
-                        <CopyButton value={upstreamUrl} title="复制上游网址" />
-                      )}
-                    </span>
+                    <span class="logdetail-meta-val">{upstreamUrl}</span>
                   </div>
                   <div class="logdetail-meta-item">
                     <span class="logdetail-meta-label">User Agent</span>
@@ -640,9 +596,6 @@ export function LogsTab({
                 <div class="logdetail-section">
                   <div class="logdetail-section-head">
                     <span class="sample-block-label">请求内容</span>
-                    {reqFormatted && (
-                      <CopyButton value={reqFormatted} title="复制请求内容" />
-                    )}
                   </div>
                   {reqFormatted ? (
                     <pre class="sample-pre">{reqFormatted}</pre>
@@ -654,9 +607,6 @@ export function LogsTab({
                 <div class="logdetail-section">
                   <div class="logdetail-section-head">
                     <span class="sample-block-label">响应内容</span>
-                    {resFormatted && (
-                      <CopyButton value={resFormatted} title="复制响应内容" />
-                    )}
                   </div>
                   {resFormatted ? (
                     <pre class="sample-pre">{resFormatted}</pre>
@@ -664,7 +614,7 @@ export function LogsTab({
                     <p class="muted">（无内容）</p>
                   )}
                 </div>
-              </>
+              </div>
             );
           })()}
         </Dialog>

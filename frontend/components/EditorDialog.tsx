@@ -20,6 +20,22 @@ const SORT_LABELS = {
   desc: "递减排序",
 } as const;
 
+function findKeysMatches(value: string, query: string) {
+  const trimmed = String(query || "").trim();
+  if (!trimmed) return [];
+  const hay = String(value || "").toLowerCase();
+  const needle = trimmed.toLowerCase();
+  const matches: { start: number; end: number }[] = [];
+  let from = 0;
+  while (true) {
+    const at = hay.indexOf(needle, from);
+    if (at < 0) break;
+    matches.push({ start: at, end: at + needle.length });
+    from = at + needle.length;
+  }
+  return matches;
+}
+
 export function EditorDialog({
   isOpen,
   onClose,
@@ -36,7 +52,7 @@ export function EditorDialog({
   const [customHeaders, setCustomHeaders] = useState<CustomHeader[]>([]);
   const [maxConcurrency, setMaxConcurrency] = useState<string>("");
   const [keysSearch, setKeysSearch] = useState("");
-  const [searchMatchIndex, setSearchMatchIndex] = useState(0);
+  const [searchMatchIndex, setSearchMatchIndex] = useState(-1);
   const [sortMode, setSortMode] = useState<"none" | "asc" | "desc">("none");
   const [originKeysText, setOriginKeysText] = useState("");
   const [extraBodyStatus, setExtraBodyStatus] = useState<string>("");
@@ -44,6 +60,7 @@ export function EditorDialog({
   const [error, setError] = useState<string | null>(null);
 
   const keysTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const highlightInnerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (provider) {
@@ -94,7 +111,7 @@ export function EditorDialog({
     }
     setSortMode("none");
     setKeysSearch("");
-    setSearchMatchIndex(0);
+    setSearchMatchIndex(-1);
     setExtraBodyStatus("");
     setError(null);
   }, [provider, isOpen]);
@@ -177,40 +194,30 @@ export function EditorDialog({
     URL.revokeObjectURL(url);
   };
 
-  // Find line matches for keys search
-  const query = keysSearch.trim().toLowerCase();
-  const keyLines = keysText.split("\n");
-  const matchingIndices: number[] = [];
-  if (query) {
-    keyLines.forEach((line, idx) => {
-      if (line.toLowerCase().includes(query)) {
-        matchingIndices.push(idx);
-      }
-    });
-  }
+  // Search logic & match indices
+  const matches = findKeysMatches(keysText, keysSearch);
 
-  const handleSearchNext = () => {
-    if (!matchingIndices.length) return;
-    const nextIdx = (searchMatchIndex + 1) % matchingIndices.length;
-    setSearchMatchIndex(nextIdx);
-    const lineIndex = matchingIndices[nextIdx];
-
+  const jumpToMatch = (idx: number) => {
+    if (!matches.length) return;
+    const targetIdx = (idx + matches.length) % matches.length;
+    setSearchMatchIndex(targetIdx);
+    const m = matches[targetIdx];
     const ta = keysTextareaRef.current;
     if (ta) {
-      let charPos = 0;
-      for (let i = 0; i < lineIndex; i++) {
-        charPos += keyLines[i].length + 1;
-      }
-      const matchEnd = charPos + keyLines[lineIndex].length;
       ta.focus();
-      ta.setSelectionRange(charPos, matchEnd);
-
+      ta.setSelectionRange(m.start, m.end);
+      const before = keysText.slice(0, m.start);
+      const lineIdx = before.split("\n").length - 1;
+      const totalLines = keysText.split("\n").length;
       const taMax = ta.scrollHeight - ta.clientHeight;
       if (taMax > 0) {
-        const lineRatio = lineIndex / Math.max(1, keyLines.length - 1);
-        ta.scrollTop = lineRatio * taMax;
+        ta.scrollTop = (lineIdx / Math.max(1, totalLines - 1)) * taMax;
       }
     }
+  };
+
+  const handleSearchNext = () => {
+    jumpToMatch(searchMatchIndex + 1);
   };
 
   const handleAddHeader = () => {
@@ -285,6 +292,48 @@ export function EditorDialog({
     } catch (err: any) {
       setError(err?.message || "保存失败");
     }
+  };
+
+  // Render text highlight elements matching public/style-rwd.css
+  const renderHighlightLayer = () => {
+    if (!keysSearch.trim() || !matches.length) {
+      return (
+        <div id="ed-keys-highlight" class="keys-highlight" aria-hidden="true">
+          <div class="keys-highlight-inner" ref={highlightInnerRef}>
+            {keysText}
+          </div>
+        </div>
+      );
+    }
+    const nodes: any[] = [];
+    let from = 0;
+    for (let i = 0; i < matches.length; i++) {
+      const m = matches[i];
+      if (m.start > from) {
+        nodes.push(keysText.slice(from, m.start));
+      }
+      const isCurrent = i === searchMatchIndex;
+      nodes.push(
+        <mark key={i} class={isCurrent ? "is-current" : undefined}>
+          {keysText.slice(m.start, m.end)}
+        </mark>,
+      );
+      from = m.end;
+    }
+    if (from < keysText.length) {
+      nodes.push(keysText.slice(from));
+    }
+    if (keysText.endsWith("\n")) {
+      nodes.push("\u200b");
+    }
+
+    return (
+      <div id="ed-keys-highlight" class="keys-highlight" aria-hidden="true">
+        <div class="keys-highlight-inner" ref={highlightInnerRef}>
+          {nodes}
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -428,11 +477,17 @@ export function EditorDialog({
                 setKeysSearch((e.target as HTMLInputElement).value);
                 setSearchMatchIndex(0);
               }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleSearchNext();
+                }
+              }}
             />
-            {query && (
+            {keysSearch.trim() && (
               <span id="ed-keys-search-count" class="keys-search-count">
-                {matchingIndices.length > 0
-                  ? `${searchMatchIndex + 1} / ${matchingIndices.length}`
+                {matches.length > 0
+                  ? `${searchMatchIndex >= 0 ? searchMatchIndex + 1 : 0} / ${matches.length}`
                   : "0 个匹配"}
               </span>
             )}
@@ -442,7 +497,7 @@ export function EditorDialog({
               type="button"
               aria-label="下一个匹配"
               title="下一个匹配"
-              disabled={matchingIndices.length === 0}
+              disabled={matches.length === 0}
               onClick={handleSearchNext}
             >
               {SEARCH_NEXT_SVG}
@@ -468,6 +523,7 @@ export function EditorDialog({
         <LinedTextarea
           id="ed-keys"
           textareaRef={keysTextareaRef}
+          highlight={renderHighlightLayer()}
           editorClassName="modal-editor-box keys-editor"
           className="font-mono"
           placeholder={"sk-xxxxxxxxxxxxxxxx\nsk-yyyyyyyyyyyyyyyy"}

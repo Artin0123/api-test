@@ -1,9 +1,8 @@
 import { useState, useRef } from "preact/hooks";
-import { maskKey, formatDate, parseDateStr, truncate } from "../../shared/utils";
+import { maskKey, maskKeyMobile, formatDate, parseDateStr, truncate } from "../../shared/utils";
 import { Dialog } from "./Dialog";
 import { CustomSelect } from "./CustomSelect";
 import { CopyButton } from "./CopyButton";
-import { ErrorDetailModal } from "./ErrorDetailModal";
 import { CALENDAR_SVG } from "./Icons";
 import type { DeadKeyRecord } from "../../shared/types";
 
@@ -24,7 +23,6 @@ export function DeadKeysTab({
   const [filterKey, setFilterKey] = useState("");
   const [filterTo, setFilterTo] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set());
-  const [selectedRecord, setSelectedRecord] = useState<DeadKeyRecord | null>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
   const datePickerRef = useRef<HTMLInputElement>(null);
@@ -133,7 +131,9 @@ export function DeadKeysTab({
           <button
             id="dk-bulk-del-btn"
             type="button"
-            class="btn btn-danger-solid btn-sm"
+            class="btn btn-danger-solid"
+            aria-pressed={selectMode}
+            disabled={filtered.length === 0 && !selectMode}
             onClick={handleHeaderBtnClick}
           >
             {bulkBtnText}
@@ -163,11 +163,11 @@ export function DeadKeysTab({
         </label>
 
         <label class="field dk-filter-field--key">
-          <span class="field-label">搜索 KEY</span>
+          <span class="field-label">Key 搜寻</span>
           <input
             type="search"
             id="dk-f-key"
-            class="input-text font-mono"
+            class="input-text input-mono"
             placeholder="sk-..."
             value={filterKey}
             onInput={(e) => setFilterKey((e.target as HTMLInputElement).value)}
@@ -175,20 +175,21 @@ export function DeadKeysTab({
         </label>
 
         <div class="field dk-filter-field--date">
-          <span class="field-label">失效时间早于</span>
-          <div class="dk-date-input-wrap">
+          <label class="field-label" for="dk-f-to">时间早于</label>
+          <div class="dk-date-wrap">
             <input
               type="text"
               id="dk-f-to"
-              class="input-text font-mono"
+              class="input-text dk-date-input"
+              inputMode="numeric"
+              maxLength={10}
               placeholder="YYYY/MM/DD"
               value={filterTo}
               onInput={(e) => setFilterTo((e.target as HTMLInputElement).value)}
             />
             <input
               type="date"
-              id="dk-f-to-picker"
-              class="dk-date-picker-input"
+              class="dk-date-picker"
               ref={datePickerRef}
               tabIndex={-1}
               aria-hidden="true"
@@ -204,11 +205,10 @@ export function DeadKeysTab({
               title="选择日期"
               onClick={() => {
                 const el = datePickerRef.current;
-                if (!el) return;
-                if ("showPicker" in el && typeof el.showPicker === "function") {
+                if (el && "showPicker" in el && typeof el.showPicker === "function") {
                   el.showPicker();
                 } else {
-                  el.click();
+                  el?.click();
                 }
               }}
             >
@@ -256,9 +256,6 @@ export function DeadKeysTab({
                 <th class="dk-msg-col" scope="col">
                   错误讯息
                 </th>
-                <th class="dk-action-col" scope="col">
-                  操作
-                </th>
               </tr>
             </thead>
             <tbody>
@@ -287,8 +284,9 @@ export function DeadKeysTab({
                     </td>
                     <td class="dk-key-col">
                       <div class="dk-key-line">
-                        <span class="dk-key-cell">{maskKey(dk.api_key)}</span>
-                        <CopyButton value={dk.api_key} title="复制 KEY" />
+                        <span class="dk-key-desktop">{maskKey(dk.api_key)}</span>
+                        <span class="dk-key-mobile">{maskKeyMobile(dk.api_key)}</span>
+                        <CopyButton value={dk.api_key} title="复制 KEY" className="dk-copy-btn" />
                       </div>
                     </td>
                     <td class="dk-date-col">
@@ -299,36 +297,13 @@ export function DeadKeysTab({
                     <td class="dk-code-col">{dk.error_code}</td>
                     <td class="dk-msg-col">
                       <div class="dk-msg-line">
-                        <span
-                          class="dk-msg"
-                          title={errMsg || ""}
-                          onClick={() => errMsg && setSelectedRecord(dk)}
-                          style={{ cursor: errMsg ? "pointer" : "default" }}
-                        >
+                        <span class="dk-msg" title={errMsg || ""}>
                           {errMsg ? truncate(errMsg) : "-"}
                         </span>
                         {errMsg && (
-                          <>
-                            <CopyButton value={errMsg} title="复制错误讯息" />
-                            <button
-                              type="button"
-                              class="btn btn-ghost btn-xs"
-                              onClick={() => setSelectedRecord(dk)}
-                            >
-                              详情
-                            </button>
-                          </>
+                          <CopyButton value={errMsg} title="复制错误讯息" />
                         )}
                       </div>
-                    </td>
-                    <td class="dk-action-col">
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-xs"
-                        onClick={() => onDelete(dk.id)}
-                      >
-                        删除
-                      </button>
                     </td>
                   </tr>
                 );
@@ -338,44 +313,37 @@ export function DeadKeysTab({
         </div>
       )}
 
-      <ErrorDetailModal
-        isOpen={selectedRecord !== null}
-        onClose={() => setSelectedRecord(null)}
-        subtitle={selectedRecord?.provider_host}
-        errorCode={selectedRecord?.error_code}
-        errorMessage={selectedRecord ? errorMessageOf(selectedRecord) : ""}
-        errorDetail={selectedRecord?.error_detail}
-      />
-
       {isConfirmOpen && (
         <Dialog
           id="dkconfirm-overlay"
           isOpen={true}
           onClose={() => setIsConfirmOpen(false)}
-          title="确认删除失效密钥"
+          title="确认删除"
           footer={
-            <div class="modal-footer-actions">
+            <>
               <button
                 type="button"
+                id="dkconfirm-ok-btn"
                 class="btn btn-danger-solid"
                 onClick={handleConfirmDelete}
               >
-                确认删除 ({selectedIds.size})
+                确认删除
               </button>
               <button
                 type="button"
+                id="dkconfirm-cancel-btn"
                 class="btn btn-ghost"
                 onClick={() => setIsConfirmOpen(false)}
               >
                 取消
               </button>
-            </div>
+            </>
           }
         >
-          <p id="dk-confirm-msg">
+          <p id="dkconfirm-msg" class="dk-confirm-msg">
             确定删除以下 {selectedIds.size} 笔失效密钥？此操作无法复原。
           </p>
-          <ul id="dk-confirm-list" class="dk-confirm-list">
+          <ul id="dkconfirm-list" class="dk-confirm-list">
             {selectedRecords.map((r) => (
               <li key={r.id}>
                 <span class="dk-confirm-key">{maskKey(r.api_key)}</span>

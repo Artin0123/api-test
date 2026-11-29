@@ -545,6 +545,7 @@ export function App() {
         onClose={() => setIsSettingsOpen(false)}
         settings={settings}
         onSave={handleSaveSettings}
+        isKvMode={isKvMode}
       />
 
       <EditorDialog

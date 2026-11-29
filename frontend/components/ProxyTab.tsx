@@ -129,8 +129,8 @@ export function ProxyTab({
     const target = Math.max(1, Math.min(p, totalPages));
     setPage(target);
     setPageInput(String(target));
-    gridRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+
 
   const commitPageInput = () => {
     const num = parseInt(pageInput, 10);

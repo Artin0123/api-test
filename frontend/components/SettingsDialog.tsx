@@ -10,6 +10,7 @@ export interface SettingsDialogProps {
   onClose: () => void;
   settings: AppSettings | null;
   onSave: (patch: Partial<AppSettings>) => Promise<any>;
+  isKvMode?: boolean;
 }
 
 export function SettingsDialog({
@@ -17,6 +18,7 @@ export function SettingsDialog({
   onClose,
   settings,
   onSave,
+  isKvMode = false,
 }: SettingsDialogProps) {
   const [discordUrl, setDiscordUrl] = useState("");
   const [githubUrl, setGithubUrl] = useState("");
@@ -71,32 +73,37 @@ export function SettingsDialog({
 
   const handleSave = async () => {
     setError(null);
-    const thresholdNum = parseInt(failThreshold.trim(), 10);
-    const retriesNum = parseInt(maxRetries.trim(), 10);
-    const timeoutNum = parseInt(timeoutMs.trim(), 10);
+    const patch: Partial<AppSettings> = {
+      discord_webhook_url: discordUrl.trim(),
+      github_url: githubUrl.trim(),
+    };
 
-    if (Number.isNaN(thresholdNum) || thresholdNum < 1 || thresholdNum > 20) {
-      setError("失败禁用门槛必须介于 1 到 20 之间");
-      return;
-    }
-    if (Number.isNaN(retriesNum) || retriesNum < 0 || retriesNum > 10) {
-      setError("最多重试次数必须介于 0 到 10 之间");
-      return;
-    }
-    if (Number.isNaN(timeoutNum) || timeoutNum < 1000 || timeoutNum > 600000) {
-      setError("上游超时必须介于 1000 到 600000 毫秒之间");
-      return;
+    if (!isKvMode) {
+      const thresholdNum = parseInt(failThreshold.trim(), 10);
+      const retriesNum = parseInt(maxRetries.trim(), 10);
+      const timeoutNum = parseInt(timeoutMs.trim(), 10);
+
+      if (Number.isNaN(thresholdNum) || thresholdNum < 1 || thresholdNum > 20) {
+        setError("失败禁用门槛必须介于 1 到 20 之间");
+        return;
+      }
+      if (Number.isNaN(retriesNum) || retriesNum < 0 || retriesNum > 10) {
+        setError("最多重试次数必须介于 0 到 10 之间");
+        return;
+      }
+      if (Number.isNaN(timeoutNum) || timeoutNum < 1000 || timeoutNum > 600000) {
+        setError("上游超时必须介于 1000 到 600000 毫秒之间");
+        return;
+      }
+
+      patch.proxy_password = proxyPassword.trim();
+      patch.proxy_fail_threshold = thresholdNum;
+      patch.proxy_max_retries = retriesNum;
+      patch.proxy_upstream_timeout_ms = timeoutNum;
     }
 
     try {
-      await onSave({
-        discord_webhook_url: discordUrl.trim(),
-        github_url: githubUrl.trim(),
-        proxy_password: proxyPassword.trim(),
-        proxy_fail_threshold: thresholdNum,
-        proxy_max_retries: retriesNum,
-        proxy_upstream_timeout_ms: timeoutNum,
-      });
+      await onSave(patch);
       onClose();
     } catch (err: any) {
       setError(err?.message || "保存失败");
@@ -186,94 +193,99 @@ export function SettingsDialog({
         />
       </label>
 
-      <div class="field">
-        <label class="field-label" for="set-proxy-password">
-          代理转发密钥
-          <Tooltip content="必须与 ADMIN_PASSWORD 不同" />
-        </label>
-        <div class="field-row">
-          <div class="input-secret-wrap">
-            <input
-              id="set-proxy-password"
-              type={(showPassword ? "text" : "password") as any}
-              class="input-text input-secret"
-              autoComplete="new-password"
-              spellcheck={false}
-              value={proxyPassword}
-              onInput={(e) =>
-                setProxyPassword((e.target as HTMLInputElement).value)
-              }
-            />
+      <div
+        id="settings-proxy-fields"
+        class={`settings-proxy-fields ${isKvMode ? "hidden" : ""}`}
+      >
+        <div class="field">
+          <label class="field-label" for="set-proxy-password">
+            代理转发密钥
+            <Tooltip content="必须与 ADMIN_PASSWORD 不同" />
+          </label>
+          <div class="field-row">
+            <div class="input-secret-wrap">
+              <input
+                id="set-proxy-password"
+                type={(showPassword ? "text" : "password") as any}
+                class="input-text input-secret"
+                autoComplete="new-password"
+                spellcheck={false}
+                value={proxyPassword}
+                onInput={(e) =>
+                  setProxyPassword((e.target as HTMLInputElement).value)
+                }
+              />
+              <button
+                id="set-proxy-password-toggle"
+                class="input-secret-toggle"
+                type="button"
+                aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                title={showPassword ? "隐藏密码" : "显示密码"}
+                onClick={() => setShowPassword(!showPassword)}
+              >
+                {showPassword ? EYE_OFF_SVG : EYE_SVG}
+              </button>
+            </div>
             <button
-              id="set-proxy-password-toggle"
-              class="input-secret-toggle"
+              id="set-proxy-password-copy"
+              class="btn btn-ghost btn-icon copy-btn proxy-url-copy no-shrink"
               type="button"
-              aria-label={showPassword ? "隐藏密码" : "显示密码"}
-              title={showPassword ? "隐藏密码" : "显示密码"}
-              onClick={() => setShowPassword(!showPassword)}
+              aria-label="复制代理转发密钥"
+              title="复制代理转发密钥"
+              onClick={() => copyText(proxyPassword)}
             >
-              {showPassword ? EYE_OFF_SVG : EYE_SVG}
+              {COPY_SVG}
             </button>
           </div>
-          <button
-            id="set-proxy-password-copy"
-            class="btn btn-ghost btn-icon copy-btn proxy-url-copy no-shrink"
-            type="button"
-            aria-label="复制代理转发密钥"
-            title="复制代理转发密钥"
-            onClick={() => copyText(proxyPassword)}
-          >
-            {COPY_SVG}
-          </button>
         </div>
-      </div>
 
-      <div class="settings-grid-3">
-        <label class="field">
-          <span class="field-label">失败禁用门槛</span>
-          <input
-            type="number"
-            id="set-proxy-fail-threshold"
-            class="input-text"
-            min="1"
-            max="20"
-            value={failThreshold}
-            onInput={(e) =>
-              setFailThreshold((e.target as HTMLInputElement).value)
-            }
-          />
-        </label>
+        <div class="settings-grid-3">
+          <label class="field">
+            <span class="field-label">失败禁用门槛</span>
+            <input
+              type="number"
+              id="set-proxy-fail-threshold"
+              class="input-text"
+              min="1"
+              max="20"
+              value={failThreshold}
+              onInput={(e) =>
+                setFailThreshold((e.target as HTMLInputElement).value)
+              }
+            />
+          </label>
 
-        <label class="field">
-          <span class="field-label">最多重试次数</span>
-          <input
-            type="number"
-            id="set-proxy-max-retries"
-            class="input-text"
-            min="0"
-            max="10"
-            value={maxRetries}
-            onInput={(e) =>
-              setMaxRetries((e.target as HTMLInputElement).value)
-            }
-          />
-        </label>
+          <label class="field">
+            <span class="field-label">最多重试次数</span>
+            <input
+              type="number"
+              id="set-proxy-max-retries"
+              class="input-text"
+              min="0"
+              max="10"
+              value={maxRetries}
+              onInput={(e) =>
+                setMaxRetries((e.target as HTMLInputElement).value)
+              }
+            />
+          </label>
 
-        <label class="field">
-          <span class="field-label">上游超时 (ms)</span>
-          <input
-            type="number"
-            id="set-proxy-timeout-ms"
-            class="input-text"
-            min="1000"
-            max="600000"
-            step="1000"
-            value={timeoutMs}
-            onInput={(e) =>
-              setTimeoutMs((e.target as HTMLInputElement).value)
-            }
-          />
-        </label>
+          <label class="field">
+            <span class="field-label">上游超时 (ms)</span>
+            <input
+              type="number"
+              id="set-proxy-timeout-ms"
+              class="input-text"
+              min="1000"
+              max="600000"
+              step="1000"
+              value={timeoutMs}
+              onInput={(e) =>
+                setTimeoutMs((e.target as HTMLInputElement).value)
+              }
+            />
+          </label>
+        </div>
       </div>
     </Dialog>
   );

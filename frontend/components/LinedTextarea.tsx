@@ -12,7 +12,9 @@ export interface LinedTextareaProps {
   required?: boolean;
   ariaRequired?: boolean;
   textareaRef?: any;
+  highlight?: any;
 }
+
 
 let _mirror: HTMLDivElement | null = null;
 function getMirror(): HTMLDivElement | null {
@@ -70,11 +72,13 @@ export function LinedTextarea({
   required = false,
   ariaRequired = false,
   textareaRef: externalRef,
+  highlight,
 }: LinedTextareaProps) {
   const internalRef = useRef<HTMLTextAreaElement>(null);
   const textareaRef = externalRef || internalRef;
   const numsRef = useRef<HTMLDivElement>(null);
   const [visualItems, setVisualItems] = useState<(number | null)[]>([1]);
+
 
   const syncVisualLines = () => {
     const ta = textareaRef.current;
@@ -135,7 +139,9 @@ export function LinedTextarea({
           <span key={idx}>{item !== null ? item : ""}</span>
         ))}
       </div>
+      {highlight}
       <textarea
+
         ref={textareaRef}
         id={id}
         class={`input-textarea lined-textarea ${className}`}
