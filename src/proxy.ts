@@ -1,10 +1,49 @@
-// src/proxy.js — verbatim section of public/_worker.js (assembled back by scripts/build-worker.mjs; order matters).
-// ─── shared proxy helpers ───────────────────────────────────────────────────
+import {
+  json,
+  parseJsonObject,
+  maskKey,
+  runInBackground,
+} from "./utils";
+import {
+  storageBackendName,
+  hasD1,
+  ensureSchemaFor,
+} from "./storage";
+import { timingSafeEqual } from "./auth";
+import {
+  PROXY_INT_LIMITS,
+  clampOrDefaultInt,
+  hasPathTraversalSegment,
+  D1_IN_CHUNK_SIZE,
+} from "./settings";
+import {
+  nowMs,
+  getSnapshot,
+  getDbState,
+  bumpStateSeq,
+  pickKeyFromSnapshot,
+  stageProxyKeyFailure,
+  stageProxyKeySuccess,
+} from "./proxy-state";
+import {
+  sanitizeLogBody,
+  scrubSecrets,
+  summarizeErrorText,
+  isBinaryContentType,
+  extractRequestMeta,
+  isEventStreamResponse,
+  readBoundedStreamText,
+  reassembleSseStream,
+  flushProxyWrites,
+  ERROR_SUMMARY_MAX_CHARS,
+} from "./proxy-logs";
+import {
+  proxyConfigError,
+} from "./proxy-handlers";
 
-// Fetch already decodes the body, so re-streaming it while keeping the upstream
-// Content-Encoding / Content-Length would make the browser try to decode plain
-// text. Hop-by-hop headers are connection-scoped and must not be relayed at all.
-const DROP_UPSTREAM_HEADERS = new Set([
+export { maskKey };
+
+export const DROP_UPSTREAM_HEADERS = new Set([
   "connection",
   "keep-alive",
   "proxy-authenticate",
@@ -17,9 +56,6 @@ const DROP_UPSTREAM_HEADERS = new Set([
   "content-length",
   "content-encoding",
   "location",
-  // Cloudflare request metadata and caller-IP headers: the upstream is a third
-  // party, it has no business seeing which edge served the request or who the
-  // original caller was (verified by probe-headers: they were passed through).
   "cf-connecting-ip",
   "cf-ipcountry",
   "cf-ray",
@@ -31,71 +67,14 @@ const DROP_UPSTREAM_HEADERS = new Set([
   "true-client-ip",
 ]);
 
-// Credential headers are always replaced by the selected key. Letting a caller
-// keep its own Authorization would make the key rotation meaningless (and leak
-// whatever it sent to the upstream).
-const CALLER_CREDENTIAL_HEADERS = new Set([
+export const CALLER_CREDENTIAL_HEADERS = new Set([
   "authorization",
   "x-api-key",
   "x-goog-api-key",
   "anthropic-version",
 ]);
 
-// One rule, no per-status guessing: every non-2xx response counts as a failure
-// and moves on to the next key. That keeps 400 (Gemini returns it for an invalid
-// key), 401, 403, 429, 3xx redirects and 5xx on the same path instead of trying
-// to infer whose fault each code is. The trade-off is explicit: a provider-wide
-// outage, or one malformed body, charges every key it touches — the daily test
-// result puts those keys back (see recoverKeysFromResults) and the card shows
-// the counters.
-
-/** Head/tail mask for keys: left 6 + 1..3 asterisks + right 3 (<=9 shown as-is).
- *  Keep this function identical to the one in `public/js/state.js`. */
-function maskKey(key) {
-  const s = String(key || "");
-  if (!s) return "";
-  if (s.length <= 9) return s;
-  const stars = "*".repeat(Math.min(s.length - 9, 3));
-  return `${s.slice(0, 6)}${stars}${s.slice(-3)}`;
-}
-
-function providerKeys(provider) {
-  if (!provider || typeof provider.keys !== "string") return [];
-  return splitUniqueDelimited(provider.keys, "\n");
-}
-
-function providerModels(provider) {
-  if (!provider || typeof provider.models !== "string") return [];
-  return splitUniqueDelimited(provider.models, /[,\r\n]+/);
-}
-
-function parseExtraBody(provider) {
-  if (!provider || typeof provider.extra_body !== "string") return null;
-  const raw = provider.extra_body.trim();
-  if (!raw) return null;
-  const parsed = parseJsonOrNull(raw);
-  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-    ? parsed
-    : null;
-}
-
-function applyProviderAuth(headers, providerType, apiKey) {
-  switch (providerType) {
-    case "google":
-      headers.set("x-goog-api-key", apiKey);
-      break;
-    case "anthropic":
-      headers.set("x-api-key", apiKey);
-      headers.set("anthropic-version", "2023-06-01");
-      break;
-    case "openai":
-    default:
-      headers.set("Authorization", `Bearer ${apiKey}`);
-      break;
-  }
-}
-
-function buildDirectUpstreamUrl(apiBase, subPath, search = "") {
+export function buildDirectUpstreamUrl(apiBase: string, subPath?: string | null, search?: string | null): string {
   const base = String(apiBase || "")
     .trim()
     .replace(/\/+$/, "");
@@ -107,7 +86,7 @@ function buildDirectUpstreamUrl(apiBase, subPath, search = "") {
   return `${base}${suffix}${search || ""}`;
 }
 
-function copyUpstreamHeaders(response) {
+export function copyUpstreamHeaders(response: Response): Headers {
   const headers = new Headers();
   for (const [name, value] of response.headers) {
     const lower = name.toLowerCase();
@@ -119,7 +98,25 @@ function copyUpstreamHeaders(response) {
   return headers;
 }
 
-function buildForwardHeaders(providerType, customHeaders, apiKey, incoming) {
+export function applyProviderAuth(headers: Headers, providerType: string, apiKey: string): void {
+  switch (providerType) {
+    case "google":
+      headers.set("x-goog-api-key", apiKey);
+      break;
+    case "anthropic":
+      headers.set("x-api-key", apiKey);
+      if (!headers.has("anthropic-version")) {
+        headers.set("anthropic-version", "2023-06-01");
+      }
+      break;
+    case "openai":
+    default:
+      headers.set("Authorization", `Bearer ${apiKey}`);
+      break;
+  }
+}
+
+export function buildForwardHeaders(providerType: string, customHeaders: any[], apiKey: string, incoming: Headers): Headers {
   const headers = new Headers();
   for (const [name, value] of incoming) {
     const lower = name.toLowerCase();
@@ -132,8 +129,6 @@ function buildForwardHeaders(providerType, customHeaders, apiKey, incoming) {
 
   applyProviderAuth(headers, providerType, apiKey);
 
-  // Custom headers come after auth on purpose, matching async_test_keys.py:
-  // a deliberately configured header is allowed to override the default.
   if (Array.isArray(customHeaders)) {
     for (const h of customHeaders) {
       const key = typeof h?.key === "string" ? h.key.trim() : "";
@@ -142,8 +137,7 @@ function buildForwardHeaders(providerType, customHeaders, apiKey, incoming) {
       try {
         headers.set(key, value);
       } catch {
-        // Invalid name/value written by hand (curl); skip instead of failing the
-        // whole forward request.
+        // Skip invalid names
       }
     }
   }
@@ -151,29 +145,28 @@ function buildForwardHeaders(providerType, customHeaders, apiKey, incoming) {
   return headers;
 }
 
-function proxyTimeoutMs(settings) {
+export function proxyTimeoutMs(settings: any): number {
   return clampOrDefaultInt(
     settings?.proxy_upstream_timeout_ms,
     PROXY_INT_LIMITS.proxy_upstream_timeout_ms,
   );
 }
 
-function proxyFailThreshold(settings) {
+export function proxyFailThreshold(settings: any): number {
   return clampOrDefaultInt(
     settings?.proxy_fail_threshold,
     PROXY_INT_LIMITS.proxy_fail_threshold,
   );
 }
 
-// Cap retries at 3 (4 keys per request), well under the free plan's 50-subrequest ceiling.
-function proxyMaxRetries(settings) {
+export function proxyMaxRetries(settings: any): number {
   return clampOrDefaultInt(
     settings?.proxy_max_retries,
     PROXY_INT_LIMITS.proxy_max_retries,
   );
 }
 
-function proxyCredential(request) {
+export function proxyCredential(request: Request): string {
   const auth = request.headers.get("Authorization") || "";
   if (auth.startsWith("Bearer ")) return auth.slice(7).trim();
   return (
@@ -183,69 +176,17 @@ function proxyCredential(request) {
   ).trim();
 }
 
-/** null when the proxy can serve requests directly to upstream, otherwise an explicit reason. */
-function proxyConfigError(env, settings) {
+export function rejectIfProxyDisabled(env: any): Response | null {
   if (storageBackendName(env) !== "d1") {
-    return "转发需要 STORAGE_BACKEND=d1（KV 模式无法即时维护密钥状态与请求记录）";
-  }
-  const proxyPassword = String(settings?.proxy_password || "").trim();
-  if (!proxyPassword) {
-    return "代理密码未设定，请到右上角「设定」填写后再启用转发";
-  }
-  const adminPassword = (env.ADMIN_PASSWORD || "").trim();
-  if (adminPassword && timingSafeEqual(proxyPassword, adminPassword)) {
-    return "代理密码不能与 ADMIN_PASSWORD 相同";
+    return json(
+      { error: proxyConfigError(env, null), code: "PROXY_DISABLED" },
+      503,
+    );
   }
   return null;
 }
 
-// ─── key_state sync & daily recovery ────────────────────────────────────────
-
-function buildKeyStateSyncStmts(db, entries, existingRows, now) {
-  const wanted = [];
-  for (const { provider: p, fp } of entries || []) {
-    for (const apiKey of providerKeys(p)) wanted.push({ fp, apiKey });
-  }
-
-  const identity = (row) => `${row.fp}\u0000${row.api_key}`;
-  const wantedSet = new Set(wanted.map((w) => `${w.fp}\u0000${w.apiKey}`));
-  const existingSet = new Set((existingRows || []).map(identity));
-  const stmts = [];
-
-  const staleIds = (existingRows || [])
-    .filter((r) => !wantedSet.has(identity(r)))
-    .map((r) => r.id);
-  for (let i = 0; i < staleIds.length; i += D1_IN_CHUNK_SIZE) {
-    const chunk = staleIds.slice(i, i + D1_IN_CHUNK_SIZE);
-    const sql = `DELETE FROM key_state WHERE id IN (${chunk.map(() => "?").join(",")})`;
-    stmts.push(db.prepare(sql).bind(...chunk));
-  }
-
-  const missing = wanted.filter(
-    (w) => !existingSet.has(`${w.fp}\u0000${w.apiKey}`),
-  );
-  // 3 bound parameters per row -> cap at 30 rows per statement (<= 90 params < 100 D1 limit).
-  for (let i = 0; i < missing.length; i += 30) {
-    const chunk = missing.slice(i, i + 30);
-    const sql =
-      "INSERT INTO key_state (fp, api_key, last_used_at, fail_count, disabled, updated_at) " +
-      `VALUES ${chunk.map(() => "(?, ?, NULL, 0, 0, ?)").join(",")} ` +
-      "ON CONFLICT(fp, api_key) DO NOTHING";
-    const params = [];
-    for (const w of chunk) params.push(w.fp, w.apiKey, now);
-    stmts.push(db.prepare(sql).bind(...params));
-  }
-
-  return stmts;
-}
-
-/**
- * The daily GHA run is the authority on whether a key is alive. When it reports a
- * key in `valid_keys`, clear that key's proxy ledger: a transient outage that
- * pushed fail_count to the threshold must not keep the key disabled forever.
- * Returns the number of rows that actually changed.
- */
-async function recoverKeysFromResults(env, fp, validKeys) {
+export async function recoverKeysFromResults(env: any, fp: string, validKeys: any[]): Promise<number> {
   if (storageBackendName(env) !== "d1" || !hasD1(env)) return 0;
   const keys = (Array.isArray(validKeys) ? validKeys : [])
     .filter((k) => typeof k === "string")
@@ -256,13 +197,15 @@ async function recoverKeysFromResults(env, fp, validKeys) {
   const db = env.DB;
   await ensureSchemaFor(db);
   const now = nowMs();
-  const stmts = [];
+  const stmts: any[] = [];
   for (let i = 0; i < keys.length; i += D1_IN_CHUNK_SIZE) {
     const chunk = keys.slice(i, i + D1_IN_CHUNK_SIZE);
     const sql =
-      "UPDATE key_state SET disabled = 0, fail_count = 0, updated_at = ? " +
-      "WHERE fp = ? AND (disabled <> 0 OR fail_count <> 0) " +
-      `AND api_key IN (${chunk.map(() => "?").join(",")})`;
+      "UPDATE key_state " +
+      "SET disabled = 0, fail_count = 0, updated_at = ? " +
+      "WHERE fp = ? " +
+      `AND api_key IN (${chunk.map(() => "?").join(",")}) ` +
+      "AND (disabled <> 0 OR fail_count <> 0)";
     stmts.push(db.prepare(sql).bind(now, fp, ...chunk));
   }
   const batchRes = await db.batch(stmts);
@@ -287,19 +230,7 @@ async function recoverKeysFromResults(env, fp, validKeys) {
   return recovered;
 }
 
-// ─── /proxy/{alias}/… ───────────────────────────────────────────────────────
-
-function rejectIfProxyDisabled(env) {
-  if (storageBackendName(env) !== "d1") {
-    return json(
-      { error: proxyConfigError(env, null), code: "PROXY_DISABLED" },
-      503,
-    );
-  }
-  return null;
-}
-
-async function handleProxy(request, env, url, ctx) {
+export async function handleProxy(request: Request, env: any, url: URL, ctx: any): Promise<Response> {
   const blocked = rejectIfProxyDisabled(env);
   if (blocked) return blocked;
 
@@ -352,8 +283,8 @@ async function handleProxy(request, env, url, ctx) {
   const threshold = proxyFailThreshold(settings);
   const maxRetries = proxyMaxRetries(settings);
   const colo =
-    typeof request.cf?.colo === "string" && request.cf.colo
-      ? request.cf.colo
+    typeof (request as any).cf?.colo === "string" && (request as any).cf.colo
+      ? (request as any).cf.colo
       : null;
   const rawUa = (request.headers.get("user-agent") || "").trim();
   const userAgent = rawUa ? rawUa.slice(0, 512) : null;
@@ -366,8 +297,8 @@ async function handleProxy(request, env, url, ctx) {
   const isJson = /^application\/json\b/i.test(contentType);
   const isBinaryReq = isBinaryContentType(contentType);
 
-  let decodedReqText = null;
-  let parsedReqJson = null;
+  let decodedReqText: string | null = null;
+  let parsedReqJson: any = null;
   if (rawBody !== null && rawBody.byteLength > 0 && !isBinaryReq) {
     decodedReqText = new TextDecoder().decode(rawBody);
     if (isJson || decodedReqText.trimStart().startsWith("{")) {
@@ -375,8 +306,8 @@ async function handleProxy(request, env, url, ctx) {
     }
   }
 
-  let forwardBody;
-  let reqBodyForLog = null;
+  let forwardBody: any;
+  let reqBodyForLog: string | null = null;
   if (rawBody !== null) {
     forwardBody = rawBody;
     if (isJson && provMeta.extraBody && parsedReqJson) {
@@ -398,13 +329,13 @@ async function handleProxy(request, env, url, ctx) {
   );
 
   const requestStartMs = nowMs();
-  const tried = new Set();
-  const secretList = [];
-  const logRows = [];
-  const keyWriteMap = new Map();
-  let lastFailure = null;
+  const tried = new Set<number>();
+  const secretList: string[] = [];
+  const logRows: any[] = [];
+  const keyWriteMap = new Map<number, () => any>();
+  let lastFailure: { status: number; headers: Headers | Record<string, string>; body: string } | null = null;
 
-  const makeLogRow = (overrides) => ({
+  const makeLogRow = (overrides?: any) => ({
     ts: requestStartMs,
     alias,
     provider_type: provMeta.providerType,
@@ -462,15 +393,10 @@ async function handleProxy(request, env, url, ctx) {
       request.headers,
     );
 
-    // The timeout covers "time to first byte", not the stream: a chat completion
-    // can legitimately stream for minutes, and AbortSignal.timeout would cut the
-    // body mid-stream. Clear the timer as soon as the headers arrive.
-    // `redirect: "manual"` prevents fetch from leaking x-api-key / x-goog-api-key /
-    // custom headers onto cross-origin redirect targets; 3xx counts as non-2xx.
     const attemptStartMs = nowMs();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    let response;
+    let response: Response;
     try {
       response = await fetch(target, {
         method: request.method,
@@ -480,7 +406,7 @@ async function handleProxy(request, env, url, ctx) {
         signal: controller.signal,
       });
       clearTimeout(timer);
-    } catch (err) {
+    } catch (err: any) {
       clearTimeout(timer);
       const attemptMs = nowMs() - attemptStartMs;
       const timedOut = err && err.name === "AbortError";
@@ -578,8 +504,6 @@ async function handleProxy(request, env, url, ctx) {
         });
       }
 
-      // Stream binary responses straight through without `tee()` so multi-MB
-      // audio / image / video / PDF payloads never buffer in Worker RAM.
       if (response.body && isBinaryContentType(resContentType)) {
         const declaredLen = response.headers.get("content-length");
         const mediaLabel = resContentType.split(";")[0].trim() || "binary";
@@ -618,7 +542,7 @@ async function handleProxy(request, env, url, ctx) {
         runInBackground(
           ctx,
           (async () => {
-            let resBodyForLog = null;
+            let resBodyForLog: string | null = null;
             let detectedModel = reqMeta.model;
             try {
               const textBody = await readBoundedStreamText(logBody);
@@ -636,7 +560,7 @@ async function handleProxy(request, env, url, ctx) {
                 }
                 resBodyForLog = sanitizeLogBody(textBody);
               }
-            } catch (readErr) {
+            } catch (readErr: any) {
               resBodyForLog = `[response read error: ${String((readErr && readErr.message) || readErr)}]`;
             }
 
@@ -693,8 +617,6 @@ async function handleProxy(request, env, url, ctx) {
       });
     }
 
-    // Every non-2xx (including 3xx manual redirect) lands here: charge the key
-    // in memory, stage its D1 failure update, and move on to the next key.
     const errBodyText = await response.text();
     const attemptDurationMs = nowMs() - attemptStartMs;
     const errSummary =
@@ -746,5 +668,3 @@ async function handleProxy(request, env, url, ctx) {
     headers: lastFailure.headers,
   });
 }
-
-// ─── /api/proxy/state ──────────────────────────────────────────────────────

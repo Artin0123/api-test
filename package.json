@@ -5,14 +5,24 @@
   "scripts": {
     "dev": "wrangler pages dev public --kv=KV_STORE --binding STORAGE_BACKEND=kv",
     "dev:d1": "wrangler pages dev public --kv=KV_STORE --d1=DB=local-dev-db",
-    "predev": "node scripts/build-worker.mjs",
-    "predev:d1": "node scripts/build-worker.mjs",
-    "pretest": "node scripts/build-worker.mjs",
-    "build": "node scripts/build-worker.mjs",
-    "check": "node scripts/build-worker.mjs && node scripts/check-syntax.mjs",
+    "predev": "node scripts/build.mjs",
+    "predev:d1": "node scripts/build.mjs",
+    "pretest": "node scripts/build.mjs",
+    "build": "node scripts/build.mjs",
+    "check": "tsc --noEmit && node scripts/build.mjs && node scripts/check-syntax.mjs",
     "test": "node --test tests/"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
     "wrangler": "^4.160.0"
+  },
+  "dependencies": {
+    "@hono/zod-validator": "^0.9.1",
+    "eventsource-parser": "^4.1.3",
+    "hono": "^4.13.23",
+    "preact": "^11.2.0",
+    "zod": "^4.6.7"
   }
 }

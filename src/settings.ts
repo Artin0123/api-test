@@ -1,8 +1,9 @@
-// src/settings.js — verbatim section of public/_worker.js (assembled back by scripts/build-worker.mjs; order matters).
-const SETTINGS_KEY = "app_settings";
-const PROXY_TEST_MODELS_KEY = "proxy_test_models";
+import { providerFingerprint } from "./utils";
 
-const DEFAULT_SETTINGS = {
+export const SETTINGS_KEY = "app_settings";
+export const PROXY_TEST_MODELS_KEY = "proxy_test_models";
+
+export const DEFAULT_SETTINGS = {
   providers: [],
   github_url: "",
   discord_webhook_url: "",
@@ -13,26 +14,25 @@ const DEFAULT_SETTINGS = {
   version: 0,
 };
 
-// Safely below Cloudflare D1's 100 bound-parameter limit per statement even
-// when a query binds 1–2 leading scalar values alongside an `IN (...)` list.
-const D1_IN_CHUNK_SIZE = 90;
+// Safely below Cloudflare D1's 100 bound-parameter limit per statement
+export const D1_IN_CHUNK_SIZE = 90;
 
-const PROXY_INT_LIMITS = {
+export const PROXY_INT_LIMITS: Record<string, { min: number; max: number | null; fallback: number }> = {
   proxy_fail_threshold: { min: 1, max: null, fallback: 3 },
   proxy_max_retries: { min: 0, max: 3, fallback: 3 },
   proxy_upstream_timeout_ms: { min: 1000, max: 600000, fallback: 120000 },
 };
 
-function isHttpUrl(rawUrl) {
+export function isHttpUrl(rawUrl: string): boolean {
   return /^https?:\/\/\S+/i.test(rawUrl);
 }
 
-function isLoopbackHttpHost(hostname) {
+export function isLoopbackHttpHost(hostname: string): boolean {
   const h = String(hostname || "").toLowerCase();
   return h === "127.0.0.1" || h === "localhost" || h === "[::1]" || h === "::1";
 }
 
-function isPrivateOrReservedIpLiteral(hostname) {
+export function isPrivateOrReservedIpLiteral(hostname: string): boolean {
   const raw = String(hostname || "")
     .toLowerCase()
     .replace(/^\[|\]$/g, "");
@@ -62,18 +62,18 @@ function isPrivateOrReservedIpLiteral(hostname) {
   return false;
 }
 
-function hasPathTraversalSegment(rawPath) {
+export function hasPathTraversalSegment(rawPath: string): boolean {
   const s = String(rawPath || "");
   return /(?:^|[\\/])\.\.(?:[\\/]|$)|%(?:25)*2e|%(?:25)*5c/i.test(s);
 }
 
-function validateApiBaseUrl(rawBase, selfHost = "") {
+export function validateApiBaseUrl(rawBase: string, selfHost = ""): string | null {
   const trimmed = typeof rawBase === "string" ? rawBase.trim() : "";
   if (!trimmed) return "api_base 不能为空";
   if (hasPathTraversalSegment(trimmed)) {
     return "api_base 不能包含路径穿越片段 (..)";
   }
-  let parsed;
+  let parsed: URL;
   try {
     parsed = new URL(trimmed);
   } catch {
@@ -107,7 +107,7 @@ function validateApiBaseUrl(rawBase, selfHost = "") {
   return "api_base 必须使用 https://（本机测试仅允许 http://127.0.0.1 或 http://localhost）";
 }
 
-function validateProviderApiBases(providers, selfHost = "") {
+export function validateProviderApiBases(providers: any[], selfHost = ""): string | null {
   for (let i = 0; i < providers.length; i++) {
     const p = providers[i];
     if (!p || typeof p !== "object") continue;
@@ -117,14 +117,14 @@ function validateProviderApiBases(providers, selfHost = "") {
   return null;
 }
 
-function clampOrDefaultInt(value, spec) {
+export function clampOrDefaultInt(value: any, spec: { min: number; max: number | null; fallback: number }): number {
   const n = Number(value);
   if (!Number.isInteger(n) || n < spec.min) return spec.fallback;
   if (spec.max !== null && n > spec.max) return spec.max;
   return n;
 }
 
-function parseIntSetting(rawVal, existingVal, field) {
+export function parseIntSetting(rawVal: any, existingVal: any, field: string): { value: number | null; error: string | null } {
   const spec = PROXY_INT_LIMITS[field];
   if (rawVal === undefined) {
     return { value: clampOrDefaultInt(existingVal, spec), error: null };
@@ -141,7 +141,7 @@ function parseIntSetting(rawVal, existingVal, field) {
   return { value: n, error: null };
 }
 
-function withSettingsDefaults(raw) {
+export function withSettingsDefaults(raw: any): any {
   const s = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   return {
     ...DEFAULT_SETTINGS,
@@ -162,20 +162,17 @@ function withSettingsDefaults(raw) {
   };
 }
 
-function settingsVersion(settings) {
-  return typeof settings.version === "number" ? settings.version : 0;
+export function settingsVersion(settings: any): number {
+  return typeof settings?.version === "number" ? settings.version : 0;
 }
 
-// `/proxy/{alias}` is matched as the first path segment, so an alias has to be a
-// single lowercase segment. Validated at save time: a bad alias must fail with a
-// 400 here, not turn into a mystery 404 at forward time.
-const PROXY_ALIAS_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+export const PROXY_ALIAS_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /** Split trimmed non-empty items while preserving first occurrence order. */
-function splitUniqueDelimited(raw, splitRe) {
+export function splitUniqueDelimited(raw: any, splitRe: string | RegExp): string[] {
   if (typeof raw !== "string") return [];
-  const seen = new Set();
-  const out = [];
+  const seen = new Set<string>();
+  const out: string[] = [];
   for (const item of raw.split(splitRe)) {
     const trimmed = item.trim();
     if (!trimmed || seen.has(trimmed)) continue;
@@ -185,18 +182,25 @@ function splitUniqueDelimited(raw, splitRe) {
   return out;
 }
 
-/** Normalize comma/newline-separated model names into canonical deduplicated LF form. */
-function normalizeModelsString(raw) {
+export function normalizeModelsString(raw: any): string {
   return splitUniqueDelimited(raw, /[,\r\n]+/).join("\n");
 }
 
-/** Normalize newline-separated API keys into canonical deduplicated LF form. */
-function normalizeKeysString(raw) {
+export function normalizeKeysString(raw: any): string {
   return splitUniqueDelimited(raw, "\n").join("\n");
 }
 
-/** Normalize keys, alias, api_base, test_path, and models formatting for storage. */
-function normalizeProviderForStorage(p) {
+export function providerKeys(provider: any): string[] {
+  if (!provider || typeof provider.keys !== "string") return [];
+  return splitUniqueDelimited(provider.keys, "\n");
+}
+
+export function providerModels(provider: any): string[] {
+  if (!provider || typeof provider.models !== "string") return [];
+  return splitUniqueDelimited(provider.models, /[,\r\n]+/);
+}
+
+export function normalizeProviderForStorage(p: any): any {
   if (!p || typeof p !== "object") return p;
   const out = { ...p };
   delete out.gateway_provider;
@@ -224,8 +228,13 @@ function normalizeProviderForStorage(p) {
   return out;
 }
 
-async function providerFpEntries(providers) {
-  const entries = [];
+export async function providerFpEntries(providers: any[]): Promise<Array<{
+  provider: any;
+  providerType: string;
+  apiBase: string;
+  fp: string;
+}>> {
+  const entries: any[] = [];
   for (const p of providers || []) {
     if (!p || typeof p !== "object") continue;
     const providerType =
@@ -242,8 +251,8 @@ async function providerFpEntries(providers) {
   return entries;
 }
 
-function validateProviderDuplicates(providers) {
-  const seen = new Map();
+export function validateProviderDuplicates(providers: any[]): string | null {
+  const seen = new Map<string, number>();
   for (let i = 0; i < providers.length; i++) {
     const p = providers[i];
     if (!p || typeof p !== "object") continue;
@@ -263,9 +272,9 @@ function validateProviderDuplicates(providers) {
   return null;
 }
 
-const PROVIDER_TYPES = new Set(["openai", "google", "anthropic"]);
+export const PROVIDER_TYPES = new Set(["openai", "google", "anthropic"]);
 
-function validateProviderTypes(providers) {
+export function validateProviderTypes(providers: any[]): string | null {
   for (let i = 0; i < providers.length; i++) {
     const p = providers[i];
     if (!p || typeof p !== "object") continue;
@@ -278,10 +287,8 @@ function validateProviderTypes(providers) {
   return null;
 }
 
-/** `proxy_test_models` is a { fingerprint: model } map kept in its own store key
- *  (`proxy_test_models`) so saving the probe model never bumps `app_settings.version`. */
-function normalizeProxyTestModels(raw) {
-  const out = {};
+export function normalizeProxyTestModels(raw: any): Record<string, string> {
+  const out: Record<string, string> = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   for (const [fp, model] of Object.entries(raw)) {
     if (typeof fp !== "string" || !fp || typeof model !== "string") continue;
@@ -291,10 +298,10 @@ function normalizeProxyTestModels(raw) {
   return out;
 }
 
-const MAX_PROVIDER_KEYS = 999;
-const MAX_PROVIDER_MODELS = 999;
+export const MAX_PROVIDER_KEYS = 999;
+export const MAX_PROVIDER_MODELS = 999;
 
-function validateProviderKeys(providers) {
+export function validateProviderKeys(providers: any[]): string | null {
   for (let i = 0; i < providers.length; i++) {
     const p = providers[i];
     if (!p || typeof p !== "object") continue;
@@ -309,7 +316,7 @@ function validateProviderKeys(providers) {
   return null;
 }
 
-function validateProviderModels(providers) {
+export function validateProviderModels(providers: any[]): string | null {
   for (let i = 0; i < providers.length; i++) {
     const p = providers[i];
     if (!p || typeof p !== "object") continue;
@@ -324,8 +331,8 @@ function validateProviderModels(providers) {
   return null;
 }
 
-function validateProviderAliases(providers) {
-  const seen = new Set();
+export function validateProviderAliases(providers: any[]): string | null {
+  const seen = new Set<string>();
   for (let i = 0; i < providers.length; i++) {
     const p = providers[i];
     if (!p || typeof p !== "object") continue;
@@ -345,7 +352,7 @@ function validateProviderAliases(providers) {
   return null;
 }
 
-function validateProviderTestPaths(providers) {
+export function validateProviderTestPaths(providers: any[]): string | null {
   for (let i = 0; i < providers.length; i++) {
     const p = providers[i];
     if (!p || typeof p !== "object") continue;

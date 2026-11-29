@@ -40,34 +40,52 @@ api-test 从内存快照按游标轮选未禁用密钥（秒级实时刷新最�
 ## 目录结构
 
 ```text
+shared/
+  types.ts              前后端共用 TypeScript 資料模型（ProviderConfig、AppSettings、DeadKeyRecord 等）
+  utils.ts              前后端共用工具（maskKey、sha256Hex、providerFingerprint）
+frontend/
+  src/
+    main.tsx            Preact 前端應用入口與狀態管理
+    api.ts              型別化 API 客戶端（封裝 /api/* 呼叫）
+    components/         Preact TSX 元件（Dialog 原生彈窗、Tooltip、ConfigTab、ProxyTab、LogsTab 等）
+src/
+  index.ts              Cloudflare Pages Worker 入口（Hono 路由、安全標頭、ASSETS 回退）
+  auth.ts               Cookie / Bearer 認證與管理員驗證
+  dead-keys.ts          失效金鑰對帳與生命週期管理
+  proxy.ts              直連輪詢轉發核心、重試與標頭處理
+  proxy-handlers.ts     轉發管理端點（狀態查詢、測試探測、恢復、禁用、模型保存）
+  proxy-logs.ts         基於 eventsource-parser 之 SSE 重組與請求紀錄
+  proxy-state.ts        記憶體快照生命週期、游標輪轉與防競態帳本
+  results.ts            測試結果儲存與對帳
+  run-status.ts         全域執行狀態追蹤
+  schemas.ts            Zod 請求資料驗證綱要
+  settings.ts           服務商與全域設定規格驗證
+  settings-handlers.ts  設定儲存與原子批次更新
+  storage.ts            D1 / KV 儲存層抽象
+  utils.ts              後端共用工具函式
 public/
-  _worker.js     Cloudflare Pages 网关（API、直连轮询转发与 KV/D1 转接层）
-                 ⚠ 生成文件，不入库：部署时由 Pages 的 build command（npm run build）
-                   从 src/*.js 拼接生成；本地由 npm run dev / test 的前置步骤自动生成
-                 ⚠ Cloudflare Pages 進階模式規定 _worker.js 必須是單一可執行檔，勿直接編輯
-  index.html     前端页面（五个管理分页）
-  404.html       未匹配靜態路徑的錯誤頁（Pages 以 HTTP 404 提供，取代 SPA fallback）
-  style.css      页面样式（基础段；样式另拆为 style-forms/modals/deadkeys/proxy/logs/rwd.css，
-                 由 index.html 依序加载）
-  app.js         前端逻辑入口（事件绑定与启动；其余逻辑拆分于 public/js/*.js，
-                 由 index.html 依序加载，均为共享全局作用域的普通脚本）
-  js/            前端逻辑分段（mock / state / settings / providers / proxy / proxy-logs /
-                 results / dead-keys 等，载入顺序必须与拆分前一致）
-src/             _worker.js 的源码分段（entry / storage / auth / settings / dead-keys /
-                 proxy-state / proxy-logs / proxy / proxy-handlers 等，拼接顺序由
-                 scripts/build-worker.mjs 固定）
+  _worker.js            Cloudflare Pages 邊緣閘道（由 esbuild 從 src/index.ts 打包生成，不入庫）
+  dist/bundle.js        Preact 前端應用產物（由 esbuild 從 frontend/ 打包生成，不入庫）
+  index.html            前端頁面入口
+  404.html              未匹配靜態路徑錯誤頁
+  style*.css            現代模組化樣式檔
 scripts/
-  build-worker.mjs      将 src/*.js 拼接回 public/_worker.js
-  check-syntax.mjs      对所有 JS 文件做 node --check
-tests/                  离线回归测试套件（模拟 KV/D1 与本地 mock 上游）
-async_test_keys.py      每日批量并发检测脚本
-.github/workflows/      GitHub Actions 定时工作流
-docs/                   规范快照、扩展计划与决策记录
+  build.mjs             統籌前後端 esbuild 構建任務
+  build-worker.mjs      以 esbuild 打包 src/index.ts 至 public/_worker.js
+  build-frontend.mjs    以 esbuild 打包 frontend/src/main.tsx 至 public/dist/bundle.js
+  check-syntax.mjs      語法檢查腳本
+tests/                  全離線回歸測試套件（Node.js + Python）
+async_test_keys.py      每日批量並發檢測腳本
+.github/workflows/      GitHub Actions 定時工作流
+docs/                   規範快照、擴充計畫與架構決策紀錄（ADR）
 ```
 
-> **修改 Worker 程式码**：一律编辑 `src/*.js`；`npm run check`、`npm run dev`、
-> `npm run dev:d1` 与 `npm test` 都会先自动拼接生成 `public/_worker.js`
-> （该生成档已加入 `.gitignore`，不入库），部署时由 Pages 的 build command 完成。
+> **修改程式碼與構建**：
+> - Worker 後端：編輯 `src/*.ts`。
+> - 前端介面：編輯 `frontend/src/*.tsx` 或 `public/` 樣式。
+> - 構建產物：執行 `npm run build`（呼叫 `scripts/build.mjs`，由 `esbuild` 於毫秒內生成 `public/_worker.js` 與 `public/dist/bundle.js`）。
+> - 型別檢驗：執行 `npm run check`（`tsc --noEmit` 搭配構建檢查）。
+> - 完整測試：執行 `npm test`（81 項單元與整合測試）。
 
 ## 快速开始
 

@@ -1,8 +1,11 @@
-// src/run-status.js — verbatim section of public/_worker.js (assembled back by scripts/build-worker.mjs; order matters).
-const RUN_STATUS_KEY = "test_run_status";
-const RUN_STATUS_TTL_MS = 90 * 60 * 1000;
+import { json, parseJsonObject } from "./utils";
+import { store } from "./storage";
+import { requireAuth } from "./auth";
 
-async function handleGetRunStatus(request, env) {
+export const RUN_STATUS_KEY = "test_run_status";
+export const RUN_STATUS_TTL_MS = 90 * 60 * 1000;
+
+export async function handleGetRunStatus(request: Request, env: any): Promise<Response> {
   if (!(await requireAuth(request, env)))
     return json({ error: "Unauthorized" }, 401);
 
@@ -28,11 +31,11 @@ async function handleGetRunStatus(request, env) {
   return json({ ok: true, running: true, started_at: startedAt });
 }
 
-async function handlePostRunStatus(request, env) {
+export async function handlePostRunStatus(request: Request, env: any): Promise<Response> {
   if (!(await requireAuth(request, env)))
     return json({ error: "Unauthorized" }, 401);
 
-  let body = {};
+  let body: any = {};
   try {
     const raw = (await request.text()).trim();
     if (raw) {
@@ -59,7 +62,7 @@ async function handlePostRunStatus(request, env) {
   return json({ ok: true, running: true, started_at: startedAt });
 }
 
-async function handleDeleteRunStatus(request, env) {
+export async function handleDeleteRunStatus(request: Request, env: any): Promise<Response> {
   if (!(await requireAuth(request, env)))
     return json({ error: "Unauthorized" }, 401);
 
@@ -67,5 +70,3 @@ async function handleDeleteRunStatus(request, env) {
   await kv.delete(RUN_STATUS_KEY);
   return json({ ok: true, running: false });
 }
-
-// ─── /api/dead-keys ──────────────────────────────────────────────────────────

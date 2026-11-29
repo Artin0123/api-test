@@ -1,89 +1,79 @@
-// src/proxy-state.js — verbatim section of public/_worker.js (assembled back by scripts/build-worker.mjs; order matters).
-// ─── in-isolate snapshot, cursor rotation & stateSeq ─────────────────────────
+import {
+  parseJsonObject,
+  deepEqual,
+  parseExtraBody,
+  runInBackground,
+} from "./utils";
+import {
+  SETTINGS_KEY,
+  PROXY_TEST_MODELS_KEY,
+  withSettingsDefaults,
+  normalizeProxyTestModels,
+  settingsVersion,
+  providerFpEntries,
+  providerKeys,
+  providerModels,
+  D1_IN_CHUNK_SIZE,
+} from "./settings";
+import {
+  D1_SCHEMA,
+  isSchemaReady,
+  markSchemaReady,
+} from "./storage";
 
-const SNAPSHOT_SOFT_TTL_MS = 10_000;
-const SNAPSHOT_HARD_TTL_MS = 60_000;
-const INCREMENTAL_OVERLAP_MS = 2_000;
-const LAST_USED_WRITE_INTERVAL_MS = 60_000;
+export const SNAPSHOT_SOFT_TTL_MS = 10_000;
+export const SNAPSHOT_HARD_TTL_MS = 60_000;
+export const INCREMENTAL_OVERLAP_MS = 2_000;
+export const LAST_USED_WRITE_INTERVAL_MS = 60_000;
 
 let _clock = () => Date.now();
 let _random = () => Math.random();
 let _logCleanupEvery = 50;
 
-function nowMs() {
+export function nowMs(): number {
   return _clock();
 }
 
-function randFloat() {
+export function randFloat(): number {
   return _random();
 }
 
-function getLogCleanupEvery() {
+export function getLogCleanupEvery(): number {
   return _logCleanupEvery;
 }
 
-function proxyTestHooks() {
+export function proxyTestHooks() {
   return {
-    setClock(fn) {
+    setClock(fn: any) {
       _clock = typeof fn === "function" ? fn : () => Date.now();
     },
     resetClock() {
       _clock = () => Date.now();
     },
-    setRandom(fn) {
+    setRandom(fn: any) {
       _random = typeof fn === "function" ? fn : () => Math.random();
     },
     resetRandom() {
       _random = () => Math.random();
     },
-    setLogCleanupEvery(n) {
+    setLogCleanupEvery(n: any) {
       _logCleanupEvery = Math.max(1, Number(n) || 50);
     },
     resetLogCleanupEvery() {
       _logCleanupEvery = 50;
     },
-    getDbState(db) {
+    getDbState(db: any) {
       return getDbState(db);
     },
-    invalidateSnapshot(db) {
+    invalidateSnapshot(db: any) {
       invalidateSnapshot(db);
     },
   };
 }
 
-// D1 schema creation is memoized per binding object. Pages Functions have no
-// startup hook, and a missing table must not block the first request — this also
-// makes a freshly bound empty D1 usable without a separate init step.
-const schemaReady = new WeakMap();
+export const snapshotsByDb = new WeakMap<object, any>();
 
-function isSchemaReady(db) {
-  return schemaReady.get(db) === true;
-}
-
-function markSchemaReady(db) {
-  schemaReady.set(db, true);
-}
-
-function ensureSchemaFor(db) {
-  const cur = schemaReady.get(db);
-  if (cur === true) return Promise.resolve();
-  if (cur) return cur;
-  const pending = ensureSchema(db)
-    .then(() => {
-      schemaReady.set(db, true);
-    })
-    .catch((err) => {
-      // Do not memoize a transient failure: the next request should retry.
-      schemaReady.delete(db);
-      throw err;
-    });
-  schemaReady.set(db, pending);
-  return pending;
-}
-
-const snapshotsByDb = new WeakMap();
-
-function getDbState(db) {
+export function getDbState(db: any): any {
   let st = snapshotsByDb.get(db);
   if (!st) {
     st = {
@@ -99,13 +89,13 @@ function getDbState(db) {
   return st;
 }
 
-function bumpStateSeq(dbState) {
+export function bumpStateSeq(dbState: any): number {
   const now = nowMs();
   dbState.stateSeq = Math.max(dbState.stateSeq + 1, now);
   return dbState.stateSeq;
 }
 
-function invalidateSnapshot(db) {
+export function invalidateSnapshot(db: any): void {
   if (!db) return;
   const st = getDbState(db);
   st.epoch += 1;
@@ -114,7 +104,7 @@ function invalidateSnapshot(db) {
   bumpStateSeq(st);
 }
 
-function parseStoreBatchRows(rows) {
+export function parseStoreBatchRows(rows: any[]): { rawSettings: any; settings: any; testModels: any } {
   let rawSettings = null;
   let rawTestModels = null;
   for (const r of rows || []) {
@@ -129,18 +119,53 @@ function parseStoreBatchRows(rows) {
   return { rawSettings, settings, testModels };
 }
 
-async function buildSnapshotFromFullRows(
-  db,
-  prevSnapshot,
-  settings,
-  testModels,
-  keyRows,
-) {
+export function buildKeyStateSyncStmts(db: any, entries: any[], existingRows: any[], now: number): any[] {
+  const wanted: any[] = [];
+  for (const { provider: p, fp } of entries || []) {
+    for (const apiKey of providerKeys(p)) wanted.push({ fp, apiKey });
+  }
+
+  const identity = (row: any) => `${row.fp}\u0000${row.api_key}`;
+  const wantedSet = new Set(wanted.map((w) => `${w.fp}\u0000${w.apiKey}`));
+  const existingSet = new Set((existingRows || []).map(identity));
+  const stmts: any[] = [];
+
+  const staleIds = (existingRows || [])
+    .filter((r) => !wantedSet.has(identity(r)))
+    .map((r) => r.id);
+  for (let i = 0; i < staleIds.length; i += D1_IN_CHUNK_SIZE) {
+    const chunk = staleIds.slice(i, i + D1_IN_CHUNK_SIZE);
+    const sql = `DELETE FROM key_state WHERE id IN (${chunk.map(() => "?").join(",")})`;
+    stmts.push(db.prepare(sql).bind(...chunk));
+  }
+
+  const missing = wanted.filter(
+    (w) => !existingSet.has(`${w.fp}\u0000${w.apiKey}`),
+  );
+  for (let i = 0; i < missing.length; i += 30) {
+    const chunk = missing.slice(i, i + 30);
+    const sql =
+      "INSERT INTO key_state (fp, api_key, last_used_at, fail_count, disabled, updated_at) " +
+      `VALUES ${chunk.map(() => "(?, ?, NULL, 0, 0, ?)").join(",")} ` +
+      "ON CONFLICT(fp, api_key) DO NOTHING";
+    const params: any[] = [];
+    for (const w of chunk) params.push(w.fp, w.apiKey, now);
+    stmts.push(db.prepare(sql).bind(...params));
+  }
+
+  return stmts;
+}
+
+export async function buildSnapshotFromFullRows(
+  db: any,
+  prevSnapshot: any,
+  settings: any,
+  testModels: any,
+  keyRows: any[],
+): Promise<any> {
   const providers = Array.isArray(settings.providers) ? settings.providers : [];
   const entries = await providerFpEntries(providers);
 
-  // If `store('app_settings')` was populated out-of-band without syncing
-  // `key_state`, sync once so every configured key has a stable integer id.
   const syncStmts = buildKeyStateSyncStmts(db, entries, keyRows, nowMs());
   let finalRows = keyRows;
   if (syncStmts.length) {
@@ -155,17 +180,17 @@ async function buildSnapshotFromFullRows(
   }
 
   let maxUpdatedAt = 0;
-  const rowsByFpKey = new Map();
+  const rowsByFpKey = new Map<string, Map<string, any>>();
   for (const row of finalRows) {
     const updatedAt = Number(row.updated_at) || 0;
     if (updatedAt > maxUpdatedAt) maxUpdatedAt = updatedAt;
     if (!rowsByFpKey.has(row.fp)) rowsByFpKey.set(row.fp, new Map());
-    rowsByFpKey.get(row.fp).set(row.api_key, row);
+    rowsByFpKey.get(row.fp)!.set(row.api_key, row);
   }
 
-  const providersByAlias = new Map();
-  const providersByFp = new Map();
-  const providerList = [];
+  const providersByAlias = new Map<string, any>();
+  const providersByFp = new Map<string, any>();
+  const providerList: any[] = [];
 
   for (const { provider: p, providerType, apiBase, fp } of entries) {
     const alias = typeof p.alias === "string" ? p.alias.trim() : "";
@@ -177,9 +202,9 @@ async function buildSnapshotFromFullRows(
     const fpRows = rowsByFpKey.get(fp) || new Map();
     const prevFp = prevSnapshot ? prevSnapshot.providersByFp.get(fp) : null;
 
-    const list = [];
-    const byId = new Map();
-    const byApiKey = new Map();
+    const list: any[] = [];
+    const byId = new Map<number, any>();
+    const byApiKey = new Map<string, any>();
 
     for (const apiKey of configuredKeys) {
       const row = fpRows.get(apiKey);
@@ -272,9 +297,9 @@ async function buildSnapshotFromFullRows(
   };
 }
 
-async function loadSnapshotCold(db, dbState, expectedEpoch = dbState.epoch) {
+export async function loadSnapshotCold(db: any, dbState: any, expectedEpoch = dbState.epoch): Promise<any> {
   const needDdl = !isSchemaReady(db);
-  const stmts = [];
+  const stmts: any[] = [];
   if (needDdl) {
     for (const sql of D1_SCHEMA) stmts.push(db.prepare(sql));
   }
@@ -312,11 +337,11 @@ async function loadSnapshotCold(db, dbState, expectedEpoch = dbState.epoch) {
   return next;
 }
 
-async function refreshSnapshotIncremental(
-  db,
-  dbState,
+export async function refreshSnapshotIncremental(
+  db: any,
+  dbState: any,
   expectedEpoch = dbState.epoch,
-) {
+): Promise<any> {
   const prev = dbState.snapshot;
   if (!prev) return loadSnapshotCold(db, dbState, expectedEpoch);
 
@@ -409,7 +434,7 @@ async function refreshSnapshotIncremental(
   return prev;
 }
 
-function triggerSnapshotRefresh(db, dbState, forceFull) {
+export function triggerSnapshotRefresh(db: any, dbState: any, forceFull: boolean): Promise<any> {
   if (dbState.inflight) return dbState.inflight;
   const startEpoch = dbState.epoch;
   const task = (
@@ -425,7 +450,7 @@ function triggerSnapshotRefresh(db, dbState, forceFull) {
   return task;
 }
 
-async function getSnapshot(env, ctx) {
+export async function getSnapshot(env: any, ctx: any): Promise<any> {
   const db = env.DB;
   const dbState = getDbState(db);
   if (!dbState.snapshot) {
@@ -444,10 +469,7 @@ async function getSnapshot(env, ctx) {
   return await triggerSnapshotRefresh(db, dbState, false);
 }
 
-/** Pick the next available key in O(N) memory using per-provider cursor
- *  rotation. Stamps `lastUsedAt` in memory and advances `stateSeq` for
- *  external `/proxy/:alias/*` traffic only. */
-function pickKeyFromSnapshot(dbState, fp, triedIds) {
+export function pickKeyFromSnapshot(dbState: any, fp: string, triedIds: Set<number>): any {
   const fpState = dbState.snapshot?.providersByFp.get(fp);
   if (!fpState || !fpState.list.length) return null;
   const list = fpState.list;
@@ -464,9 +486,7 @@ function pickKeyFromSnapshot(dbState, fp, triedIds) {
   return null;
 }
 
-/** Apply an upstream failure in memory and return a D1 statement builder if the
- *  key row needs to be updated in the background `flushWrites` batch. */
-function stageProxyKeyFailure(db, dbState, entry, threshold, includeLastUsed) {
+export function stageProxyKeyFailure(db: any, dbState: any, entry: any, threshold: number, includeLastUsed: boolean): (() => any) | null {
   const now = nowMs();
   if (!entry.disabled && entry.failCount < threshold) {
     entry.failCount = Math.min(threshold, entry.failCount + 1);
@@ -502,10 +522,7 @@ function stageProxyKeyFailure(db, dbState, entry, threshold, includeLastUsed) {
   return null;
 }
 
-/** Apply an upstream 2xx in memory and return a D1 statement builder only when
- *  `fail_count`/`disabled` must be cleared or the 60s `last_used_at` write
- *  throttle has elapsed. */
-function stageProxyKeySuccess(db, dbState, entry) {
+export function stageProxyKeySuccess(db: any, dbState: any, entry: any): (() => any) | null {
   const now = nowMs();
   const hadFail = !entry.disabled && entry.failCount > 0;
   if (hadFail) {

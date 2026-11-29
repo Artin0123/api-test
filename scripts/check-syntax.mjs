@@ -23,7 +23,7 @@ function walk(dir) {
 }
 
 const files = [
-  ...walk(join(root, "src")),
+  ...walk(join(root, "scripts")),
   ...walk(join(root, "public")),
 ];
 

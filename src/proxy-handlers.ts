@@ -1,5 +1,67 @@
-// src/proxy-handlers.js — verbatim section of public/_worker.js (assembled back by scripts/build-worker.mjs; order matters).
-async function handleGetProxyState(request, env, url, ctx) {
+import { json, parseExtraBody, maskKey } from "./utils";
+import { requireAuth, timingSafeEqual } from "./auth";
+import { storageBackendName } from "./storage";
+import {
+  getSnapshot,
+  getDbState,
+  nowMs,
+  bumpStateSeq,
+} from "./proxy-state";
+import {
+  proxyTimeoutMs,
+  proxyFailThreshold,
+  buildDirectUpstreamUrl,
+  buildForwardHeaders,
+} from "./proxy";
+import {
+  summarizeErrorText,
+  scrubSecrets,
+  ERROR_SUMMARY_MAX_CHARS,
+} from "./proxy-logs";
+import { PROXY_TEST_MODELS_KEY, D1_IN_CHUNK_SIZE } from "./settings";
+
+export function rejectIfProxyDisabled(env: any): Response | null {
+  if (storageBackendName(env) !== "d1") {
+    return json(
+      {
+        error: proxyConfigError(env, null),
+        code: "PROXY_DISABLED",
+      },
+      503,
+    );
+  }
+  return null;
+}
+
+export function proxyConfigError(env: any, settings: any): string | null {
+  if (storageBackendName(env) !== "d1") {
+    return "转发需要 STORAGE_BACKEND=d1（KV 模式无法即时维护密钥状态与请求记录）";
+  }
+  const proxyPassword = String(settings?.proxy_password || "").trim();
+  if (!proxyPassword) {
+    return "代理密码未设定，请到右上角「设定」填写后再启用转发";
+  }
+  const adminPassword = (env?.ADMIN_PASSWORD || "").trim();
+  if (adminPassword && timingSafeEqual(proxyPassword, adminPassword)) {
+    return "代理密码不能与 ADMIN_PASSWORD 相同";
+  }
+  return null;
+}
+
+export function proxyProviderActionError(meta: any): Response | null {
+  if (!meta) return json({ error: "Not Found" }, 404);
+  if (!meta.alias) {
+    return json(
+      {
+        error: "请先在「来源管理」填写转发别名 (alias)，才能操作代理密钥",
+      },
+      400,
+    );
+  }
+  return null;
+}
+
+export async function handleGetProxyState(request: Request, env: any, url: URL, ctx: any): Promise<Response> {
   if (!(await requireAuth(request, env))) {
     return json({ error: "Unauthorized" }, 401);
   }
@@ -23,12 +85,12 @@ async function handleGetProxyState(request, env, url, ctx) {
 
   const backend = storageBackendName(env);
   const configError = proxyConfigError(env, snapshot.settings);
-  const list = [];
+  const list: any[] = [];
 
   for (const meta of snapshot.providerList) {
     if (!meta.alias) continue;
     const fpState = snapshot.providersByFp.get(meta.fp);
-    const keys = meta.configuredKeys.map((apiKey) => {
+    const keys = meta.configuredKeys.map((apiKey: string) => {
       const entry = fpState ? fpState.byApiKey.get(apiKey) : null;
       return {
         id: entry ? entry.id : null,
@@ -51,12 +113,9 @@ async function handleGetProxyState(request, env, url, ctx) {
         typeof snapshot.testModels[meta.fp] === "string"
           ? snapshot.testModels[meta.fp]
           : "",
-      // The proxy toolbar offers these as the probe-model menu. Keeping the
-      // whole list (not just the first entry) is what lets 来源管理 stay the one
-      // place where a provider's models are typed.
       models: meta.models,
       keys_total: keys.length,
-      keys_available: keys.filter((k) => !k.disabled).length,
+      keys_available: keys.filter((k: any) => !k.disabled).length,
       keys,
     });
   }
@@ -71,15 +130,9 @@ async function handleGetProxyState(request, env, url, ctx) {
   });
 }
 
-// ─── /api/proxy/test & /api/proxy/test-commit ──────────────────────────────
-
-/** Minimal single-key non-streaming probe ("only reply 1.", max 8 tokens).
- *  Failed probes increment fail_count (possibly disabling the key); a
- *  successful probe resets fail_count = 0 and clears disabled = 0 immediately.
- *  Manual/batch probes NEVER touch `last_used_at` and NEVER write `proxy_logs`. */
-function testRequestFor(provider, model) {
+export function testRequestFor(provider: any, model: string): any {
   if (!model) return null;
-  let req;
+  let req: any;
   const customPath =
     typeof provider.test_path === "string" ? provider.test_path.trim() : "";
   switch (provider.provider_type) {
@@ -136,27 +189,33 @@ function testRequestFor(provider, model) {
   return req;
 }
 
-function proxyProviderActionError(meta) {
-  if (!meta) return json({ error: "Not Found" }, 404);
-  if (!meta.alias) {
-    return json(
-      {
-        error: "请先在「来源管理」填写转发别名 (alias)，才能操作代理密钥",
-      },
-      400,
-    );
+export function buildTestModelUpsertStmt(db: any, fp: string, model: string): any {
+  const jsonPath = `$.${fp}`;
+  if (model) {
+    return db
+      .prepare(
+        "INSERT INTO store (k, v) VALUES (?, json_object(?, ?)) " +
+          "ON CONFLICT(k) DO UPDATE SET v = CASE " +
+          "WHEN json_valid(store.v) THEN json_set(store.v, ?, ?) " +
+          "ELSE json_object(?, ?) END",
+      )
+      .bind(PROXY_TEST_MODELS_KEY, fp, model, jsonPath, model, fp, model);
   }
-  return null;
+  return db
+    .prepare(
+      "UPDATE store SET v = json_remove(v, ?) WHERE k = ? AND json_valid(v)",
+    )
+    .bind(jsonPath, PROXY_TEST_MODELS_KEY);
 }
 
-async function handleProxyTest(request, env, _url, ctx) {
+export async function handleProxyTest(request: Request, env: any, _url: URL, ctx: any): Promise<Response> {
   if (!(await requireAuth(request, env))) {
     return json({ error: "Unauthorized" }, 401);
   }
   const blocked = rejectIfProxyDisabled(env);
   if (blocked) return blocked;
 
-  let body;
+  let body: any;
   try {
     body = await request.json();
   } catch {
@@ -174,7 +233,7 @@ async function handleProxyTest(request, env, _url, ctx) {
   const configError = proxyConfigError(env, settings);
   if (configError) return json({ error: configError }, 503);
 
-  const meta = snapshot.providerList.find((m) => m.fp === fp) || null;
+  const meta = snapshot.providerList.find((m: any) => m.fp === fp) || null;
   const providerErr = proxyProviderActionError(meta);
   if (providerErr) return providerErr;
 
@@ -202,9 +261,6 @@ async function handleProxyTest(request, env, _url, ctx) {
   const db = env.DB;
   const dbState = getDbState(db);
 
-  // Direct API callers that pass a new `model` without calling `/api/proxy/test-model`
-  // still persist the standalone `proxy_test_models` map atomically via SQLite JSON1
-  // (never touching `app_settings` and never clobbering concurrent provider edits).
   let modelSaveStmt = null;
   if (!deferWrite && requestedModel && requestedModel !== savedModel) {
     snapshot.testModels = { ...snapshot.testModels, [fp]: requestedModel };
@@ -224,7 +280,7 @@ async function handleProxyTest(request, env, _url, ctx) {
   const probeTimeoutMs = Math.min(proxyTimeoutMs(settings), 19000);
   const threshold = proxyFailThreshold(settings);
 
-  const applyProbeOutcome = async (ok) => {
+  const applyProbeOutcome = async (ok: boolean) => {
     if (deferWrite) {
       if (modelSaveStmt) {
         try {
@@ -244,7 +300,7 @@ async function handleProxyTest(request, env, _url, ctx) {
     }
 
     const now = nowMs();
-    const stmts = [];
+    const stmts: any[] = [];
     if (modelSaveStmt) stmts.push(modelSaveStmt);
 
     if (ok) {
@@ -294,7 +350,7 @@ async function handleProxyTest(request, env, _url, ctx) {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), probeTimeoutMs);
-    let response;
+    let response: Response;
     try {
       response = await fetch(target, {
         method: "POST",
@@ -327,7 +383,7 @@ async function handleProxyTest(request, env, _url, ctx) {
       disabled: ledger.disabled,
       ...(deferWrite ? { deferred: true } : {}),
     });
-  } catch (err) {
+  } catch (err: any) {
     const ledger = await applyProbeOutcome(false);
     const timedOut = err && err.name === "AbortError";
     const errText = timedOut
@@ -349,16 +405,14 @@ async function handleProxyTest(request, env, _url, ctx) {
   }
 }
 
-/** Persist deferred batch-probe results in a single `db.batch` after the
- *  frontend finishes running concurrent `defer_write: true` probes. */
-async function handleProxyTestCommit(request, env, _url, ctx) {
+export async function handleProxyTestCommit(request: Request, env: any, _url: URL, ctx: any): Promise<Response> {
   if (!(await requireAuth(request, env))) {
     return json({ error: "Unauthorized" }, 401);
   }
   const blocked = rejectIfProxyDisabled(env);
   if (blocked) return blocked;
 
-  let body;
+  let body: any;
   try {
     body = await request.json();
   } catch {
@@ -371,15 +425,15 @@ async function handleProxyTestCommit(request, env, _url, ctx) {
   }
 
   const snapshot = await getSnapshot(env, ctx);
-  const meta = snapshot.providerList.find((m) => m.fp === fp) || null;
+  const meta = snapshot.providerList.find((m: any) => m.fp === fp) || null;
   const providerErr = proxyProviderActionError(meta);
   if (providerErr) return providerErr;
 
   const fpState = snapshot.providersByFp.get(fp);
   const threshold = proxyFailThreshold(snapshot.settings);
-  const okIds = [];
-  const failIds = [];
-  const seen = new Set();
+  const okIds: number[] = [];
+  const failIds: number[] = [];
+  const seen = new Set<number>();
 
   for (const item of body.results) {
     const id = Number(item?.id);
@@ -392,9 +446,8 @@ async function handleProxyTestCommit(request, env, _url, ctx) {
 
   const db = env.DB;
   const dbState = getDbState(db);
-  await ensureSchemaFor(db);
   const now = nowMs();
-  const stmts = [];
+  const stmts: any[] = [];
   let stateChanged = false;
 
   if (fpState) {
@@ -460,15 +513,13 @@ async function handleProxyTestCommit(request, env, _url, ctx) {
   });
 }
 
-// ─── /api/proxy/recover ────────────────────────────────────────────────────
-
-async function handleProxyRecover(request, env, _url, ctx) {
+export async function handleProxyRecover(request: Request, env: any, _url: URL, ctx: any): Promise<Response> {
   if (!(await requireAuth(request, env))) {
     return json({ error: "Unauthorized" }, 401);
   }
   const blocked = rejectIfProxyDisabled(env);
   if (blocked) return blocked;
-  let body;
+  let body: any;
   try {
     body = await request.json();
   } catch {
@@ -483,7 +534,7 @@ async function handleProxyRecover(request, env, _url, ctx) {
     if (!fp) {
       return json({ error: "fp required" }, 400);
     }
-    const meta = snapshot.providerList.find((m) => m.fp === fp) || null;
+    const meta = snapshot.providerList.find((m: any) => m.fp === fp) || null;
     const providerErr = proxyProviderActionError(meta);
     if (providerErr) return providerErr;
 
@@ -495,7 +546,7 @@ async function handleProxyRecover(request, env, _url, ctx) {
       )
       .bind(now, fp)
       .all();
-    const ids = (result.results || []).map((r) => r.id);
+    const ids = (result.results || []).map((r: any) => r.id);
     const fpState = snapshot.providersByFp.get(fp);
     if (fpState && ids.length) {
       for (const recoveredId of ids) {
@@ -519,7 +570,7 @@ async function handleProxyRecover(request, env, _url, ctx) {
   if (!Number.isInteger(id) || !fp) {
     return json({ error: "id and fp required" }, 400);
   }
-  const meta = snapshot.providerList.find((m) => m.fp === fp) || null;
+  const meta = snapshot.providerList.find((m: any) => m.fp === fp) || null;
   const providerErr = proxyProviderActionError(meta);
   if (providerErr) return providerErr;
 
@@ -554,15 +605,13 @@ async function handleProxyRecover(request, env, _url, ctx) {
   });
 }
 
-// ─── /api/proxy/disable ────────────────────────────────────────────────────
-
-async function handleProxyDisable(request, env, _url, ctx) {
+export async function handleProxyDisable(request: Request, env: any, _url: URL, ctx: any): Promise<Response> {
   if (!(await requireAuth(request, env))) {
     return json({ error: "Unauthorized" }, 401);
   }
   const blocked = rejectIfProxyDisabled(env);
   if (blocked) return blocked;
-  let body;
+  let body: any;
   try {
     body = await request.json();
   } catch {
@@ -575,7 +624,7 @@ async function handleProxyDisable(request, env, _url, ctx) {
   }
 
   const snapshot = await getSnapshot(env, ctx);
-  const meta = snapshot.providerList.find((m) => m.fp === fp) || null;
+  const meta = snapshot.providerList.find((m: any) => m.fp === fp) || null;
   const providerErr = proxyProviderActionError(meta);
   if (providerErr) return providerErr;
 
@@ -611,36 +660,13 @@ async function handleProxyDisable(request, env, _url, ctx) {
   });
 }
 
-// ─── /api/proxy/test-model ─────────────────────────────────────────────────
-function buildTestModelUpsertStmt(db, fp, model) {
-  const jsonPath = `$.${fp}`;
-  if (model) {
-    return db
-      .prepare(
-        "INSERT INTO store (k, v) VALUES (?, json_object(?, ?)) " +
-          "ON CONFLICT(k) DO UPDATE SET v = CASE " +
-          "WHEN json_valid(store.v) THEN json_set(store.v, ?, ?) " +
-          "ELSE json_object(?, ?) END",
-      )
-      .bind(PROXY_TEST_MODELS_KEY, fp, model, jsonPath, model, fp, model);
-  }
-  return db
-    .prepare(
-      "UPDATE store SET v = json_remove(v, ?) WHERE k = ? AND json_valid(v)",
-    )
-    .bind(jsonPath, PROXY_TEST_MODELS_KEY);
-}
-
-// Stores which model each provider should probe with, keyed by fingerprint, in
-// its own `store('proxy_test_models')` entry so changing the probe model never
-// increments `app_settings.version` or causes 409 conflicts with 来源管理.
-async function handleProxyTestModel(request, env, _url, ctx) {
+export async function handleProxyTestModel(request: Request, env: any, _url: URL, ctx: any): Promise<Response> {
   if (!(await requireAuth(request, env))) {
     return json({ error: "Unauthorized" }, 401);
   }
   const blocked = rejectIfProxyDisabled(env);
   if (blocked) return blocked;
-  let body;
+  let body: any;
   try {
     body = await request.json();
   } catch {

@@ -25,12 +25,15 @@
 ```text
 api-test/
 ├── .github/workflows/       # GitHub Actions 每日定時與手動巡檢工作流
+├── shared/                  # 前後端共用 TypeScript 資料模型與工具 (types.ts, utils.ts)
+├── frontend/                # 現代化 Preact TSX 前端元件與型別化 API 客戶端
+├── src/                     # Worker 邊緣閘道 TypeScript 原始碼 (Hono + Zod + eventsource-parser)
 ├── public/                  # Cloudflare Pages 靜態管理介面 ＋ 邊緣後端閘道
-├── scripts/                 # Worker 分段拼接與全專案 JS 語法檢核腳本
+├── scripts/                 # esbuild 構建腳本 (build.mjs, build-worker.mjs, build-frontend.mjs) 與語法檢核
 ├── tests/                   # 全離線自動化回歸測試套件（Node + Python）
 ├── local_test/              # 本機端的模型上架日篩選與對話實測流水線及廠商快照
 ├── models_list/             # 整理好的各服務商模型逗號清單參考庫
-├── docs/                    # 本架構文件、設計決策紀錄與歷史規劃文件
+├── docs/                    # 本架構文件、設計決策紀錄 (ADR) 與歷史規劃文件
 ├── async_test_keys.py       # 核心多金鑰 × 多模型非同步並發檢測腳本
 ├── package.json / lock      # Node.js 開發預覽、語法檢查與測試指令入口
 ├── requirements.txt         # Python 相依套件清單（aiohttp 等）
@@ -39,7 +42,7 @@ api-test/
 ```
 
 > [!NOTE]
-> 本機開發或執行腳本時還會出現已列入 `.gitignore`、不進版控的項目：`.dev.vars`（Wrangler 本機密鑰）、`.wrangler/`（Wrangler 本機模擬 KV 與 D1 SQLite 狀態）、`node_modules/`、`__pycache__/`、`valid_keys/`（單機測試模式讀取的金鑰目錄）、`checkpoint.json` 與 `async_test_results.json`。
+> 本機開發或執行腳本時還會出現已列入 `.gitignore`、不進版控的項目：`.dev.vars`（Wrangler 本機密鑰）、`.wrangler/`（Wrangler 本機模擬 KV 與 D1 SQLite 狀態）、`node_modules/`、`__pycache__/`、`valid_keys/`（單機測試模式讀取的金鑰目錄）、`public/_worker.js` 與 `public/dist/`（構建產物）、`checkpoint.json` 與 `async_test_results.json`。
 
 ### 1.2 每個資料夾的職責定位
 
@@ -47,13 +50,15 @@ api-test/
 |---|---|---|
 | **根目錄（`/`）** | 放置每日並發測試引擎 [async_test_keys.py](../async_test_keys.py)、Node/Python 設定與指令入口（[package.json](../package.json)、[requirements.txt](../requirements.txt)）及操作手冊（[README.md](../README.md)）。 | 測試引擎連線 `public/` 閘道讀取設定並回傳進度與結果；亦可脫離雲端，改讀 `valid_keys/` 與 `models_list/` 單機運行。 |
 | **`.github/workflows/`** | 放置自動化排程檔 [main.yml](../.github/workflows/main.yml)（每天 UTC 00:00 自動跑或手動觸發，最長 90 分鐘、禁止同時重疊多輪）。 | 啟動根目錄的 `async_test_keys.py` 執行巡檢；結束時透過 `if: always()` 清除全域執行中狀態並向 `public/` 閘道查詢 Discord Webhook 發送通知。 |
-| **`public/`** | 整個線上站台所在：包含靜態單頁前端（[index.html](../public/index.html)、[boot.js](../public/boot.js)、[app.js](../public/app.js) 入口與分段邏輯 [js/](../public/js/)、[style.css](../public/style.css) 及其分段樣式 `style-*.css`、離線範例 [mock.json](../public/mock.json)、未匹配路徑錯誤頁 [404.html](../public/404.html)）與 Cloudflare Pages 邊緣閘道 `_worker.js`。 | 對瀏覽器提供 5 個管理分頁（`来源管理`、`测试结果`、`失效密钥`、`轮询转发`、`请求记录`）與登入認證；對測試引擎提供設定／全局執行狀態／結果 API；對外部軟體提供 `/proxy/{別名}/...` 直連輪詢轉發與 D1／KV 儲存層抽象。`_worker.js` 為生成檔不入庫：部署時由 Pages 的 build command（`npm run build`）從 `src/` 拼接生成。 |
-| **`src/`** | 放置 `public/_worker.js` 的 13 個分段原始碼（`entry`／`storage`／`auth`／`utils`／`settings`／`settings-handlers`／`results`／`run-status`／`dead-keys`／`proxy-state`／`proxy-logs`／`proxy`／`proxy-handlers`）。 | 由 `scripts/build-worker.mjs` 依固定順序拼接回單一 `public/_worker.js`；拼接順序不可改動（頂層 `const` 宣告按原檔順序求值）。生成檔不入庫（`.gitignore`），本地 `npm run dev`／`npm test` 會以前置步驟自動生成，部署由 Pages 的 build command 生成。 |
-| **`scripts/`** | 放置 Worker 拼接腳本 [build-worker.mjs](../scripts/build-worker.mjs)（把 `src/*.js` 依序組回 `public/_worker.js`）與語法檢查 [check-syntax.mjs](../scripts/check-syntax.mjs)。 | 對全專案 34 個 JS 檔執行語法把關，並生成部署用的單一 `_worker.js`。 |
-| **`tests/`** | 放置全離線測試（[worker.test.mjs](../tests/worker.test.mjs) 與 [frontend.test.mjs](../tests/frontend.test.mjs) 透過 `npm test` 執行 75 項 JS／Worker 檢查；另有 Python 測試 [test_async_engine.py](../tests/test_async_engine.py) 驗證離線巡檢與 `checkpoint.json` 續跑邏輯）。 | 以記憶體 SQLite、模擬 `aiohttp` 與暫時本地 HTTP 伺服器同時驗證前後端、儲存同步、記憶體快照、SSE 重組日誌與測試引擎合約，不碰真實金鑰或外網。 |
-| **`local_test/`** | 放置 3 支本機 Python 模型過濾腳本（查上架日 → 實測聊天 → 抽出通過名單）及 `alibaba-cn/`、`nvidia/`、`siliconflow-cn/` 三家快照與結果子目錄。 | 獨立於線上系統之外，協助管理員先把上百個模型篩出近期可用的精簡名單，再貼回網頁設定或收進 `models_list/`。 |
-| **`models_list/`** | 放置整理完畢的純文字逗號分隔模型清單（Aliyun、Groq、Moonshot、Nvidia NIM、SiliconFlow）。 | 提供複製貼入網頁「`来源管理`」或本機單機測試的現成清單庫。 |
-| **`docs/`** | 放置本架構說明（[architecture.md](./architecture.md)）、持續維護的設計取捨紀錄（`docs/decision-*.md`）、擴充需求規格（[api-test-擴充需求計畫書.md](./api-test-擴充需求計畫書.md)）與早期封存快照（[SPEC-0813.md](./SPEC-0813.md) 等）。 | 記錄各階段演進脈絡與不能輕易破壞的設計約束。 |
+| **`shared/`** | 前後端共用的資料契約（[types.ts](../shared/types.ts)）與無依賴純函式（[utils.ts](../shared/utils.ts) 如金鑰遮罩、SHA-256 指紋計算等）。 | 同時為 `src/`（Worker）與 `frontend/`（Preact）提供單一可信型別定義，徹底消除欄位拼寫不一致。 |
+| **`frontend/`** | 現代化 Preact TSX 前端架構：包含 [main.tsx](../frontend/src/main.tsx)、型別化 API 客戶端 [api.ts](../frontend/src/api.ts)、以及原生 `<dialog>` 與 Popover 封裝元件。 | 透過 `scripts/build-frontend.mjs` 以 `esbuild` 打包至 `public/dist/bundle.js`，100% 符合 CSP `script-src 'self'` 與 `style-src 'self'` 規範。 |
+| **`src/`** | Worker 邊緣閘道純 TypeScript 模組：採用 `Hono` 框架、`@hono/zod-validator` 與 `eventsource-parser`。 | 透過 `scripts/build-worker.mjs` 以 `esbuild` 打包至 `public/_worker.js`，提供 Trie 高效路由、全域安全標頭、原子批次 D1 帳本與記憶體快照游標輪詢。 |
+| **`public/`** | 線上站台靜態資源目錄：包含靜態單頁入口（[index.html](../public/index.html)）、樣式檔（`style*.css`）、離線範例 [mock.json](../public/mock.json)、404 頁面與構建產物。 | 對瀏覽器提供 5 個管理分頁（`来源管理`、`测试结果`、`失效密钥`、`轮询转发`、`请求记录`）；對外部軟體提供 `/proxy/{別名}/...` 直連輪詢轉發。 |
+| **`scripts/`** | 構建與語法檢查腳本：[build.mjs](../scripts/build.mjs)（統籌前後端 esbuild 打包）、[build-worker.mjs](../scripts/build-worker.mjs)、[build-frontend.mjs](../scripts/build-frontend.mjs) 與 [check-syntax.mjs](../scripts/check-syntax.mjs)。 | 0.05 秒內完成前後端雙重打包與語法檢核。 |
+| **`tests/`** | 放置全離線測試（[worker.test.mjs](../tests/worker.test.mjs) 與 [frontend.test.mjs](../tests/frontend.test.mjs) 透過 `npm test` 執行 81 項檢查；另有 Python 測試 [test_async_engine.py](../tests/test_async_engine.py) 驗證 8 項離線巡檢與續跑邏輯）。 | 以記憶體 SQLite、模擬 `aiohttp` 與本地 HTTP 伺服器驗證前後端合約、CSP 不變量與各項極限邊界。 |
+| **`local_test/`** | 放置 3 支本機 Python 模型過濾腳本及廠牌快照子目錄。 | 獨立於線上系統之外，協助管理員先篩出近期可用模型名單。 |
+| **`models_list/`** | 放置整理完畢的純文字逗號分隔模型清單。 | 提供複製貼入網頁「`来源管理`」或本機單機測試的現成清單庫。 |
+| **`docs/`** | 放置本架構說明（[architecture.md](./architecture.md)）、架構決策紀錄（[decision-modernization.md](./decision-modernization.md)、`decision-*.md`）與擴充計畫。 | 記錄各階段演進脈絡與設計約束。 |
 
 ---
 

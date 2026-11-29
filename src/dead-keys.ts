@@ -1,23 +1,27 @@
-// src/dead-keys.js — verbatim section of public/_worker.js (assembled back by scripts/build-worker.mjs; order matters).
-const DEAD_KEYS_KEY = "dead_keys";
+import { json, parseJsonOrNull } from "./utils";
+import { store, StorageAdapter } from "./storage";
+import { requireAuth } from "./auth";
+import { SETTINGS_KEY, providerFpEntries, providerKeys } from "./settings";
 
-async function readDeadKeys(kv) {
+export const DEAD_KEYS_KEY = "dead_keys";
+
+export async function readDeadKeys(kv: StorageAdapter): Promise<any[]> {
   const parsed = parseJsonOrNull(await kv.get(DEAD_KEYS_KEY));
   return Array.isArray(parsed) ? parsed : [];
 }
 
-function normalizeErrorCode(value) {
+export function normalizeErrorCode(value: any): number | null {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 
 /** error_detail is deduped per fp + error_code — stored only once per group. */
-function deadKeyScope(rec) {
+export function deadKeyScope(rec: any): string {
   return typeof rec?.fp === "string" ? rec.fp.trim() : "";
 }
 
-function sameDedupGroup(a, b) {
+export function sameDedupGroup(a: any, b: any): boolean {
   return (
     deadKeyScope(a) === deadKeyScope(b) &&
     normalizeErrorCode(a?.error_code) === normalizeErrorCode(b?.error_code)
@@ -25,9 +29,8 @@ function sameDedupGroup(a, b) {
 }
 
 /** Hand error_detail from removed records to a remaining sibling in the same
- *  host+code group. Dedup stores the message on one row only, so deleting that
- *  holder without this step would blank the group's 📋 for everyone left. */
-function rebalanceErrorDetail(removed, remaining) {
+ *  host+code group. */
+export function rebalanceErrorDetail(removed: any[], remaining: any[]): void {
   for (const gone of removed) {
     if (!gone || !gone.error_detail) continue;
     if (remaining.some((r) => r && r.error_detail && sameDedupGroup(r, gone))) {
@@ -41,9 +44,9 @@ function rebalanceErrorDetail(removed, remaining) {
 }
 
 /** error_detail must be a flat-ish key-value object; anything else is dropped. */
-function normalizeErrorDetail(value) {
+export function normalizeErrorDetail(value: any): Record<string, string> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const out = {};
+  const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(value)) {
     if (v === null || v === undefined) continue;
     out[k] = typeof v === "object" ? JSON.stringify(v) : String(v);
@@ -51,10 +54,8 @@ function normalizeErrorDetail(value) {
   return Object.keys(out).length ? out : null;
 }
 
-/** Flatten a result record into the stored error_detail shape. Prefer the
- *  structured object; fall back to {message: error_reason} so 📋 still has
- *  something when the provider returned no body. */
-function extractRecordDetail(rec) {
+/** Flatten a result record into the stored error_detail shape. */
+export function extractRecordDetail(rec: any): Record<string, string> | null {
   if (!rec) return null;
   const detail = normalizeErrorDetail(rec.error_detail);
   if (detail) return detail;
@@ -64,7 +65,7 @@ function extractRecordDetail(rec) {
 
 /** Compare normalized error_detail objects by sorted keys so insertion order
  *  cannot trigger a false "updated" write. */
-function areErrorDetailsEqual(a, b) {
+export function areErrorDetailsEqual(a: any, b: any): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   if (typeof a !== "object" || typeof b !== "object") return false;
@@ -80,13 +81,13 @@ function areErrorDetailsEqual(a, b) {
 }
 
 /** Build lookup sets of configured keys keyed by card fingerprint `fp`. */
-async function configuredKeysIndex(providers) {
-  const byFp = new Map();
+export async function configuredKeysIndex(providers: any[]): Promise<Map<string, Set<string>>> {
+  const byFp = new Map<string, Set<string>>();
   for (const { provider: p, fp } of await providerFpEntries(providers)) {
     const keys = providerKeys(p);
     let fpSet = byFp.get(fp);
     if (!fpSet) {
-      fpSet = new Set();
+      fpSet = new Set<string>();
       byFp.set(fp, fpSet);
     }
     for (const k of keys) fpSet.add(k);
@@ -96,12 +97,12 @@ async function configuredKeysIndex(providers) {
 
 /** Drop dead_keys entries whose card (fp) was deleted or whose key was removed
  *  from 来源管理, returning null if nothing changed so saves avoid empty writes. */
-async function pruneDeadKeysForSettings(rawDeadKeys, providers) {
+export async function pruneDeadKeysForSettings(rawDeadKeys: any, providers: any[]): Promise<any[] | null> {
   const list = parseJsonOrNull(rawDeadKeys);
   if (!Array.isArray(list) || !list.length) return null;
   const byFp = await configuredKeysIndex(providers);
-  const kept = [];
-  const removed = [];
+  const kept: any[] = [];
+  const removed: any[] = [];
   for (const r of list) {
     if (!r || typeof r !== "object") continue;
     const key = typeof r.api_key === "string" ? r.api_key.trim() : "";
@@ -115,20 +116,18 @@ async function pruneDeadKeysForSettings(rawDeadKeys, providers) {
   return kept;
 }
 
-/** Reconcile dead_keys for one provider `fp` against a fresh test upload and
- *  来源管理. Recovered keys and keys no longer configured on this card are
- *  dropped; error_code/error_detail stay deduplicated within `(fp, code)`. */
-async function syncDeadKeysFromResults(
-  kv,
-  fp,
-  api_base,
-  validKeys,
-  invalidRecords,
-  uploadedAt,
-) {
+/** Reconcile dead_keys for one provider `fp` against a fresh test upload and 来源管理. */
+export async function syncDeadKeysFromResults(
+  kv: StorageAdapter,
+  fp: string,
+  api_base: string,
+  validKeys: any[],
+  invalidRecords: any[],
+  uploadedAt: string,
+): Promise<{ added: number; removed: number; updated: number }> {
   const none = { added: 0, removed: 0, updated: 0 };
 
-  let provider_host;
+  let provider_host: string;
   try {
     provider_host = new URL(api_base).hostname;
   } catch {
@@ -143,8 +142,6 @@ async function syncDeadKeysFromResults(
   let list = parseJsonOrNull(rawDeadKeys);
   if (!Array.isArray(list)) list = [];
 
-  // KV/store miss or corrupt JSON must not look like "source is empty" — that
-  // would wipe every dead key on this provider.
   const settingsParsed = parseJsonOrNull(rawSettings);
   const settingsAvailable =
     !!rawSettings &&
@@ -153,8 +150,8 @@ async function syncDeadKeysFromResults(
     !Array.isArray(settingsParsed);
   const byFp = settingsAvailable
     ? await configuredKeysIndex(settingsParsed.providers)
-    : new Map();
-  const configuredKeysForFp = byFp.get(fp) || new Set();
+    : new Map<string, Set<string>>();
+  const configuredKeysForFp = byFp.get(fp) || new Set<string>();
 
   const recovered = new Set(
     (Array.isArray(validKeys) ? validKeys : [])
@@ -164,11 +161,8 @@ async function syncDeadKeysFromResults(
   );
 
   const invList = Array.isArray(invalidRecords) ? invalidRecords : [];
-  const invMap = new Map();
-  // First non-empty detail per error_code from this upload (expanded from
-  // invalid_groups), since the group's stored dead_keys holder may not be the
-  // first key in this upload.
-  const newGroupDetails = new Map();
+  const invMap = new Map<string, any>();
+  const newGroupDetails = new Map<number | null, Record<string, string>>();
 
   for (const rec of invList) {
     if (!rec || typeof rec.api_key !== "string" || !rec.api_key.trim()) continue;
@@ -182,8 +176,8 @@ async function syncDeadKeysFromResults(
     }
   }
 
-  const keep = [];
-  const dropped = [];
+  const keep: any[] = [];
+  const dropped: any[] = [];
   for (const r of list) {
     if (!r) continue;
     const key = typeof r.api_key === "string" ? r.api_key.trim() : "";
@@ -229,7 +223,7 @@ async function syncDeadKeysFromResults(
   }
 
   // Stage 2: one holder per (fp, code); refresh from this upload's detail.
-  const fpCodes = new Set();
+  const fpCodes = new Set<number | null>();
   for (const r of keep) {
     if (r && r.fp === fp) {
       fpCodes.add(normalizeErrorCode(r.error_code));
@@ -248,7 +242,7 @@ async function syncDeadKeysFromResults(
     }
 
     if (newGroupDetails.has(code)) {
-      const fresh = newGroupDetails.get(code);
+      const fresh = newGroupDetails.get(code)!;
       if (!areErrorDetailsEqual(holder.error_detail, fresh)) {
         holder.error_detail = fresh;
         detailUpdates++;
@@ -261,7 +255,7 @@ async function syncDeadKeysFromResults(
   let added = 0;
 
   const expired_at = `${String(uploadedAt).slice(0, 10)}T00:00:00.000Z`;
-  const known = new Set();
+  const known = new Set<string>();
   for (const r of listNext) {
     if (r && r.fp === fp && typeof r.api_key === "string" && r.api_key.trim()) {
       known.add(r.api_key.trim());
@@ -303,17 +297,17 @@ async function syncDeadKeysFromResults(
   return { added, removed, updated };
 }
 
-async function handleGetDeadKeys(request, env) {
+export async function handleGetDeadKeys(request: Request, env: any): Promise<Response> {
   if (!(await requireAuth(request, env)))
     return json({ error: "Unauthorized" }, 401);
   const kv = store(env);
   return json({ ok: true, dead_keys: await readDeadKeys(kv) });
 }
 
-async function collectDeleteIds(request, url) {
-  const ids = [];
-  const seen = new Set();
-  const add = (v) => {
+export async function collectDeleteIds(request: Request, url: URL): Promise<{ ids: string[]; invalidJson: boolean }> {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const add = (v: any) => {
     if (typeof v !== "string") return;
     const t = v.trim();
     if (!t || seen.has(t)) return;
@@ -330,7 +324,7 @@ async function collectDeleteIds(request, url) {
   }
 
   if (text) {
-    let body;
+    let body: any;
     try {
       body = JSON.parse(text);
     } catch {
@@ -343,7 +337,7 @@ async function collectDeleteIds(request, url) {
   return { ids, invalidJson: false };
 }
 
-async function handleDeleteDeadKey(request, env, url) {
+export async function handleDeleteDeadKey(request: Request, env: any, url: URL): Promise<Response> {
   if (!(await requireAuth(request, env)))
     return json({ error: "Unauthorized" }, 401);
 
@@ -354,16 +348,14 @@ async function handleDeleteDeadKey(request, env, url) {
   const kv = store(env);
   const list = await readDeadKeys(kv);
   const idSet = new Set(ids);
-  const removed = [];
-  const next = [];
+  const removed: any[] = [];
+  const next: any[] = [];
   for (const r of list) {
     if (r && idSet.has(r.id)) removed.push(r);
     else next.push(r);
   }
   if (!removed.length) return json({ error: "Not Found" }, 404);
 
-  // dead_keys is one KV value, so N ids still cost 1 get + 1 put — the whole
-  // point of accepting a list instead of N single-id DELETEs.
   rebalanceErrorDetail(removed, next);
 
   await kv.put(DEAD_KEYS_KEY, JSON.stringify(next));

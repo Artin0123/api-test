@@ -1,21 +1,24 @@
-// src/proxy-logs.js — verbatim section of public/_worker.js (assembled back by scripts/build-worker.mjs; order matters).
-// ─── proxy_logs (request/response capture, SSE reassembly & query API) ──────
+import { createParser, type EventSourceMessage } from "eventsource-parser";
+import { parseJsonOrNull, json, maskKey } from "./utils";
+import { requireAuth } from "./auth";
+import { ensureSchemaFor } from "./storage";
+import { getSnapshot, getDbState, getLogCleanupEvery } from "./proxy-state";
+import { rejectIfProxyDisabled } from "./proxy-handlers";
 
-const PROXY_LOGS_CAP = 1980;
-const PROXY_LOGS_PAGE_SIZE = 20;
-const PROXY_LOGS_MAX_PAGES = 99;
-const PAYLOAD_MAX_CHARS = 65536;
-const PAYLOAD_HALF_CHARS = 32768;
-const ERROR_SUMMARY_MAX_CHARS = 300;
-const NON_SSE_LOG_MAX_BYTES = 2 * 1024 * 1024;
-const SSE_ACCUM_SOFT_CAP = PAYLOAD_MAX_CHARS * 3;
-const SSE_ACCUM_KEEP_EDGE = PAYLOAD_HALF_CHARS + 4096;
-const SSE_EVENT_BUFFER_CAP = 262144;
+export const PROXY_LOGS_CAP = 1980;
+export const PROXY_LOGS_PAGE_SIZE = 20;
+export const PROXY_LOGS_MAX_PAGES = 99;
+export const PAYLOAD_MAX_CHARS = 65536;
+export const PAYLOAD_HALF_CHARS = 32768;
+export const ERROR_SUMMARY_MAX_CHARS = 300;
+export const NON_SSE_LOG_MAX_BYTES = 2 * 1024 * 1024;
+export const SSE_ACCUM_SOFT_CAP = PAYLOAD_MAX_CHARS * 3;
+export const SSE_ACCUM_KEEP_EDGE = PAYLOAD_HALF_CHARS + 4096;
 
 const DATA_URI_BASE64_RE = /data:[^;,"'\s]+;base64,[A-Za-z0-9+/=\r\n]{256,}/g;
 const JSON_INLINE_BASE64_RE = /("data"\s*:\s*")[A-Za-z0-9+/=\r\n]{512,}(")/g;
 
-function sanitizeLogBody(rawText) {
+export function sanitizeLogBody(rawText: string | null | undefined): string | null {
   if (typeof rawText !== "string" || !rawText) return null;
   let cleaned = rawText
     .replace(DATA_URI_BASE64_RE, (m) => `<base64 omitted (${m.length} chars)>`)
@@ -34,7 +37,7 @@ function sanitizeLogBody(rawText) {
   return cleaned;
 }
 
-function scrubSecrets(rawText, secrets) {
+export function scrubSecrets(rawText: string | null | undefined, secrets?: (string | null | undefined)[]): string {
   if (typeof rawText !== "string" || !rawText) return "";
   let out = rawText;
   for (const secret of secrets || []) {
@@ -46,7 +49,7 @@ function scrubSecrets(rawText, secrets) {
   return out;
 }
 
-function summarizeErrorText(rawText, secrets) {
+export function summarizeErrorText(rawText: string | null | undefined, secrets?: string[]): string | null {
   if (typeof rawText !== "string" || !rawText.trim()) return null;
   let message = rawText.trim();
   const parsed = parseJsonOrNull(message);
@@ -65,7 +68,7 @@ function summarizeErrorText(rawText, secrets) {
     : scrubbed;
 }
 
-function isBinaryContentType(contentType) {
+export function isBinaryContentType(contentType: string | null | undefined): boolean {
   const ct = String(contentType || "").toLowerCase();
   if (!ct) return false;
   return (
@@ -78,8 +81,8 @@ function isBinaryContentType(contentType) {
   );
 }
 
-function extractRequestMeta(providerType, subPath, urlSearch, parsedJson) {
-  let model = null;
+export function extractRequestMeta(providerType: string, subPath: string | null, urlSearch: string | null, parsedJson: any): { model: string | null; stream: number } {
+  let model: string | null = null;
   if (
     parsedJson &&
     typeof parsedJson.model === "string" &&
@@ -109,12 +112,12 @@ function extractRequestMeta(providerType, subPath, urlSearch, parsedJson) {
   };
 }
 
-function isEventStreamResponse(response) {
+export function isEventStreamResponse(response: Response): boolean {
   const ct = response.headers.get("content-type") || "";
   return /^text\/event-stream\b/i.test(ct);
 }
 
-function appendBoundedText(cur, chunk) {
+export function appendBoundedText(cur: string, chunk?: string | null): string {
   if (!chunk) return cur;
   const next = cur + chunk;
   if (next.length <= SSE_ACCUM_SOFT_CAP) return next;
@@ -125,10 +128,7 @@ function appendBoundedText(cur, chunk) {
   );
 }
 
-/** Drain a teed non-SSE response body without buffering unbounded megabytes in
- *  Worker RAM: decodes up to `maxBytes` for log capture while draining any
- *  remainder so the client stream never stalls on `tee()` backpressure. */
-async function readBoundedStreamText(streamBody, maxBytes = NON_SSE_LOG_MAX_BYTES) {
+export async function readBoundedStreamText(streamBody: ReadableStream<Uint8Array> | null, maxBytes = NON_SSE_LOG_MAX_BYTES): Promise<string> {
   if (!streamBody) return "";
   const reader = streamBody.getReader();
   const decoder = new TextDecoder();
@@ -168,39 +168,27 @@ async function readBoundedStreamText(streamBody, maxBytes = NON_SSE_LOG_MAX_BYTE
   return text;
 }
 
-/** Consume the teed SSE ReadableStream in `ctx.waitUntil` and reassemble delta
- *  chunks across OpenAI Chat/Responses, Anthropic Messages, and Google Gemini
- *  into a compact JSON summary without delaying client TTFB. */
-async function reassembleSseStream(streamBody, providerType) {
+export async function reassembleSseStream(streamBody: ReadableStream<Uint8Array> | null, providerType: string): Promise<{ body: string | null; model: string | null; streamError: string | null }> {
   if (!streamBody) return { body: null, model: null, streamError: null };
   const reader = streamBody.getReader();
   const decoder = new TextDecoder();
 
-  let buffer = "";
   let rawPreview = "";
   let parsedEvents = 0;
   let content = "";
   let thinking = "";
-  let finishReason = null;
-  let usage = null;
-  let detectedModel = null;
-  let streamError = null;
-  const toolCallsByIdx = new Map();
+  let finishReason: any = null;
+  let usage: any = null;
+  let detectedModel: string | null = null;
+  let streamError: string | null = null;
+  const toolCallsByIdx = new Map<number, any>();
 
-  const processEventLines = (lines) => {
-    const dataParts = [];
-    for (const line of lines) {
-      if (line.startsWith("data:")) {
-        dataParts.push(line.slice(5).trimStart());
-      }
-    }
-    if (!dataParts.length) return;
-    const payload = dataParts.join("\n").trim();
+  const processEventPayload = (payload: string) => {
+    payload = payload.trim();
     if (!payload || payload === "[DONE]") return;
 
     const rawObj = parseJsonOrNull(payload);
     if (!rawObj || typeof rawObj !== "object") return;
-    // Some gateways (e.g. Cline) wrap standard provider chunks inside {"data": {...}}.
     const obj =
       rawObj.data &&
       typeof rawObj.data === "object" &&
@@ -418,7 +406,12 @@ async function reassembleSseStream(streamBody, providerType) {
     }
   };
 
-  let pendingCr = false;
+  const parser = createParser({
+    onEvent(event: EventSourceMessage) {
+      processEventPayload(event.data);
+    },
+  });
+
   try {
     while (true) {
       const { value, done } = await reader.read();
@@ -427,33 +420,14 @@ async function reassembleSseStream(streamBody, providerType) {
       if (rawPreview.length < PAYLOAD_MAX_CHARS + 4096) {
         rawPreview += textChunk;
       }
-      let combined = (pendingCr ? "\r" : "") + textChunk;
-      pendingCr = combined.endsWith("\r");
-      if (pendingCr) combined = combined.slice(0, -1);
-      buffer += combined.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-
-      let sep;
-      while ((sep = buffer.indexOf("\n\n")) !== -1) {
-        const block = buffer.slice(0, sep);
-        buffer = buffer.slice(sep + 2);
-        processEventLines(block.split("\n"));
-      }
-      if (buffer.length > SSE_EVENT_BUFFER_CAP) {
-        buffer = buffer.slice(-SSE_ACCUM_KEEP_EDGE);
-      }
+      parser.feed(textChunk);
     }
-    const tail = (pendingCr ? "\r" : "") + decoder.decode();
-    pendingCr = false;
+    const tail = decoder.decode();
     if (tail) {
       if (rawPreview.length < PAYLOAD_MAX_CHARS + 4096) rawPreview += tail;
-      buffer += tail.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+      parser.feed(tail);
     }
-    if (buffer.trim()) {
-      for (const block of buffer.split("\n\n")) {
-        if (block.trim()) processEventLines(block.split("\n"));
-      }
-    }
-  } catch (err) {
+  } catch (err: any) {
     streamError = String((err && err.message) || err);
   }
 
@@ -488,7 +462,7 @@ async function reassembleSseStream(streamBody, providerType) {
   };
 }
 
-function buildProxyLogStmts(db, dbState, row) {
+export function buildProxyLogStmts(db: any, dbState: any, row: any): any[] {
   const stmts = [
     db
       .prepare(
@@ -536,9 +510,9 @@ function buildProxyLogStmts(db, dbState, row) {
   return stmts;
 }
 
-async function flushProxyWrites(db, dbState, keyWriteBuilders, logRows) {
+export async function flushProxyWrites(db: any, dbState: any, keyWriteBuilders: any[], logRows: any): Promise<void> {
   await ensureSchemaFor(db);
-  const stmts = [];
+  const stmts: any[] = [];
   for (const build of keyWriteBuilders || []) {
     const stmt = build();
     if (stmt) stmts.push(stmt);
@@ -558,9 +532,7 @@ async function flushProxyWrites(db, dbState, keyWriteBuilders, logRows) {
   }
 }
 
-// ─── /api/proxy/logs ───────────────────────────────────────────────────────
-
-function serializeProxyLogSummary(r) {
+export function serializeProxyLogSummary(r: any) {
   return {
     id: r.id,
     ts: r.ts,
@@ -580,16 +552,18 @@ function serializeProxyLogSummary(r) {
   };
 }
 
-function resolveUpstreamUrlFromSnapshot(snapshot, row) {
+export function resolveUpstreamUrlFromSnapshot(snapshot: any, row: any): string | null {
   if (!row) return null;
   const provMeta = snapshot?.providersByAlias?.get(row.alias);
   if (!provMeta || !provMeta.apiBase) return null;
   const path = String(row.path || "");
   const suffix = path === "/" ? "" : path;
-  return buildDirectUpstreamUrl(provMeta.apiBase, suffix, "");
+  const base = String(provMeta.apiBase || "").trim().replace(/\/+$/, "");
+  const normalizedSuffix = suffix ? (suffix.startsWith("/") ? suffix : `/${suffix}`) : "";
+  return `${base}${normalizedSuffix}`;
 }
 
-async function ensureLogFacets(db, dbState) {
+export async function ensureLogFacets(db: any, dbState: any) {
   const headRow = await db
     .prepare("SELECT id FROM proxy_logs ORDER BY id DESC LIMIT 1")
     .first();
@@ -606,8 +580,8 @@ async function ensureLogFacets(db, dbState) {
     .bind(PROXY_LOGS_CAP)
     .all();
   const rows = facetRes.results || [];
-  const aliasSet = new Set();
-  const statusSet = new Set();
+  const aliasSet = new Set<string>();
+  const statusSet = new Set<number>();
   for (const r of rows) {
     if (r.alias) aliasSet.add(r.alias);
     if (Number.isInteger(r.status)) statusSet.add(r.status);
@@ -621,7 +595,7 @@ async function ensureLogFacets(db, dbState) {
   return dbState.logFacets;
 }
 
-async function handleGetProxyLogs(request, env, url, ctx) {
+export async function handleGetProxyLogs(request: Request, env: any, url: URL, ctx: any): Promise<Response> {
   if (!(await requireAuth(request, env))) {
     return json({ error: "Unauthorized" }, 401);
   }
@@ -678,8 +652,6 @@ async function handleGetProxyLogs(request, env, url, ctx) {
     toTs !== null
   );
 
-  // Fast path: unfiltered pagination scans only the requested 20 PK-ordered rows
-  // and reuses cached facets verified against the latest PK `id` (1 row read).
   if (!hasFilters) {
     const facets = await ensureLogFacets(db, dbState);
     const total = facets.total;
@@ -691,7 +663,7 @@ async function handleGetProxyLogs(request, env, url, ctx) {
     const offset = (currentPage - 1) * PROXY_LOGS_PAGE_SIZE;
     const limit = Math.min(PROXY_LOGS_PAGE_SIZE, Math.max(0, total - offset));
 
-    let pageRows = [];
+    let pageRows: any[] = [];
     if (limit > 0) {
       const pageRes = await db
         .prepare(
@@ -728,8 +700,8 @@ async function handleGetProxyLogs(request, env, url, ctx) {
     .all();
 
   const windowRows = windowRes.results || [];
-  const aliasSet = new Set();
-  const statusSet = new Set();
+  const aliasSet = new Set<string>();
+  const statusSet = new Set<number>();
   let headId = 0;
 
   for (const r of windowRows) {
@@ -738,7 +710,7 @@ async function handleGetProxyLogs(request, env, url, ctx) {
     if (Number.isInteger(r.status)) statusSet.add(r.status);
   }
   const aliases = [...aliasSet].sort();
-  const statuses = [...statusSet].sort((a, b) => a - b);
+  const statuses = [...statusSet].sort((a: number, b: number) => a - b);
   dbState.logFacets = {
     headId,
     total: windowRows.length,
@@ -746,7 +718,7 @@ async function handleGetProxyLogs(request, env, url, ctx) {
     statuses,
   };
 
-  const filtered = windowRows.filter((r) => {
+  const filtered = windowRows.filter((r: any) => {
     if (aliasFilter && r.alias !== aliasFilter) return false;
     if (statusFilter) {
       const code = Number(r.status);

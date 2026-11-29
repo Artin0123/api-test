@@ -888,3 +888,19 @@ test("results rendering consumes pre-grouped invalid_groups only and separates e
   assert.doesNotMatch(modelsOut, /copy-btn/);
   assert.equal(renderModelGroups([], []), '<p class="mono-list muted">(none)</p>');
 });
+
+test("modernized Preact frontend bundle complies with strict CSP and native dialog invariants", () => {
+  let bundle = "";
+  try {
+    bundle = read("dist/bundle.js");
+  } catch (err) {
+    assert.fail("public/dist/bundle.js must exist after build");
+  }
+
+  // Must not build style="" attributes (CSP invariant)
+  assert.ok(!/\sstyle="/i.test(bundle), "Preact bundle must not build style=\"\" attributes (CSP style-src 'self')");
+
+  // Uses native <dialog> element
+  assert.ok(bundle.includes("dialog"), "Preact bundle must reference native <dialog>");
+  assert.ok(bundle.includes("showModal") || bundle.includes("native-dialog"), "Preact bundle must support native dialog showModal");
+});

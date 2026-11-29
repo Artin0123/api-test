@@ -1,10 +1,35 @@
-// src/settings-handlers.js — verbatim section of public/_worker.js (assembled back by scripts/build-worker.mjs; order matters).
-async function handleGetSettings(request, env) {
+import { json, deepEqual } from "./utils";
+import { store, storageBackendName, ensureSchemaFor } from "./storage";
+import { requireAuth, timingSafeEqual } from "./auth";
+import {
+  SETTINGS_KEY,
+  PROXY_TEST_MODELS_KEY,
+  DEFAULT_SETTINGS,
+  PROXY_INT_LIMITS,
+  isHttpUrl,
+  parseIntSetting,
+  withSettingsDefaults,
+  settingsVersion,
+  normalizeProviderForStorage,
+  providerFpEntries,
+  validateProviderTypes,
+  validateProviderApiBases,
+  validateProviderAliases,
+  validateProviderTestPaths,
+  validateProviderKeys,
+  validateProviderModels,
+  validateProviderDuplicates,
+  normalizeProxyTestModels,
+} from "./settings";
+import { DEAD_KEYS_KEY, pruneDeadKeysForSettings } from "./dead-keys";
+import { buildKeyStateSyncStmts, nowMs, invalidateSnapshot } from "./proxy-state";
+
+export async function handleGetSettings(request: Request, env: any): Promise<Response> {
   if (!(await requireAuth(request, env)))
     return json({ error: "Unauthorized" }, 401);
   const kv = store(env);
   const raw = await kv.get(SETTINGS_KEY);
-  const settings = withSettingsDefaults(parseJsonOrNull(raw));
+  const settings = withSettingsDefaults(raw ? JSON.parse(raw) : null);
   delete settings.ai_gateway_logs_url;
   delete settings.ai_gateway_token;
   settings.version = settingsVersion(settings);
@@ -15,33 +40,99 @@ async function handleGetSettings(request, env) {
   });
 }
 
-async function handlePostSettings(request, env) {
+function canonicalProviderForCompare(p: any) {
+  if (!p || typeof p !== "object") return p;
+  const type = typeof p.provider_type === "string" ? p.provider_type : "";
+  return {
+    enabled: p.enabled !== false,
+    provider_type: type,
+    api_base:
+      typeof p.api_base === "string"
+        ? p.api_base.trim().replace(/\/+$/, "")
+        : "",
+    test_path:
+      type === "google"
+        ? ""
+        : typeof p.test_path === "string"
+          ? p.test_path
+          : "",
+    keys: typeof p.keys === "string" ? p.keys : "",
+    models: typeof p.models === "string" ? p.models : "",
+    extra_body: typeof p.extra_body === "string" ? p.extra_body : "",
+    custom_headers: Array.isArray(p.custom_headers)
+      ? p.custom_headers.map((h: any) => ({
+          key: String(h?.key ?? ""),
+          value: String(h?.value ?? ""),
+        }))
+      : [],
+    max_concurrency: p.max_concurrency != null ? p.max_concurrency : null,
+    alias: typeof p.alias === "string" ? p.alias : "",
+  };
+}
+
+function settingsDataEqual(existing: any, next: any) {
+  const cur = withSettingsDefaults(existing);
+  const lhs = {
+    providers: (Array.isArray(cur.providers) ? cur.providers : []).map(
+      canonicalProviderForCompare,
+    ),
+    github_url: typeof cur.github_url === "string" ? cur.github_url : "",
+    discord_webhook_url:
+      typeof cur.discord_webhook_url === "string" ? cur.discord_webhook_url : "",
+    proxy_password:
+      typeof cur.proxy_password === "string" ? cur.proxy_password : "",
+    ai_gateway_logs_url:
+      typeof existing?.ai_gateway_logs_url === "string"
+        ? existing.ai_gateway_logs_url
+        : "",
+    ai_gateway_token:
+      typeof existing?.ai_gateway_token === "string"
+        ? existing.ai_gateway_token
+        : "",
+    proxy_fail_threshold: cur.proxy_fail_threshold,
+    proxy_max_retries: cur.proxy_max_retries,
+    proxy_upstream_timeout_ms: cur.proxy_upstream_timeout_ms,
+  };
+  const rhs = {
+    providers: (Array.isArray(next.providers) ? next.providers : []).map(
+      canonicalProviderForCompare,
+    ),
+    github_url: next.github_url,
+    discord_webhook_url: next.discord_webhook_url,
+    proxy_password: next.proxy_password,
+    ai_gateway_logs_url:
+      typeof next.ai_gateway_logs_url === "string"
+        ? next.ai_gateway_logs_url
+        : "",
+    ai_gateway_token:
+      typeof next.ai_gateway_token === "string" ? next.ai_gateway_token : "",
+    proxy_fail_threshold: next.proxy_fail_threshold,
+    proxy_max_retries: next.proxy_max_retries,
+    proxy_upstream_timeout_ms: next.proxy_upstream_timeout_ms,
+  };
+  return deepEqual(lhs, rhs);
+}
+
+export async function handlePostSettings(request: Request, env: any): Promise<Response> {
   if (!(await requireAuth(request, env)))
     return json({ error: "Unauthorized" }, 401);
 
-  let body;
+  let body: any;
   try {
     body = await request.json();
   } catch {
     return json({ error: "Invalid JSON" }, 400);
   }
 
-  // Full-replace: accept the entire settings object from client.
-  // Validate top-level shape only; provider internals are trusted from authenticated clients.
   if (body.providers !== undefined && !Array.isArray(body.providers)) {
     return json({ error: "providers must be an array" }, 400);
   }
 
   const kv = store(env);
   const raw = await kv.get(SETTINGS_KEY);
-  const existing = parseJsonOrNull(raw) || { ...DEFAULT_SETTINGS };
+  const existing = (raw ? JSON.parse(raw) : null) || { ...DEFAULT_SETTINGS };
   const currentVersion = settingsVersion(existing);
 
-  // Optimistic concurrency. The whole settings object lives in one KV value and
-  // is written whole, so two tabs saving from the same starting point would
-  // silently drop one of them — providers and their keys included. A client that
-  // read version N has to still be at N to write. Omitting version skips the
-  // check on purpose, so curl and manual repair still work.
   if (typeof body.version === "number" && body.version !== currentVersion) {
     return json(
       { error: "settings changed elsewhere", conflict: true },
@@ -55,8 +146,6 @@ async function handlePostSettings(request, env) {
       ? existing.providers
       : [];
 
-  // Preserve legacy ai_gateway_* fields verbatim during Phase 2 rollback window
-  // so rolling back to the previous deployment restores Gateway mode cleanly.
   const preservedGwLogsUrl =
     typeof body.ai_gateway_logs_url === "string"
       ? body.ai_gateway_logs_url.trim()
@@ -70,7 +159,7 @@ async function handlePostSettings(request, env) {
         ? existing.ai_gateway_token
         : undefined;
 
-  const next = {
+  const next: any = {
     providers: sourceProviders.map(normalizeProviderForStorage),
     github_url:
       typeof body.github_url === "string"
@@ -154,7 +243,6 @@ async function handlePostSettings(request, env) {
   const nextEntries = await providerFpEntries(next.providers || []);
   const liveFps = new Set(nextEntries.map((e) => e.fp));
 
-  // Skip store / D1 writes when the stored settings already match the payload.
   if (raw !== null && settingsDataEqual(existing, next)) {
     return json({
       ok: true,
@@ -164,8 +252,6 @@ async function handlePostSettings(request, env) {
     });
   }
 
-  // Clean up results belonging to removed or identity-changed providers, and
-  // drop dead keys whose card or key is no longer configured.
   const oldEntries = await providerFpEntries(existing.providers || []);
   const staleFps = [...new Set(oldEntries.map((e) => e.fp))].filter(
     (fp) => !liveFps.has(fp),
@@ -176,12 +262,10 @@ async function handlePostSettings(request, env) {
     next.providers || [],
   );
 
-  // Prune removed providers from standalone `proxy_test_models` (and migrate any
-  // legacy `existing.proxy_test_models` map out of `app_settings`).
   const rawTestModels = await kv.get(PROXY_TEST_MODELS_KEY);
   const mergedTestModels = {
     ...normalizeProxyTestModels(existing.proxy_test_models),
-    ...normalizeProxyTestModels(parseJsonOrNull(rawTestModels)),
+    ...normalizeProxyTestModels(rawTestModels ? JSON.parse(rawTestModels) : null),
     ...(body.proxy_test_models !== undefined
       ? normalizeProxyTestModels(body.proxy_test_models)
       : {}),
@@ -193,7 +277,7 @@ async function handlePostSettings(request, env) {
     body.proxy_test_models !== undefined ||
     existing.proxy_test_models !== undefined ||
     (rawTestModels !== null &&
-      !deepEqual(normalizeProxyTestModels(parseJsonOrNull(rawTestModels)), prunedTestModels));
+      !deepEqual(normalizeProxyTestModels(rawTestModels ? JSON.parse(rawTestModels) : null), prunedTestModels));
 
   if (storageBackendName(env) === "d1") {
     const db = env.DB;
@@ -265,93 +349,3 @@ async function handlePostSettings(request, env) {
     storage_backend: storageBackendName(env),
   });
 }
-
-function canonicalProviderForCompare(p) {
-  if (!p || typeof p !== "object") return p;
-  const type = typeof p.provider_type === "string" ? p.provider_type : "";
-  return {
-    enabled: p.enabled !== false,
-    provider_type: type,
-    api_base:
-      typeof p.api_base === "string"
-        ? p.api_base.trim().replace(/\/+$/, "")
-        : "",
-    test_path:
-      type === "google"
-        ? ""
-        : typeof p.test_path === "string"
-          ? p.test_path
-          : "",
-    keys: typeof p.keys === "string" ? p.keys : "",
-    models: typeof p.models === "string" ? p.models : "",
-    extra_body: typeof p.extra_body === "string" ? p.extra_body : "",
-    custom_headers: Array.isArray(p.custom_headers)
-      ? p.custom_headers.map((h) => ({
-          key: String(h?.key ?? ""),
-          value: String(h?.value ?? ""),
-        }))
-      : [],
-    max_concurrency: p.max_concurrency != null ? p.max_concurrency : null,
-    alias: typeof p.alias === "string" ? p.alias : "",
-  };
-}
-
-function deepEqual(a, b) {
-  if (Object.is(a, b)) return true;
-  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  if (Array.isArray(a)) {
-    return a.length === b.length && a.every((item, i) => deepEqual(item, b[i]));
-  }
-  const keysA = Object.keys(a);
-  const keysB = Object.keys(b);
-  if (keysA.length !== keysB.length) return false;
-  return keysA.every(
-    (k) => Object.prototype.hasOwnProperty.call(b, k) && deepEqual(a[k], b[k]),
-  );
-}
-
-function settingsDataEqual(existing, next) {
-  const cur = withSettingsDefaults(existing);
-  const lhs = {
-    providers: (Array.isArray(cur.providers) ? cur.providers : []).map(
-      canonicalProviderForCompare,
-    ),
-    github_url: typeof cur.github_url === "string" ? cur.github_url : "",
-    discord_webhook_url:
-      typeof cur.discord_webhook_url === "string" ? cur.discord_webhook_url : "",
-    proxy_password:
-      typeof cur.proxy_password === "string" ? cur.proxy_password : "",
-    ai_gateway_logs_url:
-      typeof existing?.ai_gateway_logs_url === "string"
-        ? existing.ai_gateway_logs_url
-        : "",
-    ai_gateway_token:
-      typeof existing?.ai_gateway_token === "string"
-        ? existing.ai_gateway_token
-        : "",
-    proxy_fail_threshold: cur.proxy_fail_threshold,
-    proxy_max_retries: cur.proxy_max_retries,
-    proxy_upstream_timeout_ms: cur.proxy_upstream_timeout_ms,
-  };
-  const rhs = {
-    providers: (Array.isArray(next.providers) ? next.providers : []).map(
-      canonicalProviderForCompare,
-    ),
-    github_url: next.github_url,
-    discord_webhook_url: next.discord_webhook_url,
-    proxy_password: next.proxy_password,
-    ai_gateway_logs_url:
-      typeof next.ai_gateway_logs_url === "string"
-        ? next.ai_gateway_logs_url
-        : "",
-    ai_gateway_token:
-      typeof next.ai_gateway_token === "string" ? next.ai_gateway_token : "",
-    proxy_fail_threshold: next.proxy_fail_threshold,
-    proxy_max_retries: next.proxy_max_retries,
-    proxy_upstream_timeout_ms: next.proxy_upstream_timeout_ms,
-  };
-  return deepEqual(lhs, rhs);
-}
-
-// ─── /api/results ────────────────────────────────────────────────────────────

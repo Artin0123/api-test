@@ -1,11 +1,12 @@
-// src/auth.js — verbatim section of public/_worker.js (assembled back by scripts/build-worker.mjs; order matters).
-const SESSION_COOKIE = "atk_session";
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-// Bumping this invalidates every cookie in circulation without touching the password.
-const SESSION_VERSION = "v1";
+import { json } from "./utils";
+import { loginBodySchema } from "./schemas";
+
+export const SESSION_COOKIE = "atk_session";
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const SESSION_VERSION = "v1";
 
 /** Length is allowed to leak; the byte comparison itself is constant-time. */
-function timingSafeEqual(a, b) {
+export function timingSafeEqual(a: any, b: any): boolean {
   if (typeof a !== "string" || typeof b !== "string") return false;
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -13,7 +14,7 @@ function timingSafeEqual(a, b) {
   return diff === 0;
 }
 
-async function hmacHex(secret, message) {
+export async function hmacHex(secret: string, message: string): Promise<string> {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
@@ -28,19 +29,12 @@ async function hmacHex(secret, message) {
     .join("");
 }
 
-/**
- * Sessions are stateless: the cookie is `<expiry-ms>.<HMAC(ADMIN_PASSWORD, ver.expiry)>`.
- * No KV round-trip on the read path (which would otherwise double the read quota this
- * app spends per page view), and rotating ADMIN_PASSWORD or SESSION_VERSION revokes
- * every outstanding cookie. The trade-off is that a single cookie cannot be revoked
- * on its own — acceptable for a single shared admin login.
- */
-async function issueSession(adminPassword) {
+export async function issueSession(adminPassword: string): Promise<string> {
   const exp = String(Date.now() + SESSION_TTL_MS);
   return `${exp}.${await hmacHex(adminPassword, `${SESSION_VERSION}.${exp}`)}`;
 }
 
-async function sessionIsValid(adminPassword, value) {
+export async function sessionIsValid(adminPassword: string, value: string): Promise<boolean> {
   if (!value) return false;
   const dot = value.indexOf(".");
   if (dot <= 0) return false;
@@ -51,7 +45,7 @@ async function sessionIsValid(adminPassword, value) {
   return timingSafeEqual(value.slice(dot + 1), expected);
 }
 
-function readCookie(request, name) {
+export function readCookie(request: Request, name: string): string {
   const header = request.headers.get("Cookie");
   if (!header) return "";
   for (const part of header.split(";")) {
@@ -62,22 +56,15 @@ function readCookie(request, name) {
   return "";
 }
 
-/**
- * Path=/api keeps the cookie off static asset requests. SameSite=Strict is what
- * stands in for a CSRF token here: the write endpoints parse the body with
- * request.json() without checking Content-Type, so a cross-site form post would
- * otherwise be accepted — Strict means no cross-site request carries the cookie,
- * while typing an /api/ URL into the address bar still does.
- */
-function sessionCookieHeader(value, maxAgeSeconds) {
+export function sessionCookieHeader(value: string, maxAgeSeconds: number): string {
   return (
     `${SESSION_COOKIE}=${value}; Max-Age=${maxAgeSeconds}; Path=/api; ` +
     `HttpOnly; Secure; SameSite=Strict`
   );
 }
 
-async function requireAuth(request, env) {
-  const adminPassword = (env.ADMIN_PASSWORD || "").trim();
+export async function requireAuth(request: Request, env: any): Promise<boolean> {
+  const adminPassword = (env?.ADMIN_PASSWORD || "").trim();
   if (!adminPassword) return false;
 
   const auth = request.headers.get("Authorization") || "";
@@ -87,18 +74,23 @@ async function requireAuth(request, env) {
   return sessionIsValid(adminPassword, readCookie(request, SESSION_COOKIE));
 }
 
-async function handleLogin(request, env) {
-  const adminPassword = (env.ADMIN_PASSWORD || "").trim();
+export async function handleLogin(request: Request, env: any): Promise<Response> {
+  const adminPassword = (env?.ADMIN_PASSWORD || "").trim();
   if (!adminPassword) return json({ error: "Unauthorized" }, 401);
 
-  let body;
+  let body: any;
   try {
     body = await request.json();
   } catch {
     return json({ error: "Invalid JSON" }, 400);
   }
 
-  const password = typeof body.password === "string" ? body.password.trim() : "";
+  const parsed = loginBodySchema.safeParse(body);
+  if (!parsed.success) {
+    return json({ error: "Unauthorized" }, 401);
+  }
+
+  const password = parsed.data.password.trim();
   if (!password || !timingSafeEqual(password, adminPassword)) {
     return json({ error: "Unauthorized" }, 401);
   }
@@ -113,7 +105,7 @@ async function handleLogin(request, env) {
   });
 }
 
-function handleLogout() {
+export function handleLogout(): Response {
   return new Response(JSON.stringify({ ok: true }), {
     status: 200,
     headers: {
@@ -121,21 +113,4 @@ function handleLogout() {
       "Set-Cookie": sessionCookieHeader("", 0),
     },
   });
-}
-
-function parseJsonOrNull(raw) {
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-async function sha256Hex(str) {
-  const buf = new TextEncoder().encode(str);
-  const hash = await crypto.subtle.digest("SHA-256", buf);
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
 }

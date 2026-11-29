@@ -1,0 +1,86 @@
+export type ProviderType = "openai" | "google" | "anthropic";
+
+export interface CustomHeader {
+  key: string;
+  value: string;
+}
+
+export interface ProviderConfig {
+  name: string;
+  provider_type: ProviderType;
+  api_base: string;
+  keys: string[];
+  models: string[];
+  custom_headers?: CustomHeader[];
+  extra_body?: string;
+  test_path?: string;
+  alias?: string;
+  disabled?: boolean;
+}
+
+export interface AppSettings {
+  providers: ProviderConfig[];
+  github_url: string;
+  discord_webhook_url: string;
+  proxy_password: string;
+  proxy_fail_threshold: number;
+  proxy_max_retries: number;
+  proxy_upstream_timeout_ms: number;
+  version: number;
+}
+
+export interface KeyStateRow {
+  id?: number;
+  fp: string;
+  api_key: string;
+  last_used_at?: number | null;
+  fail_count: number;
+  disabled: number;
+  updated_at: number;
+}
+
+export interface DeadKeyRecord {
+  id: string;
+  fp: string;
+  provider_host: string;
+  api_key: string;
+  error_code: number | null;
+  error_detail: Record<string, string> | null;
+  fail_time: number;
+}
+
+export interface InvalidGroup {
+  error_code: number;
+  error_reason: string;
+  error_detail: Record<string, string> | null;
+  api_keys: string[];
+}
+
+export interface ProviderResults {
+  fingerprint: string;
+  valid_keys: string[];
+  invalid_groups: InvalidGroup[];
+  models: string[];
+  timestamp: number;
+}
+
+export interface ProxyLogRecord {
+  id: number;
+  ts: number;
+  alias: string;
+  provider_type: string;
+  method: string;
+  path: string;
+  model: string | null;
+  stream: number;
+  status: number;
+  ttfb_ms: number | null;
+  duration_ms: number | null;
+  key_id: number | null;
+  api_key: string | null;
+  colo: string | null;
+  user_agent: string | null;
+  error: string | null;
+  req_body: string | null;
+  res_body: string | null;
+}

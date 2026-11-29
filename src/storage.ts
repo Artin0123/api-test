@@ -1,5 +1,4 @@
-// src/storage.js — verbatim section of public/_worker.js (assembled back by scripts/build-worker.mjs; order matters).
-const D1_SCHEMA = [
+export const D1_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS store (k TEXT PRIMARY KEY, v TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS key_state (" +
     "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
@@ -32,28 +31,55 @@ const D1_SCHEMA = [
     "res_body TEXT)",
 ];
 
-async function ensureSchema(db) {
-  await db.batch(D1_SCHEMA.map((sql) => db.prepare(sql)));
+export const schemaReady = new WeakMap<object, boolean | Promise<void>>();
+
+export function isSchemaReady(db: any): boolean {
+  return schemaReady.get(db) === true;
 }
 
-function storageBackendName(env) {
-  const raw = env.STORAGE_BACKEND;
+export function markSchemaReady(db: any): void {
+  schemaReady.set(db, true);
+}
+
+export async function ensureSchema(db: any): Promise<void> {
+  await db.batch(D1_SCHEMA.map((sql: string) => db.prepare(sql)));
+}
+
+export function ensureSchemaFor(db: any): Promise<void> {
+  const cur = schemaReady.get(db);
+  if (cur === true) return Promise.resolve();
+  if (cur) return cur as Promise<void>;
+  const pending = ensureSchema(db)
+    .then(() => {
+      schemaReady.set(db, true);
+    })
+    .catch((err) => {
+      // Do not memoize a transient failure: the next request should retry.
+      schemaReady.delete(db);
+      throw err;
+    });
+  schemaReady.set(db, pending);
+  return pending;
+}
+
+export function storageBackendName(env: any): string {
+  const raw = env?.STORAGE_BACKEND;
   const name = typeof raw === "string" ? raw.trim().toLowerCase() : "";
   return name || "d1";
 }
 
-function hasD1(env) {
-  return !!env.DB && typeof env.DB.prepare === "function";
+export function hasD1(env: any): boolean {
+  return !!env?.DB && typeof env.DB.prepare === "function";
 }
 
-function hasKv(env) {
-  return !!env.KV_STORE && typeof env.KV_STORE.get === "function";
+export function hasKv(env: any): boolean {
+  return !!env?.KV_STORE && typeof env.KV_STORE.get === "function";
 }
 
 /** Returns a human-readable reason when the configured backend cannot work. */
-function storageConfigError(env) {
+export function storageConfigError(env: any): string | null {
   const name = storageBackendName(env);
-  const raw = typeof env.STORAGE_BACKEND === "string" ? env.STORAGE_BACKEND.trim() : "";
+  const raw = typeof env?.STORAGE_BACKEND === "string" ? env.STORAGE_BACKEND.trim() : "";
   if (name !== "d1" && name !== "kv") {
     return `STORAGE_BACKEND=${raw} 无效；只能填 d1 或 kv`;
   }
@@ -68,12 +94,21 @@ function storageConfigError(env) {
   return null;
 }
 
-/** KV-shaped adapter over the D1 `store` table: get / put / delete / list.
- *  The rest of this file stays backend-agnostic because these are the only four
- *  operations the existing data model ever uses. */
-function d1Store(env) {
+export interface StorageAdapter {
+  get(k: string): Promise<string | null>;
+  put(k: string, v: string): Promise<void>;
+  delete(k: string): Promise<void>;
+  list?(opts?: { prefix?: string; cursor?: string | null; limit?: number }): Promise<{
+    keys: { name: string }[];
+    list_complete: boolean;
+    cursor: string | null;
+  }>;
+}
+
+/** KV-shaped adapter over the D1 `store` table: get / put / delete / list. */
+export function d1Store(env: any): StorageAdapter {
   if (!hasD1(env)) {
-    const err = new Error(
+    const err: any = new Error(
       "STORAGE_BACKEND=d1 but no D1 database is bound as DB",
     );
     err.code = "CONFIG_ERROR";
@@ -81,7 +116,7 @@ function d1Store(env) {
   }
   const db = env.DB;
   return {
-    async get(k) {
+    async get(k: string) {
       await ensureSchemaFor(db);
       const row = await db
         .prepare("SELECT v FROM store WHERE k = ?")
@@ -89,7 +124,7 @@ function d1Store(env) {
         .first();
       return row ? row.v : null;
     },
-    async put(k, v) {
+    async put(k: string, v: string) {
       await ensureSchemaFor(db);
       await db
         .prepare(
@@ -99,7 +134,7 @@ function d1Store(env) {
         .bind(k, v)
         .run();
     },
-    async delete(k) {
+    async delete(k: string) {
       await ensureSchemaFor(db);
       await db.prepare("DELETE FROM store WHERE k = ?").bind(k).run();
     },
@@ -115,7 +150,7 @@ function d1Store(env) {
         )
         .bind(prefix, prefix, prefix, cursor, cursor, n)
         .all();
-      const keys = (rows.results || []).map((r) => ({ name: r.k }));
+      const keys = (rows.results || []).map((r: any) => ({ name: r.k }));
       const complete = keys.length < n;
       return {
         keys,
@@ -126,39 +161,16 @@ function d1Store(env) {
   };
 }
 
-function kvStore(env) {
+export function kvStore(env: any): StorageAdapter {
   if (!hasKv(env)) {
-    const err = new Error("KV_STORE is not configured");
+    const err: any = new Error("KV_STORE is not configured");
     err.code = "CONFIG_ERROR";
     throw err;
   }
   return env.KV_STORE;
 }
 
-/** The one entry point every handler uses for settings / results / run-status /
- *  dead_keys. The proxy's own key_state and proxy_logs tables live in D1. */
-function store(env) {
+/** The one entry point every handler uses for settings / results / run-status / dead_keys. */
+export function store(env: any): StorageAdapter {
   return storageBackendName(env) === "d1" ? d1Store(env) : kvStore(env);
 }
-
-function parseJsonObject(raw) {
-  const parsed = parseJsonOrNull(raw);
-  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-    ? parsed
-    : null;
-}
-
-// ─── helpers ────────────────────────────────────────────────────────────────
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-function text(value, status = 200) {
-  return new Response(value, { status });
-}
-
-// ─── auth ───────────────────────────────────────────────────────────────────
