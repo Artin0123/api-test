@@ -36,7 +36,7 @@ export function SampleModal({ isOpen, onClose, model, sample }: SampleModalProps
         </button>
       }
     >
-      <div id="sample-content" class="modal-body-inner" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+      <div id="sample-content" class="modal-body-inner">
         {(thinking || hasThinking) && (
           <div class="sample-block">
             <div class="sample-block-label">Thinking</div>

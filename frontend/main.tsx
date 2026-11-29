@@ -9,6 +9,7 @@ import { LogsTab } from "./components/LogsTab";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { EditorDialog } from "./components/EditorDialog";
 import { providerFingerprint } from "../shared/utils";
+import { showProxyToast, dismissProxyToast } from "./toast";
 import type { AppSettings, ProviderConfig, DeadKeyRecord, ProxyLogRecord } from "../shared/types";
 
 export type TabKey = "config" | "results" | "deadkeys" | "proxy" | "logs";
@@ -50,106 +51,12 @@ export function App() {
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingProviderIndex, setEditingProviderIndex] = useState<number | null>(null);
   const [isRunning, setIsRunning] = useState(false);
-  const [toasts, setToasts] = useState<
-    {
-      id: string;
-      msg: string;
-      type: "ok" | "fail" | "info";
-      pending?: boolean;
-      isVisible: boolean;
-      isLeaving: boolean;
-      timer?: any;
-    }[]
-  >([]);
 
   const reqSeqRef = useRef<number>(0);
-  const toastSeqRef = useRef<number>(0);
   const isKvMode = storageBackend === "kv";
 
-  const dismissToast = (id: string) => {
-    setToasts((prev) => {
-      const target = prev.find((t) => t.id === id);
-      if (!target || target.isLeaving) return prev;
-      if (target.timer) {
-        clearTimeout(target.timer);
-      }
-      return prev.map((t) =>
-        t.id === id
-          ? { ...t, isVisible: false, isLeaving: true, timer: null }
-          : t,
-      );
-    });
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 300);
-  };
-
-  const showToast = (
-    msg: string,
-    options?:
-      | { type?: "ok" | "fail" | "info"; duration?: number; pending?: boolean }
-      | "ok"
-      | "fail"
-      | "info",
-  ): string => {
-    const opts =
-      typeof options === "string" ? { type: options } : options || {};
-    const type = opts.type || "info";
-    const pending = !!opts.pending;
-    const duration =
-      opts.duration != null
-        ? opts.duration
-        : pending
-          ? 0
-          : type === "fail"
-            ? 20000
-            : 5000;
-    const id = `toast_${++toastSeqRef.current}_${Date.now()}`;
-
-    let timer: any = null;
-    if (duration > 0) {
-      timer = setTimeout(() => {
-        dismissToast(id);
-      }, duration);
-    }
-
-    const newToast = {
-      id,
-      msg,
-      type,
-      pending,
-      isVisible: false,
-      isLeaving: false,
-      timer,
-    };
-
-    setToasts((prev) => {
-      const active = prev.filter((t) => !t.isLeaving && !t.pending);
-      if (!pending && active.length >= 3) {
-        const toDismiss = active[0];
-        if (toDismiss) {
-          dismissToast(toDismiss.id);
-        }
-      }
-      return [...prev, newToast];
-    });
-
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => {
-        setToasts((prev) =>
-          prev.map((t) => (t.id === id ? { ...t, isVisible: true } : t)),
-        );
-      });
-    } else {
-      setTimeout(() => {
-        setToasts((prev) =>
-          prev.map((t) => (t.id === id ? { ...t, isVisible: true } : t)),
-        );
-      }, 16);
-    }
-
-    return id;
-  };
+  const showToast = showProxyToast;
+  const dismissToast = dismissProxyToast;
 
 
   const toggleTheme = () => {
@@ -298,7 +205,7 @@ export function App() {
     if (res?.ok) {
       const updated = { ...next, version: res.version ?? next.version };
       setSettings(updated);
-      showToast("设定已保存");
+      showToast("设定已保存", { type: "ok" });
     } else {
       throw new Error(res?.error || "保存失败");
     }
@@ -317,7 +224,7 @@ export function App() {
     if (res?.ok) {
       const updated = { ...next, version: res.version ?? next.version };
       setSettings(updated);
-      showToast("来源配置已保存");
+      showToast("来源配置已保存", { type: "ok" });
     } else {
       throw new Error(res?.error || "保存失败");
     }
@@ -332,7 +239,7 @@ export function App() {
     if (res?.ok) {
       const updated = { ...next, version: res.version ?? next.version };
       setSettings(updated);
-      showToast("来源已删除");
+      showToast("来源已删除", { type: "ok" });
     }
   };
 
@@ -347,7 +254,7 @@ export function App() {
     if (res?.ok) {
       const updated = { ...next, version: res.version ?? next.version };
       setSettings(updated);
-      showToast(!isCurrentlyEnabled ? "已启用" : "已停用");
+      showToast(!isCurrentlyEnabled ? "已启用" : "已停用", { type: "ok" });
     }
   };
 
@@ -365,7 +272,7 @@ export function App() {
     if (res?.ok) {
       const updated = { ...next, version: res.version ?? next.version };
       setSettings(updated);
-      showToast(enable ? "已启用选中来源" : "已停用选中来源");
+      showToast(enable ? "已启用选中来源" : "已停用选中来源", { type: "ok" });
     }
   };
 
@@ -564,7 +471,9 @@ export function App() {
                 if (settings?.github_url) {
                   window.open(settings.github_url, "_blank");
                 } else {
-                  showToast("未设定 GitHub Actions URL，请至设定中配置");
+                  showToast("未设定 GitHub Actions URL，请至设定中配置", {
+                    type: "fail",
+                  });
                 }
               }}
             />
@@ -643,25 +552,7 @@ export function App() {
         onSave={handleSaveProvider}
       />
 
-      <div id="proxy-toast-root" class="proxy-toast-stack" aria-live="polite">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            class={`proxy-toast proxy-toast--${t.type} ${t.isVisible ? "is-visible" : ""} ${t.isLeaving ? "is-leaving" : ""}`}
-            role="status"
-          >
-            <span class="proxy-toast-msg">{t.msg}</span>
-            <button
-              class="proxy-toast-close"
-              type="button"
-              aria-label="关闭通知"
-              onClick={() => dismissToast(t.id)}
-            >
-              ×
-            </button>
-          </div>
-        ))}
-      </div>
+      <div id="proxy-toast-root" class="proxy-toast-stack" aria-live="polite" />
     </>
   );
 }

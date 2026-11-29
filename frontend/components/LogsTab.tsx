@@ -1,4 +1,4 @@
-import { useState, useRef } from "preact/hooks";
+import { useState } from "preact/hooks";
 import {
   maskKey,
   formatLogClock,
@@ -7,13 +7,12 @@ import {
   formatPayloadForDisplay,
   parseCutoffMs,
   proxyTimeTitle,
-  formatDateFilterInput,
 } from "../../shared/utils";
 import { Dialog } from "./Dialog";
 import { CustomSelect } from "./CustomSelect";
 import { CopyButton } from "./CopyButton";
 import { StepperPagination } from "./StepperPagination";
-import { CALENDAR_SVG } from "./Icons";
+import { DateFilterInput } from "./DateFilterInput";
 import { api } from "../api";
 import type { ProxyLogRecord, ProviderConfig } from "../../shared/types";
 
@@ -87,8 +86,6 @@ export function LogsTab({
   const [pageInput, setPageInput] = useState("1");
 
   const [selectedLog, setSelectedLog] = useState<ProxyLogRecord | null>(null);
-
-  const datePickerRef = useRef<HTMLInputElement>(null);
 
   // Distinct aliases from logs + settings providers
   const aliasSet = new Set<string>();
@@ -266,122 +263,14 @@ export function LogsTab({
           />
         </label>
 
-        <div class="field dk-filter-field--date">
-          <label class="field-label" for="logs-f-to">时间早于</label>
-          <div class="dk-date-wrap">
-            <input
-              type="text"
-              id="logs-f-to"
-              class="input-text dk-date-input"
-              inputMode="numeric"
-              maxLength={10}
-              placeholder="YYYY/MM/DD"
-              value={filterTo}
-              onKeyDown={(e) => {
-                if (
-                  e.key === "Backspace" ||
-                  e.key === "Delete" ||
-                  e.key === "Tab" ||
-                  e.key === "Enter" ||
-                  e.key === "Escape" ||
-                  e.key.startsWith("Arrow") ||
-                  e.key === "Home" ||
-                  e.key === "End"
-                ) {
-                  return;
-                }
-                if (e.ctrlKey || e.metaKey || e.altKey) {
-                  return;
-                }
-                if (/^[0-9\/-]$/.test(e.key)) {
-                  return;
-                }
-                e.preventDefault();
-              }}
-              onInput={(e: any) => {
-                if (e && e.isComposing) return;
-                const input = e.target as HTMLInputElement;
-                const raw = input.value.normalize("NFKC").replace(/[^\d\/-]/g, "");
-                const caret = input.selectionStart ?? raw.length;
-                const next = formatDateFilterInput(raw, caret, e?.inputType);
-                if (input.value !== next.value) {
-                  input.value = next.value;
-                }
-                setFilterTo(next.value);
-                setCurrentPage(1);
-                try {
-                  input.setSelectionRange(next.caret, next.caret);
-                } catch {}
-              }}
-              onCompositionEnd={(e: any) => {
-                const input = e.currentTarget as HTMLInputElement;
-                const raw = input.value.normalize("NFKC").replace(/[^\d\/-]/g, "");
-                const caret = input.selectionStart ?? raw.length;
-                const next = formatDateFilterInput(raw, caret);
-                input.value = next.value;
-                setFilterTo(next.value);
-                setCurrentPage(1);
-                try {
-                  input.setSelectionRange(next.caret, next.caret);
-                } catch {}
-              }}
-              onPaste={(e: any) => {
-                const paste = (e.clipboardData?.getData("text") || "").normalize("NFKC");
-                const cleaned = paste.replace(/[^\d\/-]/g, "");
-                if (!cleaned) {
-                  e.preventDefault();
-                }
-              }}
-              onBlur={(e: any) => {
-                const input = e.target as HTMLInputElement;
-                const raw = input.value.normalize("NFKC").replace(/[^\d\/-]/g, "");
-                const m = /^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/.exec(raw.trim());
-                if (m) {
-                  const formatted = `${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`;
-                  input.value = formatted;
-                  setFilterTo(formatted);
-                  setCurrentPage(1);
-                } else if (raw) {
-                  const next = formatDateFilterInput(raw, raw.length);
-                  input.value = next.value;
-                  setFilterTo(next.value);
-                  setCurrentPage(1);
-                }
-              }}
-            />
-            <input
-              type="date"
-              class="dk-date-picker"
-              ref={datePickerRef}
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(e) => {
-                const val = (e.target as HTMLInputElement).value;
-                if (val) {
-                  setFilterTo(val.replace(/-/g, "/"));
-                  setCurrentPage(1);
-                }
-              }}
-            />
-            <button
-              type="button"
-              class="dk-date-btn"
-              aria-label="选择日期"
-              title="选择日期"
-              onClick={() => {
-                const el = datePickerRef.current;
-                if (!el) return;
-                if ("showPicker" in el && typeof el.showPicker === "function") {
-                  el.showPicker();
-                } else {
-                  el.click();
-                }
-              }}
-            >
-              {CALENDAR_SVG}
-            </button>
-          </div>
-        </div>
+        <DateFilterInput
+          id="logs-f-to"
+          value={filterTo}
+          onChange={(val) => {
+            setFilterTo(val);
+            setCurrentPage(1);
+          }}
+        />
       </div>
 
       {filteredLogs.length === 0 ? (
@@ -566,7 +455,7 @@ export function LogsTab({
             const resFormatted = formatPayloadForDisplay(selectedLog.res_body);
 
             return (
-              <div id="logdetail-content" style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+              <div id="logdetail-content" class="logdetail-content">
                 <div class="logdetail-route-box">
                   <div class="logdetail-meta-item">
                     <span class="logdetail-meta-label">请求格式</span>

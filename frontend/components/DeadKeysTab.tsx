@@ -1,9 +1,9 @@
-import { useState, useRef } from "preact/hooks";
-import { maskKey, maskKeyMobile, formatDate, parseDateStr, truncate, formatDateFilterInput } from "../../shared/utils";
+import { useState } from "preact/hooks";
+import { maskKey, maskKeyMobile, formatDate, parseDateStr, truncate } from "../../shared/utils";
 import { Dialog } from "./Dialog";
 import { CustomSelect } from "./CustomSelect";
 import { CopyButton } from "./CopyButton";
-import { CALENDAR_SVG } from "./Icons";
+import { DateFilterInput } from "./DateFilterInput";
 import type { DeadKeyRecord } from "../../shared/types";
 
 export interface DeadKeysTabProps {
@@ -24,8 +24,6 @@ export function DeadKeysTab({
   const [filterTo, setFilterTo] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set());
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-
-  const datePickerRef = useRef<HTMLInputElement>(null);
 
   const hosts = Array.from(
     new Set(deadKeys.map((dk) => dk.provider_host).filter(Boolean)),
@@ -174,114 +172,11 @@ export function DeadKeysTab({
           />
         </label>
 
-        <div class="field dk-filter-field--date">
-          <label class="field-label" for="dk-f-to">时间早于</label>
-          <div class="dk-date-wrap">
-            <input
-              type="text"
-              id="dk-f-to"
-              class="input-text dk-date-input"
-              inputMode="numeric"
-              maxLength={10}
-              placeholder="YYYY/MM/DD"
-              value={filterTo}
-              onKeyDown={(e) => {
-                if (
-                  e.key === "Backspace" ||
-                  e.key === "Delete" ||
-                  e.key === "Tab" ||
-                  e.key === "Enter" ||
-                  e.key === "Escape" ||
-                  e.key.startsWith("Arrow") ||
-                  e.key === "Home" ||
-                  e.key === "End"
-                ) {
-                  return;
-                }
-                if (e.ctrlKey || e.metaKey || e.altKey) {
-                  return;
-                }
-                if (/^[0-9\/-]$/.test(e.key)) {
-                  return;
-                }
-                e.preventDefault();
-              }}
-              onInput={(e: any) => {
-                if (e && e.isComposing) return;
-                const input = e.target as HTMLInputElement;
-                const raw = input.value.normalize("NFKC").replace(/[^\d\/-]/g, "");
-                const caret = input.selectionStart ?? raw.length;
-                const next = formatDateFilterInput(raw, caret, e?.inputType);
-                if (input.value !== next.value) {
-                  input.value = next.value;
-                }
-                setFilterTo(next.value);
-                try {
-                  input.setSelectionRange(next.caret, next.caret);
-                } catch {}
-              }}
-              onCompositionEnd={(e: any) => {
-                const input = e.currentTarget as HTMLInputElement;
-                const raw = input.value.normalize("NFKC").replace(/[^\d\/-]/g, "");
-                const caret = input.selectionStart ?? raw.length;
-                const next = formatDateFilterInput(raw, caret);
-                input.value = next.value;
-                setFilterTo(next.value);
-                try {
-                  input.setSelectionRange(next.caret, next.caret);
-                } catch {}
-              }}
-              onPaste={(e: any) => {
-                const paste = (e.clipboardData?.getData("text") || "").normalize("NFKC");
-                const cleaned = paste.replace(/[^\d\/-]/g, "");
-                if (!cleaned) {
-                  e.preventDefault();
-                }
-              }}
-              onBlur={(e: any) => {
-                const input = e.target as HTMLInputElement;
-                const raw = input.value.normalize("NFKC").replace(/[^\d\/-]/g, "");
-                const m = /^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/.exec(raw.trim());
-                if (m) {
-                  const formatted = `${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`;
-                  input.value = formatted;
-                  setFilterTo(formatted);
-                } else if (raw) {
-                  const next = formatDateFilterInput(raw, raw.length);
-                  input.value = next.value;
-                  setFilterTo(next.value);
-                }
-              }}
-            />
-            <input
-              type="date"
-              class="dk-date-picker"
-              ref={datePickerRef}
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(e) => {
-                const val = (e.target as HTMLInputElement).value;
-                if (val) setFilterTo(val.replace(/-/g, "/"));
-              }}
-            />
-            <button
-              type="button"
-              class="dk-date-btn"
-              aria-label="选择日期"
-              title="选择日期"
-              onClick={() => {
-                const el = datePickerRef.current;
-                if (el && "showPicker" in el && typeof el.showPicker === "function") {
-                  el.showPicker();
-                } else {
-                  el?.click();
-                }
-              }}
-            >
-              {CALENDAR_SVG}
-            </button>
-          </div>
-        </div>
+        <DateFilterInput
+          id="dk-f-to"
+          value={filterTo}
+          onChange={setFilterTo}
+        />
       </div>
 
       {filtered.length === 0 ? (

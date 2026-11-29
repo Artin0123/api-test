@@ -117,7 +117,7 @@ export function SettingsDialog({
       onClose={onClose}
       title="应用设定"
       footer={
-        <div class="modal-footer-stack" style={{ width: "100%" }}>
+        <div class="modal-footer-stack">
           <div class="modal-footer-row">
             {error && (
               <span id="settings-error" class="form-error modal-footer-error" role="alert">
@@ -170,10 +170,7 @@ export function SettingsDialog({
           </button>
         </div>
         {testDiscordStatus && (
-          <span
-            class="muted"
-            style={{ fontSize: "var(--text-xs)", marginTop: "0.25rem" }}
-          >
+          <span class="form-ok">
             {testDiscordStatus}
           </span>
         )}

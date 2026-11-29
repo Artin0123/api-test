@@ -120,6 +120,13 @@
 }
 
 /* ── Log detail modal ──────────────────────────────────────────────────── */
+.logdetail-content,
+#logdetail-content {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
 .logdetail-route-box {
     display: flex;
     flex-direction: column;

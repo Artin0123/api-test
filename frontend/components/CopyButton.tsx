@@ -54,7 +54,6 @@ export function CopyButton({
       disabled={disabled}
       onClick={handleClick}
       data-copy-val={value}
-      style={{ flexShrink: 0, boxSizing: "border-box" }}
     >
       {copied ? CHECK_ICON_SVG : COPY_SVG}
     </button>

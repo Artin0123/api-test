@@ -4,7 +4,7 @@ import { CustomSelect } from "./CustomSelect";
 import { LinedTextarea } from "./LinedTextarea";
 import { Tooltip } from "./Tooltip";
 import { TRASH_SVG, SEARCH_NEXT_SVG } from "./Icons";
-import { normalizeKeys, normalizeModels } from "../../shared/utils";
+import { normalizeKeys, normalizeModels, findKeysMatches } from "../../shared/utils";
 import type { ProviderConfig, ProviderType, CustomHeader } from "../../shared/types";
 
 export interface EditorDialogProps {
@@ -19,22 +19,6 @@ const SORT_LABELS = {
   asc: "递增排序",
   desc: "递减排序",
 } as const;
-
-function findKeysMatches(value: string, query: string) {
-  const trimmed = String(query || "").trim();
-  if (!trimmed) return [];
-  const hay = String(value || "").toLowerCase();
-  const needle = trimmed.toLowerCase();
-  const matches: { start: number; end: number }[] = [];
-  let from = 0;
-  while (true) {
-    const at = hay.indexOf(needle, from);
-    if (at < 0) break;
-    matches.push({ start: at, end: at + needle.length });
-    from = at + needle.length;
-  }
-  return matches;
-}
 
 export function EditorDialog({
   isOpen,

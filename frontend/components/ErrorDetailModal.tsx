@@ -43,15 +43,15 @@ export function ErrorDetailModal({
       <div id="errdetail-content" class="errdetail-content">
         {subtitle && <p id="errdetail-subtitle" class="muted">{subtitle}</p>}
         {errorCode != null && (
-          <div class="errdetail-code" style={{ marginBottom: "1rem" }}>
+          <div class="errdetail-code">
             状态码: <strong>{errorCode}</strong>
           </div>
         )}
         {entries.length > 0 ? (
           <div class="errdetail-entries">
             {entries.map(([k, v]) => (
-              <div key={k} class="errdetail-row" style={{ marginBottom: "0.75rem" }}>
-                <div class="errdetail-key" style={{ fontWeight: 600, marginBottom: "0.25rem" }}>
+              <div key={k} class="errdetail-row">
+                <div class="errdetail-key">
                   {k}
                 </div>
                 <pre class="errdetail-val sample-pre">
@@ -62,7 +62,7 @@ export function ErrorDetailModal({
           </div>
         ) : effMessage ? (
           <div class="sample-block">
-            <div class="sample-block-label" style={{ display: "flex", justifyContent: "space-between" }}>
+            <div class="sample-block-label sample-block-label--split">
               <span>错误讯息</span>
               <CopyButton value={effMessage} title="复制错误讯息" />
             </div>

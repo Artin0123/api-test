@@ -10,6 +10,7 @@ export { Tooltip } from "./Tooltip";
 export { CustomSelect } from "./CustomSelect";
 export { LinedTextarea } from "./LinedTextarea";
 export { CopyButton } from "./CopyButton";
+export { DateFilterInput } from "./DateFilterInput";
 export { SampleModal } from "./SampleModal";
 export { ErrorDetailModal } from "./ErrorDetailModal";
 export * from "./Icons";

@@ -7,6 +7,13 @@ import {
   formatProxyTestDuration,
   formatProxyTestError,
 } from "../../shared/utils";
+import {
+  showProxyToast,
+  dismissProxyToast,
+  PROXY_TOAST_OK_MS,
+  PROXY_TOAST_FAIL_MS,
+  PROXY_TOAST_FADE_MS,
+} from "../toast";
 import { CustomSelect } from "./CustomSelect";
 import { Tooltip } from "./Tooltip";
 import { CopyButton } from "./CopyButton";
@@ -40,8 +47,8 @@ export interface ProxyTabProps {
       | "ok"
       | "fail"
       | "info",
-  ) => string;
-  onDismissToast?: (id: string) => void;
+  ) => any;
+  onDismissToast?: (toast: any) => void;
 }
 
 const PROXY_PAGE_SIZE = 9;
@@ -165,8 +172,16 @@ export function ProxyTab({
       | "fail"
       | "info",
   ) => {
-    if (!onToast) return "";
-    return onToast(msg, options);
+    if (onToast) return onToast(msg, options);
+    return showProxyToast(msg, options);
+  };
+
+  const triggerDismiss = (toast: any) => {
+    if (onDismissToast) {
+      onDismissToast(toast);
+    } else {
+      dismissProxyToast(toast);
+    }
   };
 
   const handleTestKey = async (id: number) => {
@@ -175,11 +190,14 @@ export function ProxyTab({
     if (!p) return;
     const selectedModel = currentModel.trim();
     if (!selectedModel) {
-      triggerToast("尚未设定测试模型。", { type: "fail", duration: 20000 });
+      triggerToast("尚未设定测试模型。", {
+        type: "fail",
+        duration: PROXY_TOAST_FAIL_MS,
+      });
       return;
     }
     setIsBusy(true);
-    const pendingId = triggerToast("正在测试密钥", {
+    const pendingToast = triggerToast("正在测试密钥", {
       type: "info",
       duration: 0,
       pending: true,
@@ -189,12 +207,12 @@ export function ProxyTab({
       if (res && res.ok) {
         triggerToast(`测试成功 ${formatProxyTestDuration(res.ms)}`, {
           type: "ok",
-          duration: 5000,
+          duration: PROXY_TOAST_OK_MS,
         });
       } else {
         triggerToast(`测试失败 ${formatProxyTestError(res)}`, {
           type: "fail",
-          duration: 20000,
+          duration: PROXY_TOAST_FAIL_MS,
         });
       }
       onRefresh?.();
@@ -202,11 +220,14 @@ export function ProxyTab({
     } catch (err: any) {
       triggerToast(`测试失败 ${err.message || "请求失败"}`, {
         type: "fail",
-        duration: 20000,
+        duration: PROXY_TOAST_FAIL_MS,
       });
     } finally {
-      if (pendingId && onDismissToast) {
-        setTimeout(() => onDismissToast(pendingId), 300);
+      if (pendingToast) {
+        setTimeout(
+          () => triggerDismiss(pendingToast),
+          PROXY_TOAST_FADE_MS,
+        );
       }
       setIsBusy(false);
     }
@@ -218,7 +239,10 @@ export function ProxyTab({
     if (!p) return;
     const selectedModel = currentModel.trim();
     if (!selectedModel) {
-      triggerToast("尚未设定测试模型。", { type: "fail", duration: 20000 });
+      triggerToast("尚未设定测试模型。", {
+        type: "fail",
+        duration: PROXY_TOAST_FAIL_MS,
+      });
       return;
     }
     const targetKeys = (p.keys || []).filter((k) => {
@@ -226,12 +250,15 @@ export function ProxyTab({
       return mode === "disabled" ? k.disabled : !k.disabled;
     });
     if (!targetKeys.length) {
-      triggerToast("没有符合这个条件的密钥。", { type: "info", duration: 5000 });
+      triggerToast("没有符合这个条件的密钥。", {
+        type: "info",
+        duration: PROXY_TOAST_OK_MS,
+      });
       return;
     }
 
     setIsBusy(true);
-    const pendingId = triggerToast(
+    const pendingToast = triggerToast(
       mode === "disabled" ? "正在测试无效密钥" : "正在测试有效密钥",
       { type: "info", duration: 0, pending: true },
     );
@@ -268,17 +295,20 @@ export function ProxyTab({
         `测试完成，${ok} 个成功，${fail} 个失败。`,
         {
           type: fail > 0 ? "fail" : "ok",
-          duration: fail > 0 ? 20000 : 5000,
+          duration: fail > 0 ? PROXY_TOAST_FAIL_MS : PROXY_TOAST_OK_MS,
         },
       );
     } catch (err: any) {
       triggerToast(`批量测试失败：${err.message || ""}`, {
         type: "fail",
-        duration: 20000,
+        duration: PROXY_TOAST_FAIL_MS,
       });
     } finally {
-      if (pendingId && onDismissToast) {
-        setTimeout(() => onDismissToast(pendingId), 300);
+      if (pendingToast) {
+        setTimeout(
+          () => triggerDismiss(pendingToast),
+          PROXY_TOAST_FADE_MS,
+        );
       }
       setIsBusy(false);
     }
