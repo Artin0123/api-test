@@ -7,3 +7,6 @@ export { LogsTab } from "./LogsTab";
 export { SettingsDialog } from "./SettingsDialog";
 export { Dialog } from "./Dialog";
 export { Tooltip } from "./Tooltip";
+export { CustomSelect } from "./CustomSelect";
+export { LinedTextarea } from "./LinedTextarea";
+export * from "./Icons";

@@ -1,6 +1,8 @@
 import { useState, useRef } from "preact/hooks";
-import { maskKey } from "../../shared/utils";
+import { maskKey, formatDate, parseDateStr, copyText } from "../../shared/utils";
 import { Dialog } from "./Dialog";
+import { CustomSelect } from "./CustomSelect";
+import { COPY_SVG, CALENDAR_SVG } from "./Icons";
 import type { DeadKeyRecord } from "../../shared/types";
 
 export interface DeadKeysTabProps {
@@ -8,42 +10,6 @@ export interface DeadKeysTabProps {
   onDelete: (id: string | number) => void;
   onBulkDelete: (ids: (string | number)[]) => void;
 }
-
-const COPY_SVG = (
-  <svg
-    viewBox="0 0 24 24"
-    width="14"
-    height="14"
-    stroke="currentColor"
-    stroke-width="2"
-    fill="none"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-  </svg>
-);
-
-const CALENDAR_SVG = (
-  <svg
-    viewBox="0 0 24 24"
-    width="15"
-    height="15"
-    stroke="currentColor"
-    stroke-width="2"
-    fill="none"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-    <line x1="16" y1="2" x2="16" y2="6" />
-    <line x1="8" y1="2" x2="8" y2="6" />
-    <line x1="3" y1="10" x2="21" y2="10" />
-  </svg>
-);
 
 export function DeadKeysTab({
   deadKeys,
@@ -71,14 +37,6 @@ export function DeadKeysTab({
         .filter(Boolean),
     ),
   );
-
-  const parseDateStr = (raw?: string | number): string => {
-    if (!raw) return "";
-    const s = String(raw).trim();
-    const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(s);
-    if (!m) return "";
-    return `${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`;
-  };
 
   const filtered = deadKeys.filter((dk) => {
     if (filterHost && dk.provider_host !== filterHost) return false;
@@ -130,32 +88,6 @@ export function DeadKeysTab({
     setSelectMode(false);
   };
 
-  const copy = (val: string) => {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(val);
-    }
-  };
-
-  const formatDate = (val?: string | number) => {
-    if (!val) return "-";
-    const s = String(val).trim();
-    if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(s)) {
-      return s
-        .replace(/-/g, "/")
-        .replace("T", " ")
-        .replace(/\.\d+Z?$/, "")
-        .replace(/Z$/, "");
-    }
-    try {
-      const d = new Date(val);
-      if (Number.isNaN(d.getTime())) return s;
-      const pad = (n: number) => String(n).padStart(2, "0");
-      return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-    } catch {
-      return s;
-    }
-  };
-
   const errorMessageOf = (dk: DeadKeyRecord) => {
     if (dk.error_message) return dk.error_message;
     if (typeof dk.error_detail === "string") return dk.error_detail;
@@ -176,6 +108,16 @@ export function DeadKeysTab({
     bulkBtnText = selectedIds.size > 0 ? "确认删除" : "取消删除";
   }
 
+  const hostOptions = [
+    { value: "", label: "全部" },
+    ...hosts.map((h) => ({ value: h, label: h })),
+  ];
+
+  const codeOptions = [
+    { value: "", label: "全部" },
+    ...codes.map((c) => ({ value: c, label: c })),
+  ];
+
   return (
     <section class="tab-panel active" id="tab-deadkeys">
       <div class="panel-head">
@@ -189,9 +131,7 @@ export function DeadKeysTab({
           <button
             id="dk-bulk-del-btn"
             type="button"
-            class="btn btn-danger-solid"
-            aria-pressed={selectMode ? "true" : "false"}
-            disabled={filtered.length === 0 && !selectMode}
+            class="btn btn-danger-solid btn-sm"
             onClick={handleHeaderBtnClick}
           >
             {bulkBtnText}
@@ -202,40 +142,22 @@ export function DeadKeysTab({
       <div id="dk-filter-panel" class="dk-filter-panel">
         <label class="field dk-filter-field--host">
           <span class="field-label">供应商</span>
-          <select
+          <CustomSelect
             id="dk-f-host"
-            class="input-select"
             value={filterHost}
-            onChange={(e) =>
-              setFilterHost((e.target as HTMLSelectElement).value)
-            }
-          >
-            <option value="">全部</option>
-            {hosts.map((h) => (
-              <option key={h} value={h}>
-                {h}
-              </option>
-            ))}
-          </select>
+            options={hostOptions}
+            onChange={(h) => setFilterHost(h)}
+          />
         </label>
 
         <label class="field dk-filter-field--code">
           <span class="field-label">状态码</span>
-          <select
+          <CustomSelect
             id="dk-f-code"
-            class="input-select"
             value={filterCode}
-            onChange={(e) =>
-              setFilterCode((e.target as HTMLSelectElement).value)
-            }
-          >
-            <option value="">全部</option>
-            {codes.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+            options={codeOptions}
+            onChange={(c) => setFilterCode(c)}
+          />
         </label>
 
         <label class="field dk-filter-field--key">
@@ -289,10 +211,12 @@ export function DeadKeysTab({
               aria-label="选择日期"
               title="选择日期"
               onClick={() => {
-                try {
-                  datePickerRef.current?.showPicker?.();
-                } catch {
-                  datePickerRef.current?.focus();
+                const el = datePickerRef.current;
+                if (!el) return;
+                if ("showPicker" in el && typeof el.showPicker === "function") {
+                  el.showPicker();
+                } else {
+                  el.click();
                 }
               }}
             >
@@ -304,9 +228,7 @@ export function DeadKeysTab({
 
       {filtered.length === 0 ? (
         <div id="dk-empty" class="state-card">
-          {deadKeys.length
-            ? "没有符合筛选条件的记录。"
-            : "尚无失效密钥记录。"}
+          尚无失效的密钥记录。
         </div>
       ) : (
         <div id="dk-table-wrap" class="table-scroll">
@@ -379,7 +301,7 @@ export function DeadKeysTab({
                           class="btn btn-ghost btn-xs btn-icon copy-btn"
                           title="复制 KEY"
                           aria-label="复制 KEY"
-                          onClick={() => copy(dk.api_key)}
+                          onClick={() => copyText(dk.api_key)}
                         >
                           {COPY_SVG}
                         </button>
@@ -428,7 +350,7 @@ export function DeadKeysTab({
         <Dialog
           isOpen={true}
           onClose={() => setViewingMsg(null)}
-          title="错误讯息详情"
+          title="错误详情"
           footer={
             <button
               type="button"
@@ -445,25 +367,23 @@ export function DeadKeysTab({
         </Dialog>
       )}
 
-      {/* Dead key bulk-delete confirmation modal */}
       {isConfirmOpen && (
         <Dialog
           id="dkconfirm-overlay"
           isOpen={true}
           onClose={() => setIsConfirmOpen(false)}
-          title="确认删除"
+          title="确认批量删除"
           footer={
             <>
               <button
-                id="dkconfirm-ok-btn"
+                id="dkconfirm-del-btn"
                 type="button"
-                class="btn btn-danger-solid"
+                class="btn btn-danger"
                 onClick={handleConfirmDelete}
               >
-                确认删除
+                确认删除（{selectedIds.size} 笔）
               </button>
               <button
-                id="dkconfirm-cancel-btn"
                 type="button"
                 class="btn btn-ghost"
                 onClick={() => setIsConfirmOpen(false)}
@@ -473,17 +393,36 @@ export function DeadKeysTab({
             </>
           }
         >
-          <p class="dk-confirm-msg">
-            确定删除以下 {selectedRecords.length} 笔失效密钥？此操作无法复原。
-          </p>
-          <ul class="dk-confirm-list">
-            {selectedRecords.map((r) => (
-              <li key={r.id}>
-                <span class="dk-confirm-key">{maskKey(r.api_key)}</span>
-                <span class="dk-confirm-host">{r.provider_host}</span>
-              </li>
+          <p>确定要删除选取的 {selectedIds.size} 个失效 Key 记录吗？此操作无法还原。</p>
+          <div
+            class="dkconfirm-list"
+            style={{
+              maxHeight: "15rem",
+              overflowY: "auto",
+              marginTop: "0.75rem",
+              padding: "0.5rem",
+              background: "var(--bg)",
+              border: "1px solid var(--border)",
+              borderRadius: "var(--radius-sm)",
+            }}
+          >
+            {selectedRecords.map((dk) => (
+              <div
+                key={dk.id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  padding: "0.25rem 0",
+                  fontSize: "var(--text-xs)",
+                  fontFamily: "var(--mono)",
+                  borderBottom: "1px solid var(--border)",
+                }}
+              >
+                <span>{dk.provider_host}</span>
+                <span>{maskKey(dk.api_key)}</span>
+              </div>
             ))}
-          </ul>
+          </div>
         </Dialog>
       )}
     </section>

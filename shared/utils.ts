@@ -159,3 +159,98 @@ export function providerFormatLabel(p: any, hostFallback = ""): string {
   const type = p?.provider_type ? String(p.provider_type) : "";
   return type ? `${name} (${type})` : name;
 }
+
+export function formatDate(val?: string | number | null): string {
+  if (!val) return "-";
+  const s = String(val).trim();
+  if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(s)) {
+    if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:[ T]00:00:00(?:\.000)?Z?)?$/.test(s)) {
+      return s.slice(0, 10).replace(/-/g, "/");
+    }
+    return s
+      .replace(/-/g, "/")
+      .replace("T", " ")
+      .replace(/\.\d+Z?$/, "")
+      .replace(/Z$/, "");
+  }
+  try {
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return s;
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
+  } catch {
+    return s;
+  }
+}
+
+export function formatLogClock(ts?: number | string | null): string {
+  const n = Number(ts);
+  if (!Number.isFinite(n)) return "-";
+  const d = new Date(n);
+  if (Number.isNaN(d.getTime())) return "-";
+  const pad = (v: number) => String(v).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+export function formatFullTime(ts?: number | string | null): string {
+  const n = Number(ts);
+  if (!Number.isFinite(n)) return "";
+  const d = new Date(n);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (v: number) => String(v).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+export function formatLogLatency(ms?: number | null): string {
+  if (ms == null) return "-";
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n < 0) return "-";
+  if (n < 1000) return `${Math.round(n)}ms`;
+  return `${(n / 1000).toFixed(2).replace(/\.?0+$/, "")}s`;
+}
+
+export function formatPayloadForDisplay(raw?: string | null | object): string {
+  if (raw == null || raw === "") return "";
+  if (typeof raw === "object") {
+    try {
+      return JSON.stringify(raw, null, 2);
+    } catch {
+      return String(raw);
+    }
+  }
+  const str = String(raw).trim();
+  if (str.startsWith("{") || str.startsWith("[")) {
+    try {
+      return JSON.stringify(JSON.parse(str), null, 2);
+    } catch {
+      return str;
+    }
+  }
+  return str;
+}
+
+export function parseCutoffMs(dateStr: string): number | null {
+  if (!dateStr) return null;
+  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(dateStr.trim());
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  return new Date(y, mo - 1, d, 23, 59, 59, 999).getTime();
+}
+
+export function parseDateStr(raw?: string | number | null): string {
+  if (!raw) return "";
+  const s = String(raw).trim();
+  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(s);
+  if (!m) return "";
+  return `${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`;
+}
+
+export function copyText(val: string): void {
+  if (!val) return;
+  if (typeof navigator !== "undefined" && navigator.clipboard) {
+    navigator.clipboard.writeText(val);
+  }
+}
+

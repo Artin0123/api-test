@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
+import { INFO_ICON_SVG } from "./Icons";
 
 export interface TooltipProps {
   content: ComponentChildren;
@@ -21,7 +22,7 @@ export function Tooltip({ content, children, className = "" }: TooltipProps) {
       role="button"
       aria-label="Info"
     >
-      {children || "ℹ️"}
+      {children || INFO_ICON_SVG}
       <span
         class={`info-tooltip ${isOpen ? "is-open" : ""}`}
         role="tooltip"

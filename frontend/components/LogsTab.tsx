@@ -1,6 +1,16 @@
 import { useState, useRef, useEffect } from "preact/hooks";
-import { maskKey } from "../../shared/utils";
+import {
+  maskKey,
+  formatLogClock,
+  formatFullTime,
+  formatLogLatency,
+  formatPayloadForDisplay,
+  parseCutoffMs,
+  copyText,
+} from "../../shared/utils";
 import { Dialog } from "./Dialog";
+import { CustomSelect } from "./CustomSelect";
+import { COPY_SVG, CALENDAR_SVG, PAGE_PREV_SVG, PAGE_NEXT_SVG } from "./Icons";
 import { api } from "../api";
 import type { ProxyLogRecord, ProviderConfig } from "../../shared/types";
 
@@ -13,130 +23,6 @@ export interface LogsTabProps {
 }
 
 const LOGS_PAGE_SIZE = 20;
-
-const COPY_SVG = (
-  <svg
-    viewBox="0 0 24 24"
-    width="14"
-    height="14"
-    stroke="currentColor"
-    stroke-width="2"
-    fill="none"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-  </svg>
-);
-
-const CALENDAR_SVG = (
-  <svg
-    viewBox="0 0 24 24"
-    width="15"
-    height="15"
-    stroke="currentColor"
-    stroke-width="2"
-    fill="none"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-    <line x1="16" y1="2" x2="16" y2="6" />
-    <line x1="8" y1="2" x2="8" y2="6" />
-    <line x1="3" y1="10" x2="21" y2="10" />
-  </svg>
-);
-
-const PAGE_PREV_SVG = (
-  <svg
-    viewBox="0 0 24 24"
-    width="16"
-    height="16"
-    stroke="currentColor"
-    stroke-width="2"
-    fill="none"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <polyline points="15 18 9 12 15 6" />
-  </svg>
-);
-
-const PAGE_NEXT_SVG = (
-  <svg
-    viewBox="0 0 24 24"
-    width="16"
-    height="16"
-    stroke="currentColor"
-    stroke-width="2"
-    fill="none"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <polyline points="9 18 15 12 9 6" />
-  </svg>
-);
-
-function formatLogClock(ts?: number | string): string {
-  const n = Number(ts);
-  if (!Number.isFinite(n)) return "-";
-  const d = new Date(n);
-  if (Number.isNaN(d.getTime())) return "-";
-  const pad = (v: number) => String(v).padStart(2, "0");
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-
-function formatFullTime(ts?: number | string): string {
-  const n = Number(ts);
-  if (!Number.isFinite(n)) return "";
-  const d = new Date(n);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (v: number) => String(v).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-
-function formatLogLatency(ms?: number | null): string {
-  if (ms == null) return "-";
-  const n = Number(ms);
-  if (!Number.isFinite(n) || n < 0) return "-";
-  if (n < 1000) return `${Math.round(n)}ms`;
-  return `${(n / 1000).toFixed(2).replace(/\.?0+$/, "")}s`;
-}
-
-function formatPayloadForDisplay(raw?: string | null | object): string {
-  if (raw == null || raw === "") return "";
-  if (typeof raw === "object") {
-    try {
-      return JSON.stringify(raw, null, 2);
-    } catch {
-      return String(raw);
-    }
-  }
-  const str = String(raw).trim();
-  if (str.startsWith("{") || str.startsWith("[")) {
-    try {
-      return JSON.stringify(JSON.parse(str), null, 2);
-    } catch {
-      return str;
-    }
-  }
-  return str;
-}
-
-function parseCutoffMs(dateStr: string): number | null {
-  if (!dateStr) return null;
-  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(dateStr.trim());
-  if (!m) return null;
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const d = Number(m[3]);
-  return new Date(y, mo - 1, d, 23, 59, 59, 999).getTime();
-}
 
 function resolveLogUpstreamUrl(
   log: ProxyLogRecord,
@@ -292,16 +178,8 @@ export function LogsTab({
     }
   };
 
-  const copy = (val: string) => {
-    if (!val) return;
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(val);
-    }
-  };
-
   const openLogDetail = async (log: ProxyLogRecord) => {
     setSelectedLog(log);
-    // If request and response bodies are already available, no need to re-fetch
     if (log.req_body !== undefined || log.res_body !== undefined) {
       return;
     }
@@ -323,6 +201,18 @@ export function LogsTab({
     currentPage * LOGS_PAGE_SIZE,
   );
 
+  const aliasOptions = [
+    { value: "", label: "全部" },
+    ...aliases.map((a) => ({ value: a, label: a })),
+  ];
+
+  const statusOptions = [
+    { value: "", label: "全部" },
+    { value: "ok", label: "成功" },
+    { value: "fail", label: "失败" },
+    ...statusCodes.map((c) => ({ value: c, label: c })),
+  ];
+
   return (
     <section class="tab-panel active" id="tab-logs">
       <div class="panel-head">
@@ -337,42 +227,22 @@ export function LogsTab({
       <div id="logs-filter-panel" class="dk-filter-panel logs-filter-panel">
         <label class="field logs-filter-field--alias">
           <span class="field-label">供应商</span>
-          <select
+          <CustomSelect
             id="logs-f-alias"
-            class="input-select"
             value={filterAlias}
-            onChange={(e) =>
-              setFilterAlias((e.target as HTMLSelectElement).value)
-            }
-          >
-            <option value="">全部</option>
-            {aliases.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </select>
+            options={aliasOptions}
+            onChange={(a) => setFilterAlias(a)}
+          />
         </label>
 
         <label class="field logs-filter-field--status">
           <span class="field-label">状态码</span>
-          <select
+          <CustomSelect
             id="logs-f-status"
-            class="input-select"
             value={filterStatus}
-            onChange={(e) =>
-              setFilterStatus((e.target as HTMLSelectElement).value)
-            }
-          >
-            <option value="">全部</option>
-            <option value="ok">成功</option>
-            <option value="fail">失败</option>
-            {statusCodes.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+            options={statusOptions}
+            onChange={(s) => setFilterStatus(s)}
+          />
         </label>
 
         <label class="field logs-filter-field--key">
@@ -519,7 +389,10 @@ export function LogsTab({
                     : "-";
                   const durText = formatLogLatency(dur);
                   const latencyTitle = `TTFB: ${ttfbText} · 总耗时: ${durText}`;
-                  const isStream = log.stream === 1 || log.stream === true || log.is_stream === true;
+                  const isStream =
+                    log.stream === 1 ||
+                    log.stream === true ||
+                    log.is_stream === true;
 
                   return (
                     <tr key={log.id}>
@@ -560,7 +433,7 @@ export function LogsTab({
                                 class="btn btn-ghost btn-xs btn-icon copy-btn"
                                 title="复制 KEY"
                                 aria-label="复制 KEY"
-                                onClick={() => copy(plainKey)}
+                                onClick={() => copyText(plainKey)}
                               >
                                 {COPY_SVG}
                               </button>
@@ -726,7 +599,7 @@ export function LogsTab({
                           class="btn btn-ghost btn-xs btn-icon copy-btn"
                           title="复制 KEY"
                           aria-label="复制 KEY"
-                          onClick={() => copy(plainKey)}
+                          onClick={() => copyText(plainKey)}
                         >
                           {COPY_SVG}
                         </button>

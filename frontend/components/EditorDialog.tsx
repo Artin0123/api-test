@@ -1,55 +1,17 @@
 import { useState, useEffect } from "preact/hooks";
 import { Dialog } from "./Dialog";
+import { CustomSelect } from "./CustomSelect";
+import { LinedTextarea } from "./LinedTextarea";
+import { Tooltip } from "./Tooltip";
+import { TRASH_SVG } from "./Icons";
 import { normalizeKeys, normalizeModels } from "../../shared/utils";
 import type { ProviderConfig, ProviderType, CustomHeader } from "../../shared/types";
-import type { ComponentChildren } from "preact";
 
 export interface EditorDialogProps {
   isOpen: boolean;
   onClose: () => void;
   provider: ProviderConfig | null;
   onSave: (p: ProviderConfig) => Promise<any>;
-}
-
-const TRASH_SVG = (
-  <svg
-    viewBox="0 0 24 24"
-    width="15"
-    height="15"
-    stroke="currentColor"
-    stroke-width="2"
-    fill="none"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <polyline points="3 6 5 6 21 6" />
-    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-    <line x1="10" y1="11" x2="10" y2="17" />
-    <line x1="14" y1="11" x2="14" y2="17" />
-  </svg>
-);
-
-function InfoIcon({ tooltip }: { tooltip: ComponentChildren }) {
-  return (
-    <span class="info-icon" tabIndex={0}>
-      <svg
-        viewBox="0 0 24 24"
-        width="14"
-        height="14"
-        stroke="currentColor"
-        stroke-width="2"
-        fill="none"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <circle cx="12" cy="12" r="10" />
-        <line x1="12" y1="16" x2="12" y2="12" />
-        <line x1="12" y1="8" x2="12.01" y2="8" />
-      </svg>
-      <span class="info-tooltip">{tooltip}</span>
-    </span>
-  );
 }
 
 export function EditorDialog({
@@ -68,6 +30,8 @@ export function EditorDialog({
   const [customHeaders, setCustomHeaders] = useState<CustomHeader[]>([]);
   const [maxConcurrency, setMaxConcurrency] = useState<string>("");
   const [keysSearch, setKeysSearch] = useState("");
+  const [extraBodyStatus, setExtraBodyStatus] = useState<string>("");
+  const [extraBodyStatusType, setExtraBodyStatusType] = useState<"ok" | "err">("ok");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -93,89 +57,116 @@ export function EditorDialog({
       setExtraBody(provider.extra_body || "");
       setCustomHeaders(
         Array.isArray(provider.custom_headers)
-          ? provider.custom_headers.map((h) => ({ ...h }))
-          : [],
+          ? provider.custom_headers
+          : typeof provider.custom_headers === "object" && provider.custom_headers
+            ? Object.entries(provider.custom_headers).map(([key, value]) => ({
+                key,
+                value: String(value),
+              }))
+            : [],
       );
       setMaxConcurrency(
-        provider.max_concurrency != null
-          ? String(provider.max_concurrency)
-          : "",
+        provider.max_concurrency != null ? String(provider.max_concurrency) : "",
       );
     } else {
       setProviderType("openai");
-      setApiBase("");
-      setTestPath("");
+      setApiBase("https://api.openai.com");
+      setTestPath("/v1/chat/completions");
       setKeysText("");
-      setModelsText("");
-      setAlias("");
+      setModelsText("gpt-4o\ngpt-4.1\ngpt-4.1-mini");
+      setAlias("openai");
       setExtraBody("");
       setCustomHeaders([]);
-      setMaxConcurrency("");
+      setMaxConcurrency("2");
     }
     setKeysSearch("");
+    setExtraBodyStatus("");
     setError(null);
   }, [provider, isOpen]);
 
-  const handleTypeChange = (newType: ProviderType) => {
-    setProviderType(newType);
-    if (newType === "google") {
-      setTestPath("");
-    } else if (!testPath) {
-      setTestPath(newType === "anthropic" ? "/v1/messages" : "/v1/chat/completions");
+  const handleTypeChange = (type: ProviderType) => {
+    setProviderType(type);
+    if (!provider) {
+      if (type === "google") {
+        setApiBase("https://generativelanguage.googleapis.com");
+        setTestPath("");
+        setAlias("google");
+        setModelsText("gemini-2.5-flash\ngemini-2.5-pro");
+      } else if (type === "anthropic") {
+        setApiBase("https://api.anthropic.com");
+        setTestPath("/v1/messages");
+        setAlias("anthropic");
+        setModelsText("claude-sonnet-4-20250514");
+      } else {
+        setApiBase("https://api.openai.com");
+        setTestPath("/v1/chat/completions");
+        setAlias("openai");
+        setModelsText("gpt-4o\ngpt-4.1\ngpt-4.1-mini");
+      }
+    }
+  };
+
+  const handleExtraBodyBlur = () => {
+    const trimmed = extraBody.trim();
+    if (!trimmed) {
+      setExtraBodyStatus("");
+      return;
+    }
+    try {
+      const parsed = JSON.parse(trimmed);
+      setExtraBody(JSON.stringify(parsed, null, 2));
+      setExtraBodyStatus("JSON 格式正确");
+      setExtraBodyStatusType("ok");
+    } catch {
+      setExtraBodyStatus("JSON 语法错误");
+      setExtraBodyStatusType("err");
     }
   };
 
   const handleSortKeys = () => {
     const lines = keysText
       .split("\n")
-      .map((l) => l.trim())
+      .map((k) => k.trim())
       .filter(Boolean);
-    const sorted = [...new Set(lines)].sort();
-    setKeysText(sorted.join("\n"));
+    lines.sort((a, b) => a.localeCompare(b));
+    setKeysText(lines.join("\n"));
   };
 
   const handleExportKeys = () => {
-    if (!keysText.trim()) return;
-    const blob = new Blob([keysText], { type: "text/plain" });
+    const blob = new Blob([keysText], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${alias.trim() || providerType}-keys.txt`;
+    a.download = `${alias.trim() || providerType}_keys.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const searchMatches = keysSearch.trim()
-    ? keysText.split("\n").filter((l) => l.includes(keysSearch.trim())).length
+    ? keysText
+        .split("\n")
+        .filter((k) =>
+          k.toLowerCase().includes(keysSearch.trim().toLowerCase()),
+        ).length
     : 0;
 
   const handleAddHeader = () => {
     setCustomHeaders([...customHeaders, { key: "", value: "" }]);
   };
 
-  const handleRemoveHeader = (idx: number) => {
-    setCustomHeaders(customHeaders.filter((_, i) => i !== idx));
-  };
-
   const handleHeaderChange = (
-    idx: number,
+    index: number,
     field: "key" | "value",
     val: string,
   ) => {
     const next = [...customHeaders];
-    next[idx][field] = val;
+    next[index] = { ...next[index], [field]: val };
     setCustomHeaders(next);
   };
 
-  let extraBodyStatus = "";
-  if (extraBody.trim()) {
-    try {
-      JSON.parse(extraBody.trim());
-      extraBodyStatus = "JSON 格式正确";
-    } catch {
-      extraBodyStatus = "JSON 语法错误";
-    }
-  }
+  const handleRemoveHeader = (index: number) => {
+    setCustomHeaders(customHeaders.filter((_, i) => i !== index));
+  };
 
   const handleSave = async () => {
     setError(null);
@@ -183,7 +174,6 @@ export function EditorDialog({
       setError("请填写 API Base URL");
       return;
     }
-
     if (providerType !== "google" && !testPath.trim()) {
       setError("请填写测试路径");
       return;
@@ -191,7 +181,7 @@ export function EditorDialog({
 
     const normKeys = normalizeKeys(keysText);
     if (!normKeys) {
-      setError("请至少填写一支 API Key");
+      setError("请至少填写一个 API Key");
       return;
     }
 
@@ -275,8 +265,8 @@ export function EditorDialog({
           <span class="field-label-title">
             接口格式<span class="field-required" aria-hidden="true">*</span>
           </span>
-          <InfoIcon
-            tooltip={
+          <Tooltip
+            content={
               <>
                 OpenAI / Anthropic 需填写「测试路径」；Google 自动补全{" "}
                 <code>/v1beta/models/{`{model}`}:generateContent</code>
@@ -284,19 +274,15 @@ export function EditorDialog({
             }
           />
         </span>
-        <select
+        <CustomSelect
           id="ed-provider-type"
-          class="input-select"
-          aria-required="true"
           value={providerType}
-          onChange={(e) =>
-            handleTypeChange((e.target as HTMLSelectElement).value as ProviderType)
-          }
+          onChange={(v) => handleTypeChange(v as ProviderType)}
         >
           <option value="openai">openai</option>
           <option value="google">google</option>
           <option value="anthropic">anthropic</option>
-        </select>
+        </CustomSelect>
       </label>
 
       <label class="field">
@@ -319,7 +305,7 @@ export function EditorDialog({
       <label class="field">
         <span class="field-label">
           转发别名
-          <InfoIcon tooltip="小写英文、数字与连字号；留空表示不转发" />
+          <Tooltip content="小写英文、数字与连字号；留空表示不转发" />
         </span>
         <input
           type="text"
@@ -362,7 +348,7 @@ export function EditorDialog({
           <span class="field-label-title">
             API Keys<span class="field-required" aria-hidden="true">*</span>
           </span>
-          <InfoIcon tooltip="一行一个" />
+          <Tooltip content="一行一个" />
         </label>
         <div class="keys-toolbar">
           <div class="keys-search-wrap">
@@ -402,17 +388,14 @@ export function EditorDialog({
             导出
           </button>
         </div>
-        <textarea
+        <LinedTextarea
           id="ed-keys"
-          class="input-textarea lined-textarea font-mono"
-          spellcheck={false}
-          rows={5}
+          editorClassName="modal-editor-box keys-editor"
+          className="font-mono"
           placeholder={"sk-xxxxxxxxxxxxxxxx\nsk-yyyyyyyyyyyyyyyy"}
-          aria-required="true"
+          ariaRequired={true}
           value={keysText}
-          onInput={(e) =>
-            setKeysText((e.target as HTMLTextAreaElement).value)
-          }
+          onInput={(e: any) => setKeysText((e.target as HTMLTextAreaElement).value)}
         />
       </div>
 
@@ -421,64 +404,65 @@ export function EditorDialog({
           <span class="field-label-title">
             模型<span class="field-required" aria-hidden="true">*</span>
           </span>
-          <InfoIcon tooltip="一行一个或逗号分隔，保存时会自动转为一行一个" />
+          <Tooltip content="一行一个或逗号分隔，保存时会自动转为一行一个" />
         </span>
-        <textarea
+        <LinedTextarea
           id="ed-models"
-          class="input-textarea lined-textarea font-mono"
-          spellcheck={false}
-          rows={3}
+          editorClassName="lined-editor--wrap modal-editor-box"
+          className="font-mono"
           placeholder={"gpt-4o\ngpt-4.1\ngpt-4.1-mini"}
-          aria-required="true"
+          ariaRequired={true}
           value={modelsText}
-          onInput={(e) =>
-            setModelsText((e.target as HTMLTextAreaElement).value)
-          }
+          onInput={(e: any) => setModelsText((e.target as HTMLTextAreaElement).value)}
         />
       </label>
 
       <label class="field">
         <span class="field-label">
           额外请求体
-          <InfoIcon tooltip="选填，键直接覆盖请求体同名键" />
+          <Tooltip content="选填，键直接覆盖请求体同名键" />
           {extraBodyStatus && (
-            <span id="ed-extra-body-status" class="json-status">
+            <span
+              id="ed-extra-body-status"
+              class={`json-status ${extraBodyStatusType === "err" ? "json-status--error" : "json-status--ok"}`}
+              style={{
+                color: extraBodyStatusType === "err" ? "var(--fail)" : "var(--ok)",
+                marginLeft: "auto",
+                fontSize: "var(--text-xs)",
+              }}
+            >
               {extraBodyStatus}
             </span>
           )}
         </span>
-        <textarea
+        <LinedTextarea
           id="ed-extra-body"
-          class="input-textarea lined-textarea font-mono"
-          spellcheck={false}
-          rows={2}
+          editorClassName="lined-editor--wrap modal-editor-box modal-editor-box--sm"
+          className="font-mono"
           placeholder='{"temperature": 0.7, "enable_thinking": true}'
           value={extraBody}
-          onInput={(e) =>
-            setExtraBody((e.target as HTMLTextAreaElement).value)
-          }
+          onInput={(e: any) => setExtraBody((e.target as HTMLTextAreaElement).value)}
+          onBlur={handleExtraBodyBlur}
         />
       </label>
 
       <div class="field">
         <span class="field-label">
           请求头
-          <InfoIcon tooltip="选填，附加的请求头" />
+          <Tooltip content="选填，附加的请求头" />
         </span>
         <div id="ed-headers-container" class="custom-headers-container">
-          {customHeaders.map((hdr, hIdx) => (
-            <div key={hIdx} class="custom-header-row">
+          {customHeaders.map((header, idx) => (
+            <div key={idx} class="custom-header-row" style={{ display: "flex", gap: "0.5rem", marginBottom: "0.5rem" }}>
               <input
                 type="text"
-                class="input-text"
-                autocomplete="off"
-                spellcheck={false}
-                placeholder="X-Custom-Auth"
-                aria-label="请求头名称"
-                value={hdr.key}
+                class="input-text font-mono"
+                placeholder="Header Name"
+                style={{ flex: 1 }}
+                value={header.key}
                 onInput={(e) =>
                   handleHeaderChange(
-                    hIdx,
+                    idx,
                     "key",
                     (e.target as HTMLInputElement).value,
                   )
@@ -486,15 +470,13 @@ export function EditorDialog({
               />
               <input
                 type="text"
-                class="input-text"
-                autocomplete="off"
-                spellcheck={false}
-                aria-label="请求头值"
-                placeholder="header value"
-                value={hdr.value}
+                class="input-text font-mono"
+                placeholder="Header Value"
+                style={{ flex: 1 }}
+                value={header.value}
                 onInput={(e) =>
                   handleHeaderChange(
-                    hIdx,
+                    idx,
                     "value",
                     (e.target as HTMLInputElement).value,
                   )
@@ -502,10 +484,9 @@ export function EditorDialog({
               />
               <button
                 type="button"
-                class="btn btn-danger-icon"
-                title="删除"
-                aria-label="删除此请求头"
-                onClick={() => handleRemoveHeader(hIdx)}
+                class="btn btn-ghost btn-xs btn-icon"
+                title="删除请求头"
+                onClick={() => handleRemoveHeader(idx)}
               >
                 {TRASH_SVG}
               </button>
@@ -525,12 +506,12 @@ export function EditorDialog({
       <label class="field">
         <span class="field-label">
           最大并发
-          <InfoIcon tooltip="选填，正整数，覆盖全局预设值（脚本默认: 2）" />
+          <Tooltip content="选填，批量测试时的最大并发数（1-200），预设 2" />
         </span>
         <input
           type="number"
           id="ed-max-concurrency"
-          class="input-text input-concurrency"
+          class="input-text"
           placeholder="2"
           min="1"
           max="200"
