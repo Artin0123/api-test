@@ -1,9 +1,9 @@
-import { useState, useEffect } from "preact/hooks";
+import { useState, useEffect, useRef } from "preact/hooks";
 import { Dialog } from "./Dialog";
 import { CustomSelect } from "./CustomSelect";
 import { LinedTextarea } from "./LinedTextarea";
 import { Tooltip } from "./Tooltip";
-import { TRASH_SVG } from "./Icons";
+import { TRASH_SVG, SEARCH_NEXT_SVG } from "./Icons";
 import { normalizeKeys, normalizeModels } from "../../shared/utils";
 import type { ProviderConfig, ProviderType, CustomHeader } from "../../shared/types";
 
@@ -13,6 +13,12 @@ export interface EditorDialogProps {
   provider: ProviderConfig | null;
   onSave: (p: ProviderConfig) => Promise<any>;
 }
+
+const SORT_LABELS = {
+  none: "预设排序",
+  asc: "递增排序",
+  desc: "递减排序",
+} as const;
 
 export function EditorDialog({
   isOpen,
@@ -30,22 +36,28 @@ export function EditorDialog({
   const [customHeaders, setCustomHeaders] = useState<CustomHeader[]>([]);
   const [maxConcurrency, setMaxConcurrency] = useState<string>("");
   const [keysSearch, setKeysSearch] = useState("");
+  const [searchMatchIndex, setSearchMatchIndex] = useState(0);
+  const [sortMode, setSortMode] = useState<"none" | "asc" | "desc">("none");
+  const [originKeysText, setOriginKeysText] = useState("");
   const [extraBodyStatus, setExtraBodyStatus] = useState<string>("");
   const [extraBodyStatusType, setExtraBodyStatusType] = useState<"ok" | "err">("ok");
   const [error, setError] = useState<string | null>(null);
+
+  const keysTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (provider) {
       setProviderType(provider.provider_type || "openai");
       setApiBase(provider.api_base || "");
       setTestPath(provider.test_path || "");
-      setKeysText(
+      const k =
         typeof provider.keys === "string"
           ? provider.keys
           : Array.isArray(provider.keys)
             ? (provider.keys as string[]).join("\n")
-            : "",
-      );
+            : "";
+      setKeysText(k);
+      setOriginKeysText(k);
       setModelsText(
         typeof provider.models === "string"
           ? provider.models
@@ -73,13 +85,16 @@ export function EditorDialog({
       setApiBase("https://api.openai.com");
       setTestPath("/v1/chat/completions");
       setKeysText("");
+      setOriginKeysText("");
       setModelsText("gpt-4o\ngpt-4.1\ngpt-4.1-mini");
       setAlias("openai");
       setExtraBody("");
       setCustomHeaders([]);
       setMaxConcurrency("2");
     }
+    setSortMode("none");
     setKeysSearch("");
+    setSearchMatchIndex(0);
     setExtraBodyStatus("");
     setError(null);
   }, [provider, isOpen]);
@@ -124,12 +139,32 @@ export function EditorDialog({
   };
 
   const handleSortKeys = () => {
-    const lines = keysText
-      .split("\n")
-      .map((k) => k.trim())
-      .filter(Boolean);
-    lines.sort((a, b) => a.localeCompare(b));
-    setKeysText(lines.join("\n"));
+    let nextMode: "none" | "asc" | "desc" = "none";
+    let baseOrigin = originKeysText;
+    if (sortMode === "none") {
+      baseOrigin = keysText;
+      setOriginKeysText(keysText);
+      nextMode = "asc";
+    } else if (sortMode === "asc") {
+      nextMode = "desc";
+    } else {
+      nextMode = "none";
+    }
+    setSortMode(nextMode);
+
+    if (nextMode === "none") {
+      setKeysText(baseOrigin);
+    } else {
+      const lines = keysText
+        .split("\n")
+        .map((k) => k.trim())
+        .filter(Boolean);
+      const cmp =
+        nextMode === "asc"
+          ? (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+          : (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0);
+      setKeysText([...lines].sort(cmp).join("\n"));
+    }
   };
 
   const handleExportKeys = () => {
@@ -142,13 +177,41 @@ export function EditorDialog({
     URL.revokeObjectURL(url);
   };
 
-  const searchMatches = keysSearch.trim()
-    ? keysText
-        .split("\n")
-        .filter((k) =>
-          k.toLowerCase().includes(keysSearch.trim().toLowerCase()),
-        ).length
-    : 0;
+  // Find line matches for keys search
+  const query = keysSearch.trim().toLowerCase();
+  const keyLines = keysText.split("\n");
+  const matchingIndices: number[] = [];
+  if (query) {
+    keyLines.forEach((line, idx) => {
+      if (line.toLowerCase().includes(query)) {
+        matchingIndices.push(idx);
+      }
+    });
+  }
+
+  const handleSearchNext = () => {
+    if (!matchingIndices.length) return;
+    const nextIdx = (searchMatchIndex + 1) % matchingIndices.length;
+    setSearchMatchIndex(nextIdx);
+    const lineIndex = matchingIndices[nextIdx];
+
+    const ta = keysTextareaRef.current;
+    if (ta) {
+      let charPos = 0;
+      for (let i = 0; i < lineIndex; i++) {
+        charPos += keyLines[i].length + 1;
+      }
+      const matchEnd = charPos + keyLines[lineIndex].length;
+      ta.focus();
+      ta.setSelectionRange(charPos, matchEnd);
+
+      const taMax = ta.scrollHeight - ta.clientHeight;
+      if (taMax > 0) {
+        const lineRatio = lineIndex / Math.max(1, keyLines.length - 1);
+        ta.scrollTop = lineRatio * taMax;
+      }
+    }
+  };
 
   const handleAddHeader = () => {
     setCustomHeaders([...customHeaders, { key: "", value: "" }]);
@@ -231,7 +294,7 @@ export function EditorDialog({
       onClose={onClose}
       title={provider ? "编辑服务商" : "新增服务商"}
       footer={
-        <div class="modal-footer-stack" style={{ width: "100%" }}>
+        <div class="modal-footer-stack">
           <div class="modal-footer-row">
             {error && (
               <span id="editor-error" class="form-error modal-footer-error" role="alert">
@@ -361,15 +424,29 @@ export function EditorDialog({
               spellcheck={false}
               autocomplete="off"
               value={keysSearch}
-              onInput={(e) =>
-                setKeysSearch((e.target as HTMLInputElement).value)
-              }
+              onInput={(e) => {
+                setKeysSearch((e.target as HTMLInputElement).value);
+                setSearchMatchIndex(0);
+              }}
             />
-            {keysSearch.trim() && (
+            {query && (
               <span id="ed-keys-search-count" class="keys-search-count">
-                {searchMatches} 个匹配
+                {matchingIndices.length > 0
+                  ? `${searchMatchIndex + 1} / ${matchingIndices.length}`
+                  : "0 个匹配"}
               </span>
             )}
+            <button
+              id="ed-keys-search-next"
+              class="keys-search-next"
+              type="button"
+              aria-label="下一个匹配"
+              title="下一个匹配"
+              disabled={matchingIndices.length === 0}
+              onClick={handleSearchNext}
+            >
+              {SEARCH_NEXT_SVG}
+            </button>
           </div>
           <button
             id="ed-sort-keys-btn"
@@ -377,7 +454,7 @@ export function EditorDialog({
             type="button"
             onClick={handleSortKeys}
           >
-            预设排序
+            {SORT_LABELS[sortMode]}
           </button>
           <button
             id="ed-export-keys-btn"
@@ -390,6 +467,7 @@ export function EditorDialog({
         </div>
         <LinedTextarea
           id="ed-keys"
+          textareaRef={keysTextareaRef}
           editorClassName="modal-editor-box keys-editor"
           className="font-mono"
           placeholder={"sk-xxxxxxxxxxxxxxxx\nsk-yyyyyyyyyyyyyyyy"}
@@ -425,11 +503,6 @@ export function EditorDialog({
             <span
               id="ed-extra-body-status"
               class={`json-status ${extraBodyStatusType === "err" ? "json-status--error" : "json-status--ok"}`}
-              style={{
-                color: extraBodyStatusType === "err" ? "var(--fail)" : "var(--ok)",
-                marginLeft: "auto",
-                fontSize: "var(--text-xs)",
-              }}
             >
               {extraBodyStatus}
             </span>
@@ -453,12 +526,13 @@ export function EditorDialog({
         </span>
         <div id="ed-headers-container" class="custom-headers-container">
           {customHeaders.map((header, idx) => (
-            <div key={idx} class="custom-header-row" style={{ display: "flex", gap: "0.5rem", marginBottom: "0.5rem" }}>
+            <div key={idx} class="custom-header-row">
               <input
                 type="text"
                 class="input-text font-mono"
-                placeholder="Header Name"
-                style={{ flex: 1 }}
+                placeholder="X-Custom-Auth"
+                aria-label="请求头名称"
+                data-header-key=""
                 value={header.key}
                 onInput={(e) =>
                   handleHeaderChange(
@@ -472,7 +546,8 @@ export function EditorDialog({
                 type="text"
                 class="input-text font-mono"
                 placeholder="Header Value"
-                style={{ flex: 1 }}
+                aria-label="请求头值"
+                data-header-value=""
                 value={header.value}
                 onInput={(e) =>
                   handleHeaderChange(
@@ -484,8 +559,9 @@ export function EditorDialog({
               />
               <button
                 type="button"
-                class="btn btn-ghost btn-xs btn-icon"
-                title="删除请求头"
+                class="btn btn-danger-icon"
+                title="删除"
+                aria-label="删除此请求头"
                 onClick={() => handleRemoveHeader(idx)}
               >
                 {TRASH_SVG}
@@ -506,12 +582,12 @@ export function EditorDialog({
       <label class="field">
         <span class="field-label">
           最大并发
-          <Tooltip content="选填，批量测试时的最大并发数（1-200），预设 2" />
+          <Tooltip content="选填，正整数，覆盖全局预设值（脚本默认: 2）" />
         </span>
         <input
           type="number"
           id="ed-max-concurrency"
-          class="input-text"
+          class="input-text input-concurrency"
           placeholder="2"
           min="1"
           max="200"

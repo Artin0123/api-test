@@ -38,7 +38,16 @@ export async function providerFingerprint(
   return sha256Hex(payload);
 }
 
+/** Collapse whitespace and cut overly long provider messages so they fit one line. */
+export function truncate(v: any, n = 120): string {
+  const s = String(v ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return s.length > n ? s.slice(0, n) + "..." : s;
+}
+
 export function splitUniqueDelimited(raw: string, splitRe: RegExp | string): string[] {
+
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of String(raw || "").split(splitRe)) {

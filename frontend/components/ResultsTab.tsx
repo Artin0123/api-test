@@ -1,14 +1,14 @@
 import { useState } from "preact/hooks";
-import { maskKey, extractHost } from "../../shared/utils";
-import { Dialog } from "./Dialog";
-import { COPY_SVG } from "./Icons";
+import { maskKey, extractHost, truncate } from "../../shared/utils";
+import { CopyButton } from "./CopyButton";
+import { SampleModal } from "./SampleModal";
 
 export interface ResultsTabProps {
   bundles?: any[];
   results?: any;
   isRunning: boolean;
   onRunNow: () => void;
-  onCopy: (text: string) => void;
+  onCopy?: (text: string) => void;
 }
 
 export function ResultsTab({
@@ -169,18 +169,11 @@ export function ResultsTab({
                           {validKeys.map((k: string, kIdx: number) => (
                             <div key={kIdx} class="inv-key-item">
                               <span class="inv-key-mono">{maskKey(k)}</span>
-                              <button
-                                type="button"
-                                class="btn btn-ghost btn-xs btn-icon copy-btn"
+                              <CopyButton
+                                value={k}
                                 title="复制 KEY"
-                                aria-label="复制 KEY"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onCopy(k);
-                                }}
-                              >
-                                {COPY_SVG}
-                              </button>
+                                onCopied={() => onCopy && onCopy(k)}
+                              />
                             </div>
                           ))}
                         </div>
@@ -193,7 +186,13 @@ export function ResultsTab({
                         : [];
                       const invKey = `${groupKey}-inv-${gIdx}`;
                       const isInvOpen = openInvGroups[invKey] !== false;
-                      const title = `${grp.error_code || "Error"} ${grp.error_reason || "未知原因"}`;
+                      const reason = grp.error_reason || "未知原因";
+                      const errorCode = grp.error_code ?? null;
+                      const title = errorCode != null ? `${errorCode} ${truncate(reason)}` : truncate(reason);
+                      const copyVal =
+                        (grp.error_detail &&
+                          (grp.error_detail.message || grp.error_detail.raw)) ||
+                        reason;
 
                       return (
                         <div
@@ -210,27 +209,25 @@ export function ResultsTab({
                               {gKeys.length}
                             </span>
                             <span class="inv-group-sep" aria-hidden="true" />
-                            <span class="inv-group-title" title={title}>
+                            <span class="inv-group-title" title={reason}>
                               {title}
                             </span>
+                            <CopyButton
+                              value={copyVal}
+                              title="复制错误讯息"
+                              onCopied={() => onCopy && onCopy(copyVal)}
+                            />
                             <span class="inv-group-toggle">▼</span>
                           </div>
                           <div class="inv-group-body">
                             {gKeys.map((k: string, kIdx: number) => (
                               <div key={kIdx} class="inv-key-item">
                                 <span class="inv-key-mono">{maskKey(k)}</span>
-                                <button
-                                  type="button"
-                                  class="btn btn-ghost btn-xs btn-icon copy-btn"
+                                <CopyButton
+                                  value={k}
                                   title="复制 KEY"
-                                  aria-label="复制 KEY"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onCopy(k);
-                                  }}
-                                >
-                                  {COPY_SVG}
-                                </button>
+                                  onCopied={() => onCopy && onCopy(k)}
+                                />
                               </div>
                             ))}
                           </div>
@@ -256,7 +253,7 @@ export function ResultsTab({
                             {provenModels.length}
                           </span>
                           <span class="inv-group-sep" aria-hidden="true" />
-                          <span class="inv-group-title">有效模型</span>
+                          <span class="inv-group-title">有效</span>
                           <span class="inv-group-toggle">▼</span>
                         </div>
                         <div class="inv-group-body">
@@ -283,7 +280,7 @@ export function ResultsTab({
                             {failedModels.length}
                           </span>
                           <span class="inv-group-sep" aria-hidden="true" />
-                          <span class="inv-group-title">失效模型</span>
+                          <span class="inv-group-title">失效</span>
                           <span class="inv-group-toggle">▼</span>
                         </div>
                         <div class="inv-group-body">
@@ -400,56 +397,12 @@ export function ResultsTab({
         </div>
       )}
 
-      {sampleData && (
-        <Dialog
-          isOpen={true}
-          onClose={() => setSampleData(null)}
-          title={`Sample: ${sampleData.model}`}
-          className="modal-panel--wide"
-          footer={
-            <button
-              type="button"
-              class="btn btn-ghost"
-              onClick={() => setSampleData(null)}
-            >
-              关闭
-            </button>
-          }
-        >
-          {sampleData.sample.thinking && (
-            <div style={{ marginBottom: "1rem" }}>
-              <h4 style={{ marginBottom: "0.5rem" }}>Thinking</h4>
-              <pre
-                style={{
-                  background: "var(--bg-3)",
-                  padding: "0.75rem",
-                  borderRadius: "var(--radius-sm)",
-                  whiteSpace: "pre-wrap",
-                  wordBreak: "break-all",
-                }}
-              >
-                {sampleData.sample.thinking}
-              </pre>
-            </div>
-          )}
-          {sampleData.sample.content && (
-            <div>
-              <h4 style={{ marginBottom: "0.5rem" }}>Content</h4>
-              <pre
-                style={{
-                  background: "var(--bg-3)",
-                  padding: "0.75rem",
-                  borderRadius: "var(--radius-sm)",
-                  whiteSpace: "pre-wrap",
-                  wordBreak: "break-all",
-                }}
-              >
-                {sampleData.sample.content}
-              </pre>
-            </div>
-          )}
-        </Dialog>
-      )}
+      <SampleModal
+        isOpen={sampleData !== null}
+        onClose={() => setSampleData(null)}
+        model={sampleData?.model || ""}
+        sample={sampleData?.sample}
+      />
     </section>
   );
 }

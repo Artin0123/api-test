@@ -1,14 +1,14 @@
-import { useState, useEffect } from "preact/hooks";
+import { useState, useEffect, useRef } from "preact/hooks";
 import {
   maskKey,
   splitModels,
   proxyTimeLabel,
   proxyTimeTitle,
-  copyText,
 } from "../../shared/utils";
 import { CustomSelect } from "./CustomSelect";
 import { Tooltip } from "./Tooltip";
-import { COPY_SVG, PAGE_PREV_SVG, PAGE_NEXT_SVG } from "./Icons";
+import { CopyButton } from "./CopyButton";
+import { PAGE_PREV_SVG, PAGE_NEXT_SVG } from "./Icons";
 import type { ProxyProviderState } from "../../shared/types";
 
 export interface ProxyTabProps {
@@ -26,6 +26,7 @@ export interface ProxyTabProps {
   ) => Promise<any>;
   onRecoverAll?: (fp: string) => Promise<any>;
   onToggleKey?: (fp: string, id: number, disable: boolean) => Promise<any>;
+  onToast?: (msg: string, type?: "ok" | "fail" | "info") => void;
 }
 
 const PROXY_PAGE_SIZE = 9;
@@ -41,6 +42,7 @@ export function ProxyTab({
   onBatchTest,
   onRecoverAll,
   onToggleKey,
+  onToast,
 }: ProxyTabProps) {
   const validProviders = providers.filter((p) => p && p.alias);
   const [selectedFp, setSelectedFp] = useState<string>(
@@ -50,6 +52,9 @@ export function ProxyTab({
   const [page, setPage] = useState(1);
   const [pageInput, setPageInput] = useState("1");
   const [isBusy, setIsBusy] = useState(false);
+
+  const sectionRef = useRef<HTMLElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (
@@ -82,7 +87,7 @@ export function ProxyTab({
 
   if (validProviders.length === 0) {
     return (
-      <section class="tab-panel active" id="tab-proxy">
+      <section class="tab-panel active" id="tab-proxy" ref={sectionRef}>
         <div class="panel-head">
           <div>
             <h2>轮询转发</h2>
@@ -124,6 +129,7 @@ export function ProxyTab({
     const target = Math.max(1, Math.min(p, totalPages));
     setPage(target);
     setPageInput(String(target));
+    gridRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const commitPageInput = () => {
@@ -135,16 +141,13 @@ export function ProxyTab({
     }
   };
 
-  const handleCopy = (text: string) => {
-    copyText(text);
-  };
-
   const handleTestKey = async (id: number) => {
     if (isBusy) return;
     setIsBusy(true);
     try {
-      await onTestKey(activeProvider.fp, id, currentModel);
+      const res = await onTestKey(activeProvider.fp, id, currentModel);
       onRefresh?.();
+      return res;
     } finally {
       setIsBusy(false);
     }
@@ -152,12 +155,62 @@ export function ProxyTab({
 
   const handleBatch = async (mode: "active" | "disabled") => {
     if (isBusy) return;
+    const p = activeProvider;
+    if (!p) return;
+    const selectedModel = currentModel.trim();
+    if (!selectedModel) {
+      onToast?.("尚未设定测试模型。", "fail");
+      return;
+    }
+    const targetKeys = (p.keys || []).filter((k) => {
+      if (k.id == null) return false;
+      return mode === "disabled" ? k.disabled : !k.disabled;
+    });
+    if (!targetKeys.length) {
+      onToast?.("没有符合这个条件的密钥。", "info");
+      return;
+    }
+
     setIsBusy(true);
+    onToast?.(
+      mode === "disabled" ? "正在测试无效密钥" : "正在测试有效密钥",
+      "info",
+    );
+
+    let ok = 0;
+    let fail = 0;
+    const commitResults: { id: number; ok: boolean }[] = [];
+
     try {
       if (onBatchTest) {
-        await onBatchTest(activeProvider.fp, mode, currentModel);
+        await onBatchTest(p.fp, mode, selectedModel);
+      } else {
+        for (const k of targetKeys) {
+          try {
+            const res = await onTestKey(p.fp, k.id!, selectedModel);
+            if (res && res.ok) {
+              ok++;
+              commitResults.push({ id: Number(k.id), ok: true });
+            } else {
+              fail++;
+              commitResults.push({ id: Number(k.id), ok: false });
+            }
+          } catch {
+            fail++;
+            commitResults.push({ id: Number(k.id), ok: false });
+          }
+        }
+        if (onCommitTests && commitResults.length > 0) {
+          await onCommitTests(p.fp, commitResults);
+        }
       }
       onRefresh?.();
+      onToast?.(
+        `测试完成，${ok} 个成功，${fail} 个失败。`,
+        fail > 0 ? "fail" : "ok",
+      );
+    } catch (err: any) {
+      onToast?.(`批量测试失败：${err.message || ""}`, "fail");
     } finally {
       setIsBusy(false);
     }
@@ -180,6 +233,9 @@ export function ProxyTab({
 
   const handleToggle = async (id: number, disable: boolean) => {
     if (isBusy) return;
+    if (disable && !confirm("确定禁用这把密钥？禁用后将不再参与轮用。")) {
+      return;
+    }
     setIsBusy(true);
     try {
       if (onToggleKey) {
@@ -206,7 +262,7 @@ export function ProxyTab({
   }));
 
   return (
-    <section class="tab-panel active" id="tab-proxy">
+    <section class="tab-panel active" id="tab-proxy" ref={sectionRef}>
       <div class="panel-head">
         <div>
           <h2>轮询转发</h2>
@@ -253,16 +309,12 @@ export function ProxyTab({
               <code id="proxy-url" class="input-text proxy-url">
                 {fullUrl}
               </code>
-              <button
+              <CopyButton
                 id="proxy-url-copy"
-                type="button"
-                class="btn btn-ghost btn-icon copy-btn proxy-url-copy"
+                value={fullUrl}
                 title="复制转发网址"
-                aria-label="复制转发网址"
-                onClick={() => handleCopy(fullUrl)}
-              >
-                {COPY_SVG}
-              </button>
+                className="btn btn-ghost btn-icon copy-btn proxy-url-copy"
+              />
             </div>
           </div>
         </div>
@@ -340,7 +392,7 @@ export function ProxyTab({
         </div>
       ) : (
         <>
-          <div class="proxy-key-grid" id="proxy-key-grid">
+          <div class="proxy-key-grid" id="proxy-key-grid" ref={gridRef}>
             {pageKeys.map((k: any) => {
               const mask = k.masked || (k.key ? maskKey(k.key) : "");
               const timeTitle = proxyTimeTitle(k.last_used_at);
@@ -356,16 +408,10 @@ export function ProxyTab({
                     <code class="proxy-key-mask" title={mask}>
                       {mask}
                     </code>
-                    {k.key && (
-                      <button
-                        type="button"
-                        class="btn btn-ghost btn-xs btn-icon copy-btn"
-                        title="复制 KEY"
-                        aria-label="复制 KEY"
-                        onClick={() => handleCopy(k.key)}
-                      >
-                        {COPY_SVG}
-                      </button>
+                    {k.key ? (
+                      <CopyButton value={k.key} title="复制 KEY" />
+                    ) : (
+                      <CopyButton value={mask} title="复制 KEY" />
                     )}
                   </div>
 

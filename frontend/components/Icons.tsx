@@ -170,3 +170,20 @@ export const SELECT_ARROW_SVG: JSX.Element = (
     <polyline points="6 9 12 15 18 9" />
   </svg>
 );
+
+export const CHECK_ICON_SVG: JSX.Element = (
+  <svg
+    viewBox="0 0 24 24"
+    width="13"
+    height="13"
+    stroke="currentColor"
+    stroke-width="2"
+    fill="none"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+

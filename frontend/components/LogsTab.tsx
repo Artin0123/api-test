@@ -6,11 +6,12 @@ import {
   formatLogLatency,
   formatPayloadForDisplay,
   parseCutoffMs,
-  copyText,
+  proxyTimeTitle,
 } from "../../shared/utils";
 import { Dialog } from "./Dialog";
 import { CustomSelect } from "./CustomSelect";
-import { COPY_SVG, CALENDAR_SVG, PAGE_PREV_SVG, PAGE_NEXT_SVG } from "./Icons";
+import { CopyButton } from "./CopyButton";
+import { CALENDAR_SVG, PAGE_PREV_SVG, PAGE_NEXT_SVG } from "./Icons";
 import { api } from "../api";
 import type { ProxyLogRecord, ProviderConfig } from "../../shared/types";
 
@@ -86,6 +87,7 @@ export function LogsTab({
   const [selectedLog, setSelectedLog] = useState<ProxyLogRecord | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
 
+  const tableWrapRef = useRef<HTMLDivElement>(null);
   const datePickerRef = useRef<HTMLInputElement>(null);
 
   // Distinct aliases from logs + settings providers
@@ -154,49 +156,50 @@ export function LogsTab({
 
   const totalPages = Math.max(1, Math.ceil(filteredLogs.length / LOGS_PAGE_SIZE));
 
-  useEffect(() => {
-    setCurrentPage(1);
-    setPageInput("1");
-  }, [filterAlias, filterStatus, filterKey, filterModel, filterTo]);
-
-  useEffect(() => {
-    setPageInput(String(currentPage));
-  }, [currentPage]);
-
   const goToPage = (p: number) => {
     const target = Math.max(1, Math.min(p, totalPages));
     setCurrentPage(target);
     setPageInput(String(target));
+    tableWrapRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const commitPageInput = () => {
-    const n = parseInt(pageInput, 10);
-    if (!Number.isNaN(n)) {
-      goToPage(n);
+    const num = parseInt(pageInput, 10);
+    if (Number.isFinite(num)) {
+      goToPage(num);
     } else {
       setPageInput(String(currentPage));
     }
   };
 
+  const clearFilters = () => {
+    setFilterAlias("");
+    setFilterStatus("");
+    setFilterKey("");
+    setFilterModel("");
+    setFilterTo("");
+    setCurrentPage(1);
+    setPageInput("1");
+  };
+
   const openLogDetail = async (log: ProxyLogRecord) => {
     setSelectedLog(log);
-    if (log.req_body !== undefined || log.res_body !== undefined) {
-      return;
-    }
-    setIsLoadingDetail(true);
-    try {
-      const res = await api.getProxyLogDetail(log.id);
-      if (res?.ok && res.log) {
-        setSelectedLog(res.log);
+    if (log.id && (!log.req_body || !log.res_body)) {
+      setIsLoadingDetail(true);
+      try {
+        const res = await api.getProxyLogs({ id: log.id });
+        if (res?.log) {
+          setSelectedLog(res.log);
+        }
+      } catch {
+        // Fallback to basic view
+      } finally {
+        setIsLoadingDetail(false);
       }
-    } catch {
-      // Keep existing log on fetch error
-    } finally {
-      setIsLoadingDetail(false);
     }
   };
 
-  const pageLogs = filteredLogs.slice(
+  const pagedLogs = filteredLogs.slice(
     (currentPage - 1) * LOGS_PAGE_SIZE,
     currentPage * LOGS_PAGE_SIZE,
   );
@@ -208,9 +211,9 @@ export function LogsTab({
 
   const statusOptions = [
     { value: "", label: "全部" },
-    { value: "ok", label: "成功" },
-    { value: "fail", label: "失败" },
-    ...statusCodes.map((c) => ({ value: c, label: c })),
+    { value: "ok", label: "2xx 成功" },
+    { value: "fail", label: "非 2xx 失败" },
+    ...statusCodes.map((s) => ({ value: s, label: s })),
   ];
 
   return (
@@ -219,19 +222,31 @@ export function LogsTab({
         <div>
           <h2>请求记录</h2>
           <p class="muted">
-            自动记录经由代理转发的请求详情与串流重组结果（每页 20 笔，最多保留 99 页）。
+            保留最近 1980 笔轮询转发生效与失败明细（即时去敏感化储存）。
           </p>
+        </div>
+        <div class="panel-head-actions">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            onClick={() => onRefresh()}
+          >
+            重新载入
+          </button>
         </div>
       </div>
 
-      <div id="logs-filter-panel" class="dk-filter-panel logs-filter-panel">
+      <div class="logs-filter-panel">
         <label class="field logs-filter-field--alias">
           <span class="field-label">供应商</span>
           <CustomSelect
             id="logs-f-alias"
             value={filterAlias}
             options={aliasOptions}
-            onChange={(a) => setFilterAlias(a)}
+            onChange={(val) => {
+              setFilterAlias(val);
+              setCurrentPage(1);
+            }}
           />
         </label>
 
@@ -241,77 +256,78 @@ export function LogsTab({
             id="logs-f-status"
             value={filterStatus}
             options={statusOptions}
-            onChange={(s) => setFilterStatus(s)}
+            onChange={(val) => {
+              setFilterStatus(val);
+              setCurrentPage(1);
+            }}
           />
         </label>
 
         <label class="field logs-filter-field--key">
-          <span class="field-label">Key 搜寻</span>
+          <span class="field-label">KEY 筛选</span>
           <input
+            type="search"
             id="logs-f-key"
-            type="text"
-            class="input-text input-mono"
+            class="input-text font-mono"
             placeholder="sk-..."
-            autocomplete="off"
-            spellcheck={false}
             value={filterKey}
-            onInput={(e) =>
-              setFilterKey((e.target as HTMLInputElement).value)
-            }
+            onInput={(e) => {
+              setFilterKey((e.target as HTMLInputElement).value);
+              setCurrentPage(1);
+            }}
           />
         </label>
 
         <label class="field logs-filter-field--model">
-          <span class="field-label">模型搜寻</span>
+          <span class="field-label">模型筛选</span>
           <input
+            type="search"
             id="logs-f-model"
-            type="text"
-            class="input-text input-mono"
+            class="input-text font-mono"
             placeholder="gpt-4o"
-            autocomplete="off"
-            spellcheck={false}
             value={filterModel}
-            onInput={(e) =>
-              setFilterModel((e.target as HTMLInputElement).value)
-            }
+            onInput={(e) => {
+              setFilterModel((e.target as HTMLInputElement).value);
+              setCurrentPage(1);
+            }}
           />
         </label>
 
-        <div class="field dk-filter-field--date">
-          <label class="field-label" for="logs-f-to">
-            时间早于
-          </label>
-          <div class="dk-date-wrap">
+        <div class="field logs-filter-field--date">
+          <span class="field-label">时间早于</span>
+          <div class="dk-date-input-wrap">
             <input
               type="text"
               id="logs-f-to"
-              class="input-text dk-date-input"
-              inputMode="numeric"
-              maxLength={10}
-              placeholder="YYYY/MM/DD"
-              autoComplete="off"
-              spellcheck={false}
+              class="input-text font-mono"
+              placeholder="YYYY/MM/DD HH:mm:ss"
               value={filterTo}
-              onInput={(e) =>
-                setFilterTo((e.target as HTMLInputElement).value)
-              }
+              onInput={(e) => {
+                setFilterTo((e.target as HTMLInputElement).value);
+                setCurrentPage(1);
+              }}
             />
             <input
-              type="date"
-              class="dk-date-picker"
+              type="datetime-local"
+              id="logs-f-to-picker"
+              class="dk-date-picker-input"
               ref={datePickerRef}
               tabIndex={-1}
               aria-hidden="true"
               onChange={(e) => {
                 const val = (e.target as HTMLInputElement).value;
-                if (val) setFilterTo(val.replace(/-/g, "/"));
+                if (val) {
+                  const [d, t] = val.split("T");
+                  setFilterTo(`${d.replace(/-/g, "/")} ${t || "00:00:00"}`);
+                  setCurrentPage(1);
+                }
               }}
             />
             <button
               type="button"
               class="dk-date-btn"
-              aria-label="选择日期"
-              title="选择日期"
+              aria-label="选择时间"
+              title="选择时间"
               onClick={() => {
                 const el = datePickerRef.current;
                 if (!el) return;
@@ -326,54 +342,65 @@ export function LogsTab({
             </button>
           </div>
         </div>
+
+        {hasActiveFilter && (
+          <div class="field logs-filter-actions" style={{ alignSelf: "flex-end" }}>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              onClick={clearFilters}
+            >
+              重设筛选
+            </button>
+          </div>
+        )}
       </div>
 
       {filteredLogs.length === 0 ? (
         <div id="logs-empty" class="state-card">
-          {hasActiveFilter ? "没有符合筛选条件的请求记录。" : "尚无请求记录。"}
+          尚无符合条件的请求记录。
         </div>
       ) : (
         <>
-          <div id="logs-table-wrap" class="table-scroll">
+          <div id="logs-table-wrap" class="table-scroll" ref={tableWrapRef}>
             <table class="data-table logs-table">
               <thead>
                 <tr>
-                  <th scope="col" class="logs-time-col">
+                  <th class="logs-time-col" scope="col">
                     时间
                   </th>
-                  <th scope="col" class="logs-alias-col">
+                  <th class="logs-alias-col" scope="col">
                     供应商
                   </th>
-                  <th scope="col" class="logs-status-col">
+                  <th class="logs-status-col" scope="col">
                     状态码
                   </th>
-                  <th scope="col" class="logs-model-col">
+                  <th class="logs-model-col" scope="col">
                     模型
                   </th>
-                  <th scope="col" class="logs-key-col">
+                  <th class="logs-key-col" scope="col">
                     密钥
                   </th>
-                  <th scope="col" class="logs-latency-col">
+                  <th class="logs-latency-col" scope="col">
                     耗时
                   </th>
-                  <th scope="col" class="logs-stream-col">
+                  <th class="logs-stream-col" scope="col">
                     串流
                   </th>
-                  <th scope="col" class="logs-action-col">
+                  <th class="logs-action-col" scope="col">
                     详情
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {pageLogs.map((log) => {
+                {pagedLogs.map((log) => {
+                  const time = log.ts || log.timestamp || log.created_at;
+                  const timeTitle = proxyTimeTitle(time) || formatFullTime(time);
                   const status = log.status ?? log.status_code ?? 0;
                   const is2xx = status >= 200 && status < 300;
                   const alias = log.alias || log.provider_alias || "-";
-                  const time = log.ts || log.timestamp || log.created_at;
-                  const fullTime = formatFullTime(time);
-                  const routeTitle = `${log.method || "POST"} /proxy/${log.alias || ""}${log.path || ""}`;
+                  const routeTitle = `${log.method || "POST"} /proxy/${alias}${log.path || ""}`;
                   const modelText = log.model || "-";
-
                   const keyMask =
                     log.key_masked ||
                     (log.api_key
@@ -382,21 +409,17 @@ export function LogsTab({
                         ? maskKey(log.key)
                         : "");
                   const plainKey = resolveLogPlainKey(log, providers);
-
-                  const dur = log.duration_ms ?? log.latency_ms ?? log.ttfb_ms;
-                  const ttfbText = log.stream
-                    ? formatLogLatency(log.ttfb_ms)
-                    : "-";
+                  const dur =
+                    log.duration_ms ?? log.latency_ms ?? log.ttfb_ms;
                   const durText = formatLogLatency(dur);
-                  const latencyTitle = `TTFB: ${ttfbText} · 总耗时: ${durText}`;
-                  const isStream =
-                    log.stream === 1 ||
-                    log.stream === true ||
-                    log.is_stream === true;
+                  const isStream = !!log.stream;
+                  const latencyTitle = isStream
+                    ? `TTFB: ${formatLogLatency(log.ttfb_ms)} | 总耗时: ${durText}`
+                    : `总耗时: ${durText}`;
 
                   return (
-                    <tr key={log.id}>
-                      <td class="logs-time-col" title={fullTime}>
+                    <tr key={log.id || `${time}-${keyMask}`}>
+                      <td class="logs-time-col" title={timeTitle}>
                         {formatLogClock(time)}
                       </td>
                       <td class="logs-alias-col">
@@ -427,17 +450,10 @@ export function LogsTab({
                             <code class="dk-key-cell" title={keyMask}>
                               {keyMask}
                             </code>
-                            {plainKey ? (
-                              <button
-                                type="button"
-                                class="btn btn-ghost btn-xs btn-icon copy-btn"
-                                title="复制 KEY"
-                                aria-label="复制 KEY"
-                                onClick={() => copyText(plainKey)}
-                              >
-                                {COPY_SVG}
-                              </button>
-                            ) : null}
+                            <CopyButton
+                              value={plainKey || keyMask}
+                              title="复制 KEY"
+                            />
                           </div>
                         ) : (
                           <span class="na">-</span>
@@ -552,7 +568,7 @@ export function LogsTab({
             const resFormatted = formatPayloadForDisplay(selectedLog.res_body);
 
             return (
-              <div class="logdetail-content">
+              <>
                 <div class="logdetail-route-box">
                   <div class="logdetail-meta-item">
                     <span class="logdetail-meta-label">请求格式</span>
@@ -560,7 +576,12 @@ export function LogsTab({
                   </div>
                   <div class="logdetail-meta-item">
                     <span class="logdetail-meta-label">请求上游</span>
-                    <span class="logdetail-meta-val">{upstreamUrl}</span>
+                    <span class="logdetail-meta-val">
+                      <span>{upstreamUrl}</span>
+                      {upstreamUrl && upstreamUrl !== "-" && (
+                        <CopyButton value={upstreamUrl} title="复制上游网址" />
+                      )}
+                    </span>
                   </div>
                   <div class="logdetail-meta-item">
                     <span class="logdetail-meta-label">User Agent</span>
@@ -594,15 +615,7 @@ export function LogsTab({
                     <span class="logdetail-meta-val">
                       <span>{keyMasked}</span>
                       {plainKey && (
-                        <button
-                          type="button"
-                          class="btn btn-ghost btn-xs btn-icon copy-btn"
-                          title="复制 KEY"
-                          aria-label="复制 KEY"
-                          onClick={() => copyText(plainKey)}
-                        >
-                          {COPY_SVG}
-                        </button>
+                        <CopyButton value={plainKey} title="复制 KEY" />
                       )}
                     </span>
                   </div>
@@ -627,6 +640,9 @@ export function LogsTab({
                 <div class="logdetail-section">
                   <div class="logdetail-section-head">
                     <span class="sample-block-label">请求内容</span>
+                    {reqFormatted && (
+                      <CopyButton value={reqFormatted} title="复制请求内容" />
+                    )}
                   </div>
                   {reqFormatted ? (
                     <pre class="sample-pre">{reqFormatted}</pre>
@@ -638,6 +654,9 @@ export function LogsTab({
                 <div class="logdetail-section">
                   <div class="logdetail-section-head">
                     <span class="sample-block-label">响应内容</span>
+                    {resFormatted && (
+                      <CopyButton value={resFormatted} title="复制响应内容" />
+                    )}
                   </div>
                   {resFormatted ? (
                     <pre class="sample-pre">{resFormatted}</pre>
@@ -645,7 +664,7 @@ export function LogsTab({
                     <p class="muted">（无内容）</p>
                   )}
                 </div>
-              </div>
+              </>
             );
           })()}
         </Dialog>

@@ -9,4 +9,8 @@ export { Dialog } from "./Dialog";
 export { Tooltip } from "./Tooltip";
 export { CustomSelect } from "./CustomSelect";
 export { LinedTextarea } from "./LinedTextarea";
+export { CopyButton } from "./CopyButton";
+export { SampleModal } from "./SampleModal";
+export { ErrorDetailModal } from "./ErrorDetailModal";
 export * from "./Icons";
+

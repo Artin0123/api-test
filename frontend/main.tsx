@@ -50,15 +50,18 @@ export function App() {
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingProviderIndex, setEditingProviderIndex] = useState<number | null>(null);
   const [isRunning, setIsRunning] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; type: "ok" | "fail" | "info" } | null>(null);
 
   const reqSeqRef = useRef<number>(0);
   const isKvMode = storageBackend === "kv";
 
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3000);
+  const showToast = (msg: string, type: "ok" | "fail" | "info" = "info") => {
+    setToast({ msg, type });
+    setTimeout(() => {
+      setToast((curr) => (curr?.msg === msg ? null : curr));
+    }, 3500);
   };
+
 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -498,9 +501,10 @@ export function App() {
         {!isKvMode && activeTab === "proxy" && (
           <ProxyTab
             providers={proxyProviders}
+            onToast={showToast}
             onTestKey={async (fp, id, model) => {
               const res = await api.testProxyKey(fp, id, model);
-              showToast(res.ok ? "测试通过" : `测试失败: ${res.error || ""}`);
+              showToast(res.ok ? "测试通过" : `测试失败: ${res.error || ""}`, res.ok ? "ok" : "fail");
               loadTabData("proxy");
               return res;
             }}
@@ -514,7 +518,7 @@ export function App() {
             }}
             onCommitTests={async (fp, records) => {
               const res = await api.commitProxyTests(fp, records);
-              showToast("批量测试结果已储存");
+              showToast("批量测试结果已储存", "ok");
               loadTabData("proxy");
               return res;
             }}
@@ -552,10 +556,18 @@ export function App() {
         onSave={handleSaveProvider}
       />
 
-      {toastMsg && (
+      {toast && (
         <div id="proxy-toast-root" class="proxy-toast-stack" aria-live="polite">
-          <div class="proxy-toast">
-            <span class="proxy-toast-msg">{toastMsg}</span>
+          <div class={`proxy-toast proxy-toast--${toast.type} is-visible`} role="status">
+            <span class="proxy-toast-msg">{toast.msg}</span>
+            <button
+              class="proxy-toast-close"
+              type="button"
+              aria-label="关闭提示"
+              onClick={() => setToast(null)}
+            >
+              ✕
+            </button>
           </div>
         </div>
       )}
