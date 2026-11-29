@@ -31,8 +31,6 @@ api-test/
 ├── public/                  # Cloudflare Pages 靜態管理介面 ＋ 邊緣後端閘道
 ├── scripts/                 # esbuild 構建腳本 (build.mjs, build-worker.mjs, build-frontend.mjs) 與語法檢核
 ├── tests/                   # 全離線自動化回歸測試套件（Node + Python）
-├── local_test/              # 本機端的模型上架日篩選與對話實測流水線及廠商快照
-├── models_list/             # 整理好的各服務商模型逗號清單參考庫
 ├── docs/                    # 本架構文件、設計決策紀錄 (ADR) 與歷史規劃文件
 ├── async_test_keys.py       # 核心多金鑰 × 多模型非同步並發檢測腳本
 ├── package.json / lock      # Node.js 開發預覽、語法檢查與測試指令入口
@@ -48,7 +46,7 @@ api-test/
 
 | 資料夾／位置 | 核心內容與實際功能 | 在系統中如何與其他區域連動 |
 |---|---|---|
-| **根目錄（`/`）** | 放置每日並發測試引擎 [async_test_keys.py](../async_test_keys.py)、Node/Python 設定與指令入口（[package.json](../package.json)、[requirements.txt](../requirements.txt)）及操作手冊（[README.md](../README.md)）。 | 測試引擎連線 `public/` 閘道讀取設定並回傳進度與結果；亦可脫離雲端，改讀 `valid_keys/` 與 `models_list/` 單機運行。 |
+| **根目錄（`/`）** | 放置每日並發測試引擎 [async_test_keys.py](../async_test_keys.py)、Node/Python 設定與指令入口（[package.json](../package.json)、[requirements.txt](../requirements.txt)）及操作手冊（[README.md](../README.md)）。 | 測試引擎連線 `public/` 閘道讀取設定並回傳進度與結果；亦可脫離雲端，改讀 `valid_keys/` 單機運行。 |
 | **`.github/workflows/`** | 放置自動化排程檔 [main.yml](../.github/workflows/main.yml)（每天 UTC 00:00 自動跑或手動觸發，最長 90 分鐘、禁止同時重疊多輪）。 | 啟動根目錄的 `async_test_keys.py` 執行巡檢；結束時透過 `if: always()` 清除全域執行中狀態並向 `public/` 閘道查詢 Discord Webhook 發送通知。 |
 | **`shared/`** | 前後端共用的資料契約（[types.ts](../shared/types.ts)）與無依賴純函式（[utils.ts](../shared/utils.ts) 如金鑰遮罩、SHA-256 指紋計算等）。 | 同時為 `src/`（Worker）與 `frontend/`（Preact）提供單一可信型別定義，徹底消除欄位拼寫不一致。 |
 | **`frontend/`** | 現代化 Preact TSX 前端架構：包含 [main.tsx](../frontend/src/main.tsx)、型別化 API 客戶端 [api.ts](../frontend/src/api.ts)、以及原生 `<dialog>` 與 Popover 封裝元件。 | 透過 `scripts/build-frontend.mjs` 以 `esbuild` 打包至 `public/dist/bundle.js`，100% 符合 CSP `script-src 'self'` 與 `style-src 'self'` 規範。 |
@@ -56,8 +54,6 @@ api-test/
 | **`public/`** | 線上站台靜態資源目錄：包含靜態單頁入口（[index.html](../public/index.html)）、樣式檔（`style*.css`）、離線範例 [mock.json](../public/mock.json)、404 頁面與構建產物。 | 對瀏覽器提供 5 個管理分頁（`来源管理`、`测试结果`、`失效密钥`、`轮询转发`、`请求记录`）；對外部軟體提供 `/proxy/{別名}/...` 直連輪詢轉發。 |
 | **`scripts/`** | 構建與語法檢查腳本：[build.mjs](../scripts/build.mjs)（統籌前後端 esbuild 打包）、[build-worker.mjs](../scripts/build-worker.mjs)、[build-frontend.mjs](../scripts/build-frontend.mjs) 與 [check-syntax.mjs](../scripts/check-syntax.mjs)。 | 0.05 秒內完成前後端雙重打包與語法檢核。 |
 | **`tests/`** | 放置全離線測試（[worker.test.mjs](../tests/worker.test.mjs) 與 [frontend.test.mjs](../tests/frontend.test.mjs) 透過 `npm test` 執行 81 項檢查；另有 Python 測試 [test_async_engine.py](../tests/test_async_engine.py) 驗證 8 項離線巡檢與續跑邏輯）。 | 以記憶體 SQLite、模擬 `aiohttp` 與本地 HTTP 伺服器驗證前後端合約、CSP 不變量與各項極限邊界。 |
-| **`local_test/`** | 放置 3 支本機 Python 模型過濾腳本及廠牌快照子目錄。 | 獨立於線上系統之外，協助管理員先篩出近期可用模型名單。 |
-| **`models_list/`** | 放置整理完畢的純文字逗號分隔模型清單。 | 提供複製貼入網頁「`来源管理`」或本機單機測試的現成清單庫。 |
 | **`docs/`** | 放置本架構說明（[architecture.md](./architecture.md)）、架構決策紀錄（[decision-modernization.md](./decision-modernization.md)、`decision-*.md`）與擴充計畫。 | 記錄各階段演進脈絡與設計約束。 |
 
 ---
@@ -187,7 +183,6 @@ flowchart TD
 | 四、輪詢轉發 | `tee()` 串流重組、非 2xx 換鑰重試與背景批次寫入 | 上游成功回應…背景重組串流並批次寫入帳本與請求記錄 ／ 上游非成功回應… ／ 回傳最後一次上游錯誤… | [src/proxy.js](../src/proxy.js) ＋ [src/proxy-logs.js](../src/proxy-logs.js) |
 | 四、輪詢轉發 | 「`轮询转发`」秒級跳動顯示、平行存模型與批量單次提交 | `轮询转发`分頁：秒級即時跳動最近使用、平行保存模型、並發探測單次批次提交、禁用與恢复 | [public/js/proxy.js](../public/js/proxy.js) ＋ [public/js/proxy-actions.js](../public/js/proxy-actions.js) ⇄ [src/proxy-handlers.js](../src/proxy-handlers.js) |
 | 四、輪詢轉發 | 「`请求记录`」篩選分頁與詳情檢視 | `请求记录`分頁：多條件篩選（含時間早於）、分頁瀏覽、複製金鑰、檢視請求格式與上游網址及去敏請求／回應內容 | [public/js/proxy-logs.js](../public/js/proxy-logs.js) ⇄ [src/proxy-logs.js](../src/proxy-logs.js)（`GET /api/proxy/logs`） |
-| 五、維運與輔助 | 本機模型上架日過濾與對話實測 | 本機模型篩選流水線：查上架日過濾舊模型、聊天實測並抽出逗號名單 | `local_test/` 三支腳本 ＋ `models_list/` |
 | 五、維運與輔助 | 語法檢核與全離線自動化測試 | 離線語法檢查與自動化回歸測試：模擬雙儲存與本地模擬上游驗證合約 | [package.json](../package.json) ＋ `tests/` 測試套件 |
 
 ---

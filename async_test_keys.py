@@ -17,7 +17,7 @@ import aiohttp
 # 如果是透过 GitHub Actions 触发 (设定了 PAGES_URL)，以下 6 行设定将「被完全忽略」，
 # 程式会自动去远端抓取你在 UI 上设定的所有服务商 (Providers) 并逐一进行测试。
 INPUT_FILE_PATH = r"valid_keys\keys.txt"
-MODELS_FILE_PATH = r"models_list\models.txt"
+MODELS_FILE_PATH = "models.txt"
 OUTPUT_JSON_PATH = "async_test_results.json"
 CHECKPOINT_PATH = "checkpoint.json"
 API_BASE = "https://dashscope.aliyuncs.com/compatible-mode"
