@@ -1,5 +1,5 @@
 import { useState, useEffect } from "preact/hooks";
-import { maskKey } from "../../../shared/utils";
+import { maskKey } from "../../shared/utils";
 
 export interface ProxyTabProps {
   providers: any[];

@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
-import { maskKey } from "../../../shared/utils";
-import type { ProxyLogRecord } from "../../../shared/types";
+import { maskKey } from "../../shared/utils";
+import type { ProxyLogRecord } from "../../shared/types";
 
 export interface LogsTabProps {
   logs: ProxyLogRecord[];

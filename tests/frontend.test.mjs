@@ -31,7 +31,7 @@ import {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (name) => readFileSync(join(root, "public", name), "utf8");
-const readFrontend = (name) => readFileSync(join(root, "frontend/src", name), "utf8");
+const readFrontend = (name) => readFileSync(join(root, "frontend", name), "utf8");
 
 function walkDir(dir) {
   const out = [];
@@ -46,7 +46,7 @@ function walkDir(dir) {
   return out;
 }
 
-const frontendAll = walkDir(join(root, "frontend/src")).join("\n");
+const frontendAll = walkDir(join(root, "frontend")).join("\n");
 const html = read("index.html");
 const css = [...html.matchAll(/<link\s+rel="stylesheet"\s+href="\/([^"]+)"/g)]
   .map((m) => m[1])

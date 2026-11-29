@@ -40,12 +40,12 @@
   - **極致體積**：Preact 僅 ~3KB gzipped，比 Alpine.js (~15KB) 更小、啟動更快。
   - **全鏈條 100% TSX 型別推導**：直接共用 `shared/types.ts` 中的 `ProviderConfig`、`AppSettings`、`DeadKeyRecord` 等模型，編譯期即攔截屬性存取錯誤。
 - **HTML5 原生 `<dialog>` 與 Popover API**：
-  - 封裝 `frontend/src/components/Dialog.tsx`，以原生 `.showModal()` 與 `.close()` 取代厚重 Modal 模擬層，支援原生 Escape 關閉與 Accessibility。
+  - 封裝 `frontend/components/Dialog.tsx`，以原生 `.showModal()` 與 `.close()` 取代厚重 Modal 模擬層，支援原生 Escape 關閉與 Accessibility。
   - 提示框採用原生 `popover="auto"` 與純 CSS 提示樣式，無多餘套件依賴。
 
 ### 3. 完全現代化演進（Direction A 全面落地）
 - **徹底廢棄並刪除 `public/js/*.js` 與 `public/app.js`（共 19 支舊檔）**：
-  - 專案全面收斂為單一現代前端原始碼架構（`frontend/src/`），徹底消除「編輯了 TypeScript 又要去維護一份 Vanilla JS」的雙軌同步成本與維護負擔。
+  - 專案全面收斂為單一現代前端原始碼架構（`frontend/`），徹底消除「編輯了 TypeScript 又要去維護一份 Vanilla JS」的雙軌同步成本與維護負擔。
 - **入口 `public/index.html` 精簡現代化**：
   - 移除原先 730 行包含靜態 Workspace DOM 與 19 個 `<script>` 標籤之雜揉配置。
   - 入口僅保留 `<div id="app" class="app"></div>` 與 `<script type="module" src="/dist/bundle.js"></script>`，由 Preact 完整接管整個單頁應用生命週期。
@@ -53,7 +53,7 @@
 - **純函式與工具庫收斂至 `shared/utils.ts`**：
   - 將金鑰遮罩（`maskKey`, `maskKeyMobile`）、字串正規化（`normalizeKeys`, `normalizeModels`, `splitModels`）、相對時間格式化（`proxyTimeLabel`）與搜尋匹配（`findKeysMatches`）等純邏輯全面移入 `shared/utils.ts`，由後端 Worker 與前端 Preact 原生共用。
 - **測試套件 `tests/frontend.test.mjs` 全面現代化**：
-  - 淘汰舊版對單一長字串切片與字串包含之脆弱測試，改為直接對 `shared/utils.ts` 進行強型別單元測試，並針對 `public/dist/bundle.js` 與 `frontend/src/` 進行嚴格的 CSP、原生 `<dialog>` 與無失效相依性之回歸斷言。
+  - 淘汰舊版對單一長字串切片與字串包含之脆弱測試，改為直接對 `shared/utils.ts` 進行強型別單元測試，並針對 `public/dist/bundle.js` 與 `frontend/` 進行嚴格的 CSP、原生 `<dialog>` 與無失效相依性之回歸斷言。
 
 ---
 

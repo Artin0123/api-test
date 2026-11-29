@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
-import { maskKey } from "../../../shared/utils";
-import type { DeadKeyRecord } from "../../../shared/types";
+import { maskKey } from "../../shared/utils";
+import type { DeadKeyRecord } from "../../shared/types";
 
 export interface DeadKeysTabProps {
   deadKeys: DeadKeyRecord[];

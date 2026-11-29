@@ -8,7 +8,7 @@ import { ProxyTab } from "./components/ProxyTab";
 import { LogsTab } from "./components/LogsTab";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { EditorDialog } from "./components/EditorDialog";
-import type { AppSettings, ProviderConfig, DeadKeyRecord, ProxyLogRecord } from "../../shared/types";
+import type { AppSettings, ProviderConfig, DeadKeyRecord, ProxyLogRecord } from "../shared/types";
 
 export type TabKey = "config" | "results" | "deadkeys" | "proxy" | "logs";
 

@@ -44,10 +44,9 @@ shared/
   types.ts              前后端共用 TypeScript 資料模型（ProviderConfig、AppSettings、DeadKeyRecord 等）
   utils.ts              前后端共用工具（maskKey、sha256Hex、providerFingerprint）
 frontend/
-  src/
-    main.tsx            Preact 前端應用入口與狀態管理
-    api.ts              型別化 API 客戶端（封裝 /api/* 呼叫）
-    components/         Preact TSX 元件（Dialog 原生彈窗、Tooltip、ConfigTab、ProxyTab、LogsTab 等）
+  main.tsx              Preact 前端應用入口與狀態管理
+  api.ts                型別化 API 客戶端（封裝 /api/* 呼叫）
+  components/           Preact TSX 元件（Dialog 原生彈窗、Tooltip、ConfigTab、ProxyTab、LogsTab 等）
 src/
   index.ts              Cloudflare Pages Worker 入口（Hono 路由、安全標頭、ASSETS 回退）
   auth.ts               Cookie / Bearer 認證與管理員驗證
@@ -72,7 +71,7 @@ public/
 scripts/
   build.mjs             統籌前後端 esbuild 構建任務
   build-worker.mjs      以 esbuild 打包 src/index.ts 至 public/_worker.js
-  build-frontend.mjs    以 esbuild 打包 frontend/src/main.tsx 至 public/dist/bundle.js
+  build-frontend.mjs    以 esbuild 打包 frontend/main.tsx 至 public/dist/bundle.js
   check-syntax.mjs      語法檢查腳本
 tests/                  全離線回歸測試套件（Node.js + Python）
 async_test_keys.py      每日批量並發檢測腳本
@@ -82,7 +81,7 @@ docs/                   規範快照、擴充計畫與架構決策紀錄（ADR�
 
 > **修改程式碼與構建**：
 > - Worker 後端：編輯 `src/*.ts`。
-> - 前端介面：編輯 `frontend/src/*.tsx` 或 `public/` 樣式。
+> - 前端介面：編輯 `frontend/*.tsx` 或 `public/` 樣式。
 > - 構建產物：執行 `npm run build`（呼叫 `scripts/build.mjs`，由 `esbuild` 於毫秒內生成 `public/_worker.js` 與 `public/dist/bundle.js`）。
 > - 型別檢驗：執行 `npm run check`（`tsc --noEmit` 搭配構建檢查）。
 > - 完整測試：執行 `npm test`（81 項單元與整合測試）。

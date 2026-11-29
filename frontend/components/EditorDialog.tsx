@@ -1,6 +1,6 @@
 import { useState, useEffect } from "preact/hooks";
 import { Dialog } from "./Dialog";
-import type { ProviderConfig, ProviderType } from "../../../shared/types";
+import type { ProviderConfig, ProviderType } from "../../shared/types";
 
 export interface EditorDialogProps {
   isOpen: boolean;

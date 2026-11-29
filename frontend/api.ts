@@ -1,4 +1,4 @@
-import type { AppSettings, ProviderConfig, ProxyLogRecord, DeadKeyRecord } from "../../shared/types";
+import type { AppSettings, ProviderConfig, ProxyLogRecord, DeadKeyRecord } from "../shared/types";
 
 export interface ApiResponse<T = any> {
   ok?: boolean;

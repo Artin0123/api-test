@@ -1,5 +1,5 @@
-import { maskKey } from "../../../shared/utils";
-import type { ProviderConfig } from "../../../shared/types";
+import { maskKey } from "../../shared/utils";
+import type { ProviderConfig } from "../../shared/types";
 
 export interface ConfigTabProps {
   providers: ProviderConfig[];

@@ -1,4 +1,4 @@
-import { maskKey } from "../../../shared/utils";
+import { maskKey } from "../../shared/utils";
 
 export interface ResultsTabProps {
   results: any;

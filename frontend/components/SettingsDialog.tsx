@@ -1,6 +1,6 @@
 import { useState, useEffect } from "preact/hooks";
 import { Dialog } from "./Dialog";
-import type { AppSettings } from "../../../shared/types";
+import type { AppSettings } from "../../shared/types";
 
 export interface SettingsDialogProps {
   isOpen: boolean;

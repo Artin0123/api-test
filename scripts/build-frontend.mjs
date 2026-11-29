@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 await esbuild.build({
-  entryPoints: [join(root, "frontend/src/main.tsx")],
+  entryPoints: [join(root, "frontend/main.tsx")],
   bundle: true,
   format: "esm",
   target: "es2022",
