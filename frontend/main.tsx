@@ -15,6 +15,12 @@ export type TabKey = "config" | "results" | "deadkeys" | "proxy" | "logs";
 
 export function App() {
   const [isSignedIn, setIsSignedIn] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has("mock")) return true;
+      } catch {}
+    }
     if (typeof localStorage !== "undefined") {
       return localStorage.getItem("atk_signed_in") === "1";
     }
@@ -82,7 +88,7 @@ export function App() {
           localStorage.setItem("atk_signed_in", "1");
         } catch {}
         if (typeof document !== "undefined") {
-          document.documentElement.classList.remove("has-token");
+          document.documentElement.classList.add("has-token");
         }
       } else {
         setAuthError(res?.error === "Unauthorized" ? "密码错误" : res?.error || "认证失败");
@@ -242,9 +248,9 @@ export function App() {
 
   const providers = settings?.providers || [];
 
-  return (
-    <>
-      <div id="auth-overlay" class={`auth-overlay ${!isSignedIn ? "active" : ""}`}>
+  if (!isSignedIn) {
+    return (
+      <div id="auth-overlay" class="auth-overlay active">
         <section class="auth-card">
           <div>
             <h1>API Key Tester</h1>
@@ -270,7 +276,7 @@ export function App() {
               disabled={isLoggingIn}
               onClick={handleLogin}
             >
-              登入
+              {isLoggingIn ? "登入中..." : "登入"}
             </button>
           </div>
           {authError && (
@@ -280,6 +286,11 @@ export function App() {
           )}
         </section>
       </div>
+    );
+  }
+
+  return (
+    <>
 
       <header class="topbar">
         <div class="topbar-left">

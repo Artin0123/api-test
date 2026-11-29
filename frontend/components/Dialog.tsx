@@ -65,7 +65,7 @@ export function Dialog({
     <dialog
       ref={dialogRef}
       id={id}
-      class={`native-dialog modal-panel ${className}`}
+      class={`native-dialog ${className}`}
       onCancel={handleCancel}
       onClick={handleBackdropClick}
       aria-labelledby={id ? `${id}-title` : undefined}
