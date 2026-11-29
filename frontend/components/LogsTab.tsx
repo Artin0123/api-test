@@ -21,13 +21,47 @@ export function LogsTab({
   const [filterKey, setFilterKey] = useState("");
   const [selectedLog, setSelectedLog] = useState<ProxyLogRecord | null>(null);
 
-  const handleFilter = () => {
-    onRefresh({
-      alias: filterAlias.trim() || undefined,
-      status: filterStatus.trim() || undefined,
-      model: filterModel.trim() || undefined,
-      key: filterKey.trim() || undefined,
-    });
+  const aliases = Array.from(
+    new Set(logs.map((l) => l.alias || l.provider_alias).filter(Boolean)),
+  );
+
+  const filteredLogs = logs.filter((l) => {
+    const alias = l.alias || l.provider_alias || "";
+    const status = l.status ?? l.status_code;
+    const keyVal = l.key_masked || l.api_key || l.key || "";
+
+    if (filterAlias && alias !== filterAlias) return false;
+    if (filterStatus && String(status) !== filterStatus) return false;
+    if (
+      filterModel &&
+      !String(l.model || "")
+        .toLowerCase()
+        .includes(filterModel.toLowerCase())
+    )
+      return false;
+    if (
+      filterKey &&
+      !String(keyVal)
+        .toLowerCase()
+        .includes(filterKey.toLowerCase())
+    )
+      return false;
+    return true;
+  });
+
+  const formatTime = (ts?: string | number) => {
+    if (!ts) return "-";
+    try {
+      const d = new Date(ts);
+      return d.toLocaleTimeString("zh-TW", {
+        hour12: false,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+    } catch {
+      return String(ts);
+    }
   };
 
   return (
@@ -41,179 +75,190 @@ export function LogsTab({
         </div>
       </div>
 
-      <div class="filter-panel" id="logs-filter-panel">
-        <div class="filter-row">
-          <input
+      <div id="logs-filter-panel" class="dk-filter-panel logs-filter-panel">
+        <label class="field logs-filter-field--alias">
+          <span class="field-label">供应商</span>
+          <select
             id="logs-f-alias"
-            type="text"
-            class="input-text"
-            placeholder="筛选供应商别名"
+            class="input-select"
             value={filterAlias}
-            onInput={(e) => setFilterAlias((e.target as HTMLInputElement).value)}
-          />
-          <input
+            onChange={(e) =>
+              setFilterAlias((e.target as HTMLSelectElement).value)
+            }
+          >
+            <option value="">全部</option>
+            {aliases.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label class="field logs-filter-field--status">
+          <span class="field-label">状态码</span>
+          <select
             id="logs-f-status"
-            type="text"
-            class="input-text"
-            placeholder="筛选状态码"
+            class="input-select"
             value={filterStatus}
-            onInput={(e) => setFilterStatus((e.target as HTMLInputElement).value)}
-          />
-          <input
-            id="logs-f-model"
-            type="text"
-            class="input-text"
-            placeholder="筛选模型"
-            value={filterModel}
-            onInput={(e) => setFilterModel((e.target as HTMLInputElement).value)}
-          />
+            onChange={(e) =>
+              setFilterStatus((e.target as HTMLSelectElement).value)
+            }
+          >
+            <option value="">全部</option>
+            <option value="200">200</option>
+            <option value="400">400</option>
+            <option value="401">401</option>
+            <option value="429">429</option>
+            <option value="500">500</option>
+          </select>
+        </label>
+
+        <label class="field logs-filter-field--key">
+          <span class="field-label">Key 搜寻</span>
           <input
             id="logs-f-key"
             type="text"
-            class="input-text"
-            placeholder="筛选密钥"
+            class="input-text input-mono"
+            placeholder="sk-..."
+            autocomplete="off"
+            spellcheck={false}
             value={filterKey}
-            onInput={(e) => setFilterKey((e.target as HTMLInputElement).value)}
+            onInput={(e) =>
+              setFilterKey((e.target as HTMLInputElement).value)
+            }
           />
-          <button type="button" class="btn btn-secondary" onClick={handleFilter}>
-            套用筛选
-          </button>
-        </div>
+        </label>
+
+        <label class="field logs-filter-field--model">
+          <span class="field-label">模型搜寻</span>
+          <input
+            id="logs-f-model"
+            type="text"
+            class="input-text input-mono"
+            placeholder="gpt-4o"
+            autocomplete="off"
+            spellcheck={false}
+            value={filterModel}
+            onInput={(e) =>
+              setFilterModel((e.target as HTMLInputElement).value)
+            }
+          />
+        </label>
       </div>
 
-      <div class="table-wrap">
-        <table class="data-table logs-table">
-          <thead>
-            <tr>
-              <th scope="col" class="logs-time-col">
-                时间
-              </th>
-              <th scope="col" class="logs-alias-col">
-                供应商
-              </th>
-              <th scope="col" class="logs-status-col">
-                状态码
-              </th>
-              <th scope="col" class="logs-model-col">
-                模型
-              </th>
-              <th scope="col" class="logs-key-col">
-                密钥
-              </th>
-              <th scope="col" class="logs-latency-col">
-                耗时
-              </th>
-              <th scope="col" class="logs-stream-col">
-                串流
-              </th>
-              <th scope="col" class="logs-action-col">
-                详情
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {logs.length === 0 ? (
+      {filteredLogs.length === 0 ? (
+        <div id="logs-empty" class="state-card">
+          尚无请求记录。
+        </div>
+      ) : (
+        <div id="logs-table-wrap" class="table-scroll">
+          <table class="data-table logs-table">
+            <thead>
               <tr>
-                <td colSpan={8} class="text-center muted">
-                  尚无请求纪录。
-                </td>
+                <th scope="col" class="logs-time-col">
+                  时间
+                </th>
+                <th scope="col" class="logs-alias-col">
+                  供应商
+                </th>
+                <th scope="col" class="logs-status-col">
+                  状态码
+                </th>
+                <th scope="col" class="logs-model-col">
+                  模型
+                </th>
+                <th scope="col" class="logs-key-col">
+                  密钥
+                </th>
+                <th scope="col" class="logs-latency-col">
+                  耗时
+                </th>
+                <th scope="col" class="logs-stream-col">
+                  串流
+                </th>
+                <th scope="col" class="logs-action-col">
+                  详情
+                </th>
               </tr>
-            ) : (
-              logs.map((log) => (
-                <tr key={log.id}>
-                  <td class="logs-time-col">
-                    {log.ts ? new Date(log.ts).toLocaleTimeString() : "-"}
-                  </td>
-                  <td class="logs-alias-col">{log.alias || "-"}</td>
-                  <td class="logs-status-col">
-                    <span
-                      class={`badge ${
-                        log.status >= 200 && log.status < 300
-                          ? "badge-success"
-                          : "badge-danger"
-                      }`}
-                    >
-                      {log.status}
-                    </span>
-                  </td>
-                  <td class="logs-model-col">{log.model || "-"}</td>
-                  <td class="logs-key-col font-mono">
-                    {maskKey(log.api_key || "")}
-                  </td>
-                  <td class="logs-latency-col">
-                    {log.duration_ms ? `${log.duration_ms}ms` : "-"}
-                  </td>
-                  <td class="logs-stream-col">{log.stream ? "SSE" : "否"}</td>
-                  <td class="logs-action-col">
-                    <button
-                      type="button"
-                      class="btn btn-xs btn-ghost"
-                      onClick={() => setSelectedLog(log)}
-                    >
-                      查看
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-      <div class="pagination-info muted">共 {total} 笔记录</div>
+            </thead>
+            <tbody>
+              {filteredLogs.map((log) => {
+                const status = log.status ?? log.status_code ?? 0;
+                const is2xx = status >= 200 && status < 300;
+                const alias = log.alias || log.provider_alias || "";
+                const keyDisplay =
+                  log.key_masked ||
+                  (log.api_key
+                    ? maskKey(log.api_key)
+                    : log.key
+                      ? maskKey(log.key)
+                      : "-");
+                const latency = log.duration_ms ?? log.latency_ms;
+                const isStream = log.stream === 1 || log.is_stream === true;
+                const time = log.ts || log.timestamp || log.created_at;
+
+                return (
+                  <tr key={log.id}>
+                    <td class="logs-time-col">{formatTime(time)}</td>
+                    <td class="logs-alias-col">
+                      <span class="logs-ellipsis" title={alias}>
+                        {alias}
+                      </span>
+                    </td>
+                    <td class="logs-status-col">
+                      <span class={`badge ${is2xx ? "badge-ok" : "badge-fail"}`}>
+                        {status}
+                      </span>
+                    </td>
+                    <td class="logs-model-col">
+                      <span class="logs-ellipsis font-mono" title={log.model || ""}>
+                        {log.model || "-"}
+                      </span>
+                    </td>
+                    <td class="logs-key-col">
+                      <span class="logs-ellipsis font-mono">{keyDisplay}</span>
+                    </td>
+                    <td class="logs-latency-col">
+                      {latency != null ? `${latency}ms` : "-"}
+                    </td>
+                    <td class="logs-stream-col">{isStream ? "SSE" : "否"}</td>
+                    <td class="logs-action-col">
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-xs"
+                        onClick={() => setSelectedLog(log)}
+                      >
+                        查看
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {selectedLog && (
         <Dialog
-          id="logdetail-overlay"
-          isOpen={!!selectedLog}
+          isOpen={true}
           onClose={() => setSelectedLog(null)}
           title="请求详情"
+          className="modal-panel--wide"
+          footer={
+            <button
+              type="button"
+              class="btn btn-ghost"
+              onClick={() => setSelectedLog(null)}
+            >
+              关闭
+            </button>
+          }
         >
-          <div class="logdetail-route-box font-mono">
-            {selectedLog.method} {selectedLog.path}
-          </div>
-          <div class="logdetail-meta-grid">
-            <div class="logdetail-meta-item">
-              <span class="logdetail-meta-label">供应商:</span>
-              <span class="logdetail-meta-val">{selectedLog.alias} ({selectedLog.provider_type})</span>
-            </div>
-            <div class="logdetail-meta-item">
-              <span class="logdetail-meta-label">状态码:</span>
-              <span class="logdetail-meta-val">{selectedLog.status}</span>
-            </div>
-            <div class="logdetail-meta-item">
-              <span class="logdetail-meta-label">模型:</span>
-              <span class="logdetail-meta-val">{selectedLog.model || "-"}</span>
-            </div>
-            <div class="logdetail-meta-item">
-              <span class="logdetail-meta-label">密钥:</span>
-              <span class="logdetail-meta-val font-mono">{maskKey(selectedLog.api_key)}</span>
-            </div>
-            <div class="logdetail-meta-item">
-              <span class="logdetail-meta-label">耗时:</span>
-              <span class="logdetail-meta-val">{selectedLog.duration_ms}ms (TTFB: {selectedLog.ttfb_ms || "-"}ms)</span>
-            </div>
-            <div class="logdetail-meta-item">
-              <span class="logdetail-meta-label">边缘节点:</span>
-              <span class="logdetail-meta-val">{selectedLog.colo || "-"}</span>
-            </div>
-          </div>
-          {selectedLog.error && (
-            <div class="form-error" role="alert">
-              {selectedLog.error}
-            </div>
-          )}
-          {selectedLog.req_body && (
-            <div class="logdetail-section">
-              <div class="logdetail-section-head">请求内容</div>
-              <pre class="font-mono textarea-scroll">{selectedLog.req_body}</pre>
-            </div>
-          )}
-          {selectedLog.res_body && (
-            <div class="logdetail-section">
-              <div class="logdetail-section-head">响应内容</div>
-              <pre class="font-mono textarea-scroll">{selectedLog.res_body}</pre>
-            </div>
-          )}
+          <pre style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
+            {JSON.stringify(selectedLog, null, 2)}
+          </pre>
         </Dialog>
       )}
     </section>

@@ -1,4 +1,5 @@
-import { maskKey, splitKeyLines, splitModels } from "../../shared/utils";
+import { useState } from "preact/hooks";
+import { splitKeyLines, splitModels, extractHost } from "../../shared/utils";
 import type { ProviderConfig } from "../../shared/types";
 
 export interface ConfigTabProps {
@@ -7,6 +8,8 @@ export interface ConfigTabProps {
   onEdit: (index: number) => void;
   onDelete: (index: number) => void;
   onToggleDisabled: (index: number) => void;
+  onBulkEnable?: (indices: number[]) => void;
+  onBulkDisable?: (indices: number[]) => void;
 }
 
 export function ConfigTab({
@@ -14,59 +17,116 @@ export function ConfigTab({
   onAdd,
   onEdit,
   onDelete,
-  onToggleDisabled,
+  onBulkEnable,
+  onBulkDisable,
 }: ConfigTabProps) {
+  const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
+
+  const toggleSelect = (index: number) => {
+    const next = new Set(selectedIndices);
+    if (next.has(index)) next.delete(index);
+    else next.add(index);
+    setSelectedIndices(next);
+  };
+
+  const handleBulkEnable = () => {
+    if (onBulkEnable && selectedIndices.size > 0) {
+      onBulkEnable(Array.from(selectedIndices));
+      setSelectedIndices(new Set());
+    }
+  };
+
+  const handleBulkDisable = () => {
+    if (onBulkDisable && selectedIndices.size > 0) {
+      onBulkDisable(Array.from(selectedIndices));
+      setSelectedIndices(new Set());
+    }
+  };
+
+  const hasSelected = selectedIndices.size > 0;
+
   return (
     <section class="tab-panel active" id="tab-config">
       <div class="panel-head">
         <div>
           <h2>来源管理</h2>
-          <p class="muted">配置并维护各上游服务商、密钥与模型清单。</p>
+          <p class="muted">管理各 API 服务商的 Keys 和 Models。</p>
         </div>
-        <button type="button" class="btn btn-primary" onClick={onAdd}>
-          新增来源
-        </button>
+        <div class="panel-head-actions">
+          <button
+            id="bulk-enable-btn"
+            type="button"
+            class="btn btn-secondary"
+            disabled={!hasSelected}
+            onClick={handleBulkEnable}
+          >
+            启用选中
+          </button>
+          <button
+            id="bulk-disable-btn"
+            type="button"
+            class="btn btn-ghost"
+            disabled={!hasSelected}
+            onClick={handleBulkDisable}
+          >
+            停用选中
+          </button>
+          <button
+            id="add-provider-btn"
+            type="button"
+            class="btn btn-primary"
+            onClick={onAdd}
+          >
+            新增服务商
+          </button>
+        </div>
       </div>
 
-      <div class="provider-grid">
-        {providers.length === 0 ? (
-          <p class="muted">尚无配置，请点击上方「新增来源」。</p>
-        ) : (
-          providers.map((p, idx) => {
+      {providers.length === 0 ? (
+        <div id="provider-empty" class="state-card">
+          尚未添加任何服务商，点击「新增服务商」开始。
+        </div>
+      ) : (
+        <div id="provider-grid" class="provider-grid">
+          {providers.map((p, idx) => {
             const keys = splitKeyLines(p.keys);
             const models = splitModels(p.models);
             const isEnabled = p.enabled !== false;
+            const isSelected = selectedIndices.has(idx);
+            const host = extractHost(p.api_base);
+            const alias = (p.alias || "").trim();
 
             return (
               <div
                 key={idx}
-                class={`provider-card ${isEnabled ? "" : "provider-card--disabled"}`}
+                class={`provider-card${isEnabled ? "" : " provider-card--disabled"}${isSelected ? " provider-card--selected" : ""}`}
                 data-card={idx}
               >
-                <div class="provider-card-head">
-                  <div class="provider-card-title">
-                    <span class="badge">{p.provider_type}</span>
-                    <span class="provider-card-alias">{p.alias || p.name || "(无别名)"}</span>
-                    {!isEnabled && <span class="provider-card-state-tag">已停用</span>}
+                <div class="provider-card-header">
+                  <label class="provider-card-select" title="选中以批量操作">
+                    <input
+                      type="checkbox"
+                      data-select={idx}
+                      checked={isSelected}
+                      onChange={() => toggleSelect(idx)}
+                    />
+                  </label>
+                  <div class="provider-card-badges">
+                    <span class="provider-type-label">{p.provider_type}</span>
                   </div>
                   <div class="provider-card-actions">
                     <button
                       type="button"
-                      class="btn btn-sm btn-secondary"
-                      onClick={() => onToggleDisabled(idx)}
-                    >
-                      {isEnabled ? "停用" : "启用"}
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-secondary"
+                      class="btn btn-secondary btn-sm"
+                      data-edit={idx}
                       onClick={() => onEdit(idx)}
                     >
                       编辑
                     </button>
                     <button
                       type="button"
-                      class="btn btn-sm btn-danger-solid"
+                      class="btn btn-danger btn-sm"
+                      data-delete={idx}
                       onClick={() => onDelete(idx)}
                     >
                       删除
@@ -74,31 +134,31 @@ export function ConfigTab({
                   </div>
                 </div>
 
-                <div class="provider-card-body">
-                  <div class="meta-row">
-                    <span class="meta-label">API Base:</span>
-                    <span class="meta-val font-mono">{p.api_base}</span>
-                  </div>
-                  <div class="meta-row">
-                    <span class="meta-label">密钥数量:</span>
-                    <span class="meta-val">{keys.length} 支</span>
-                  </div>
-                  <div class="meta-row">
-                    <span class="meta-label">模型数量:</span>
-                    <span class="meta-val">{models.length} 个</span>
-                  </div>
-                  {keys.length > 0 && (
-                    <div class="meta-row">
-                      <span class="meta-label">首支 Key:</span>
-                      <span class="meta-val font-mono">{maskKey(keys[0])}</span>
-                    </div>
-                  )}
+                <div class="provider-card-host" title={p.api_base}>
+                  {alias || host}
+                </div>
+
+                <div class="provider-card-meta">
+                  {!isEnabled && <span class="provider-card-state-tag">已停用</span>}
+                  <span class="provider-card-counts">
+                    <span>
+                      <strong>{keys.length}</strong> 个 Key
+                    </span>
+                    <span>
+                      <strong>{models.length}</strong> 个模型
+                    </span>
+                    {p.max_concurrency != null && (
+                      <span>
+                        并发: <strong>{p.max_concurrency}</strong>
+                      </span>
+                    )}
+                  </span>
                 </div>
               </div>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
     </section>
   );
 }

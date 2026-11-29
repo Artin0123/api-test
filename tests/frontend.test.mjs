@@ -548,10 +548,10 @@ test("ConfigTab renders string keys/models and respects enabled !== false", () =
   const text = textOf(root);
   assert.ok(text.includes("oa-test"));
   assert.ok(text.includes("gemini-test"));
-  assert.ok(text.includes("2  支"));
-  assert.ok(text.includes("停用"));
-  assert.ok(text.includes("启用"));
-  assert.ok(text.includes("sk-111***222"));
+  assert.ok(text.includes("个 Key"));
+  assert.ok(text.includes("已停用"));
+  assert.ok(text.includes("停用选中"));
+  assert.ok(text.includes("启用选中"));
 });
 
 test("EditorDialog handles string keys and models without TypeError", () => {

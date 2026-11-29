@@ -151,11 +151,24 @@ export function App() {
 
         const curSettings = curSettingsRes?.settings || settings;
         if (curSettings?.providers?.length) {
-          const p = curSettings.providers[0];
-          const fp = await providerFingerprint(p.provider_type, p.api_base);
-          const rRes = await api.getResults(fp);
-          if (seq === reqSeqRef.current && rRes) {
-            setResultsData(rRes);
+          const bundles = await Promise.all(
+            curSettings.providers.map(async (p: ProviderConfig) => {
+              const fp = await providerFingerprint(p.provider_type, p.api_base);
+              const rRes = await api.getResults(fp);
+              return {
+                provider: p,
+                fp,
+                host: p.alias || (typeof window !== "undefined" ? p.api_base : ""),
+                resultData: rRes || { exists: false },
+              };
+            }),
+          );
+          if (seq === reqSeqRef.current) {
+            setResultsData(bundles);
+          }
+        } else {
+          if (seq === reqSeqRef.current) {
+            setResultsData([]);
           }
         }
       } catch (e) {
@@ -243,6 +256,24 @@ export function App() {
       const updated = { ...next, version: res.version ?? next.version };
       setSettings(updated);
       showToast(!isCurrentlyEnabled ? "已启用" : "已停用");
+    }
+  };
+
+  const handleBulkToggle = async (indices: number[], enable: boolean) => {
+    if (!settings || !indices.length) return;
+    const indexSet = new Set(indices);
+    const list = settings.providers.map((p, idx) => {
+      if (indexSet.has(idx)) {
+        return { ...p, enabled: enable };
+      }
+      return p;
+    });
+    const next = { ...settings, providers: list };
+    const res = await api.saveSettings(next);
+    if (res?.ok) {
+      const updated = { ...next, version: res.version ?? next.version };
+      setSettings(updated);
+      showToast(enable ? "已启用选中来源" : "已停用选中来源");
     }
   };
 
@@ -427,6 +458,8 @@ export function App() {
             }}
             onDelete={handleDeleteProvider}
             onToggleDisabled={handleToggleDisabled}
+            onBulkEnable={(indices) => handleBulkToggle(indices, true)}
+            onBulkDisable={(indices) => handleBulkToggle(indices, false)}
           />
         )}
 

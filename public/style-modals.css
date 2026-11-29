@@ -23,6 +23,7 @@ dialog.native-dialog:not([open]) {
 dialog.native-dialog[open] {
     display: flex;
     flex-direction: column;
+    overflow: hidden;
 }
 
 dialog.native-dialog::backdrop {

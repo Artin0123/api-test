@@ -41,8 +41,11 @@ export async function apiRequest<T = any>(
       if (path.startsWith("/api/results")) {
         const url = new URL(path, "http://localhost");
         const fp = url.searchParams.get("fp");
-        const res = fp && mock.results ? mock.results[fp]?.results : null;
-        return { ok: true, ...(res || {}) } as any;
+        let item = fp && mock.results ? mock.results[fp] : null;
+        if (!item && mock.results) {
+          item = Object.values(mock.results)[0] as any;
+        }
+        return { ok: true, ...(item || { exists: false }) } as any;
       }
       if (path.startsWith("/api/dead-keys")) {
         return { ok: true, dead_keys: mock.dead_keys || [] } as any;

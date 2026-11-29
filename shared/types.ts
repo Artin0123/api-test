@@ -22,6 +22,7 @@ export interface ProviderConfig {
   test_path?: string;
   alias?: string;
   enabled?: boolean;
+  max_concurrency?: number;
 }
 
 export interface AppSettings {
@@ -53,9 +54,11 @@ export interface DeadKeyRecord {
   provider_host: string;
   api_key: string;
   error_code: number | null;
-  error_detail?: Record<string, any> | null;
+  error_message?: string | null;
+  error_detail?: Record<string, any> | string | null;
   expired_at?: string | number;
   created_at?: string | number;
+  fail_time?: string | number;
 }
 
 export interface InvalidGroup {
@@ -114,4 +117,13 @@ export interface ProxyLogRecord {
   error: string | null;
   req_body: string | null;
   res_body: string | null;
+  // Compatibility fields
+  status_code?: number;
+  provider_alias?: string;
+  latency_ms?: number | null;
+  key_masked?: string | null;
+  key?: string | null;
+  timestamp?: number | string;
+  created_at?: number | string;
+  is_stream?: boolean;
 }

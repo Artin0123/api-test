@@ -58,12 +58,15 @@ export function SettingsDialog({
       onClose={onClose}
       title="全域设定"
       footer={
-        <div class="modal-footer-row">
-          {error && <span class="form-error">{error}</span>}
+        <>
+          {error && <span class="form-error modal-footer-error">{error}</span>}
           <button type="button" class="btn btn-primary" onClick={handleSave}>
-            保存设定
+            储存
           </button>
-        </div>
+          <button type="button" class="btn btn-ghost" onClick={onClose}>
+            取消
+          </button>
+        </>
       }
     >
       <div class="field">

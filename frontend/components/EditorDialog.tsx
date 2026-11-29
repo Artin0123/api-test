@@ -96,14 +96,17 @@ export function EditorDialog({
       id="editor-dialog"
       isOpen={isOpen}
       onClose={onClose}
-      title={provider ? "编辑来源" : "新增来源"}
+      title={provider ? "编辑服务商" : "新增服务商"}
       footer={
-        <div class="modal-footer-row">
+        <>
           {error && <span id="editor-error" class="form-error modal-footer-error">{error}</span>}
           <button id="editor-save-btn" type="button" class="btn btn-primary" onClick={handleSave}>
-            保存
+            储存
           </button>
-        </div>
+          <button type="button" class="btn btn-ghost" onClick={onClose}>
+            取消
+          </button>
+        </>
       }
     >
       <div class="field">
