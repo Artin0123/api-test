@@ -4,6 +4,8 @@ import {
   splitModels,
   proxyTimeLabel,
   proxyTimeTitle,
+  formatProxyTestDuration,
+  formatProxyTestError,
 } from "../../shared/utils";
 import { CustomSelect } from "./CustomSelect";
 import { Tooltip } from "./Tooltip";
@@ -15,7 +17,12 @@ export interface ProxyTabProps {
   providers: ProxyProviderState[];
   proxyEnabled?: boolean;
   onRefresh?: () => void;
-  onTestKey: (fp: string, id: number, model: string) => Promise<any>;
+  onTestKey: (
+    fp: string,
+    id: number,
+    model: string,
+    fromBatch?: boolean,
+  ) => Promise<any>;
   onDisableKey?: (fp: string, id: number) => Promise<any>;
   onRecoverKey?: (fp: string, id?: number, all?: boolean) => Promise<any>;
   onCommitTests?: (fp: string, records: any) => Promise<any>;
@@ -26,7 +33,15 @@ export interface ProxyTabProps {
   ) => Promise<any>;
   onRecoverAll?: (fp: string) => Promise<any>;
   onToggleKey?: (fp: string, id: number, disable: boolean) => Promise<any>;
-  onToast?: (msg: string, type?: "ok" | "fail" | "info") => void;
+  onToast?: (
+    msg: string,
+    options?:
+      | { type?: "ok" | "fail" | "info"; duration?: number; pending?: boolean }
+      | "ok"
+      | "fail"
+      | "info",
+  ) => string;
+  onDismissToast?: (id: string) => void;
 }
 
 const PROXY_PAGE_SIZE = 9;
@@ -43,6 +58,7 @@ export function ProxyTab({
   onRecoverAll,
   onToggleKey,
   onToast,
+  onDismissToast,
 }: ProxyTabProps) {
   const validProviders = providers.filter((p) => p && p.alias);
   const [selectedFp, setSelectedFp] = useState<string>(
@@ -141,14 +157,57 @@ export function ProxyTab({
     }
   };
 
+  const triggerToast = (
+    msg: string,
+    options?:
+      | { type?: "ok" | "fail" | "info"; duration?: number; pending?: boolean }
+      | "ok"
+      | "fail"
+      | "info",
+  ) => {
+    if (!onToast) return "";
+    return onToast(msg, options);
+  };
+
   const handleTestKey = async (id: number) => {
     if (isBusy) return;
+    const p = activeProvider;
+    if (!p) return;
+    const selectedModel = currentModel.trim();
+    if (!selectedModel) {
+      triggerToast("尚未设定测试模型。", { type: "fail", duration: 20000 });
+      return;
+    }
     setIsBusy(true);
+    const pendingId = triggerToast("正在测试密钥", {
+      type: "info",
+      duration: 0,
+      pending: true,
+    });
     try {
-      const res = await onTestKey(activeProvider.fp, id, currentModel);
+      const res = await onTestKey(p.fp, id, selectedModel, false);
+      if (res && res.ok) {
+        triggerToast(`测试成功 ${formatProxyTestDuration(res.ms)}`, {
+          type: "ok",
+          duration: 5000,
+        });
+      } else {
+        triggerToast(`测试失败 ${formatProxyTestError(res)}`, {
+          type: "fail",
+          duration: 20000,
+        });
+      }
       onRefresh?.();
       return res;
+    } catch (err: any) {
+      triggerToast(`测试失败 ${err.message || "请求失败"}`, {
+        type: "fail",
+        duration: 20000,
+      });
     } finally {
+      if (pendingId && onDismissToast) {
+        setTimeout(() => onDismissToast(pendingId), 300);
+      }
       setIsBusy(false);
     }
   };
@@ -159,7 +218,7 @@ export function ProxyTab({
     if (!p) return;
     const selectedModel = currentModel.trim();
     if (!selectedModel) {
-      onToast?.("尚未设定测试模型。", "fail");
+      triggerToast("尚未设定测试模型。", { type: "fail", duration: 20000 });
       return;
     }
     const targetKeys = (p.keys || []).filter((k) => {
@@ -167,14 +226,14 @@ export function ProxyTab({
       return mode === "disabled" ? k.disabled : !k.disabled;
     });
     if (!targetKeys.length) {
-      onToast?.("没有符合这个条件的密钥。", "info");
+      triggerToast("没有符合这个条件的密钥。", { type: "info", duration: 5000 });
       return;
     }
 
     setIsBusy(true);
-    onToast?.(
+    const pendingId = triggerToast(
       mode === "disabled" ? "正在测试无效密钥" : "正在测试有效密钥",
-      "info",
+      { type: "info", duration: 0, pending: true },
     );
 
     let ok = 0;
@@ -187,7 +246,7 @@ export function ProxyTab({
       } else {
         for (const k of targetKeys) {
           try {
-            const res = await onTestKey(p.fp, k.id!, selectedModel);
+            const res = await onTestKey(p.fp, k.id!, selectedModel, true);
             if (res && res.ok) {
               ok++;
               commitResults.push({ id: Number(k.id), ok: true });
@@ -205,13 +264,22 @@ export function ProxyTab({
         }
       }
       onRefresh?.();
-      onToast?.(
+      triggerToast(
         `测试完成，${ok} 个成功，${fail} 个失败。`,
-        fail > 0 ? "fail" : "ok",
+        {
+          type: fail > 0 ? "fail" : "ok",
+          duration: fail > 0 ? 20000 : 5000,
+        },
       );
     } catch (err: any) {
-      onToast?.(`批量测试失败：${err.message || ""}`, "fail");
+      triggerToast(`批量测试失败：${err.message || ""}`, {
+        type: "fail",
+        duration: 20000,
+      });
     } finally {
+      if (pendingId && onDismissToast) {
+        setTimeout(() => onDismissToast(pendingId), 300);
+      }
       setIsBusy(false);
     }
   };

@@ -108,9 +108,16 @@ export function StepperPagination({
               submitPage();
             } else if (e.key === "Escape") {
               setInputValue(String(currentPage));
+            } else if (
+              e.key.length === 1 &&
+              !/^\d$/.test(e.key) &&
+              !e.ctrlKey &&
+              !e.metaKey &&
+              !e.altKey
+            ) {
+              e.preventDefault();
             }
           }}
-          onBlur={submitPage}
         />
         <span class="proxy-page-sep">/</span>
         <span class="proxy-page-total">{totalPages}</span>

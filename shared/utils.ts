@@ -261,26 +261,27 @@ export function formatDateFilterInput(
   caret: number,
   inputType?: string,
 ): { value: string; caret: number } {
+  const normalized = (raw || "").normalize("NFKC");
   const deleting = inputType === "deleteContentBackward";
   if (!deleting) {
-    if (/^(\d{4})[\/-]$/.test(raw)) {
-      const value = `${raw.slice(0, 4)}/`;
+    if (/^(\d{4})[\/-]$/.test(normalized)) {
+      const value = `${normalized.slice(0, 4)}/`;
       return { value, caret: value.length };
     }
-    const shortMonth = /^(\d{4})[\/-](\d)[\/-]$/.exec(raw);
+    const shortMonth = /^(\d{4})[\/-](\d)[\/-]$/.exec(normalized);
     if (shortMonth) {
       const value = `${shortMonth[1]}/0${shortMonth[2]}/`;
       return { value, caret: value.length };
     }
-    const fullMonth = /^(\d{4})[\/-](\d{2})[\/-]$/.exec(raw);
+    const fullMonth = /^(\d{4})[\/-](\d{2})[\/-]$/.exec(normalized);
     if (fullMonth) {
       const value = `${fullMonth[1]}/${fullMonth[2]}/`;
       return { value, caret: value.length };
     }
   }
 
-  const digitsBefore = raw.slice(0, caret).replace(/\D/g, "").length;
-  const digits = raw.replace(/\D/g, "").slice(0, 8);
+  const digitsBefore = normalized.slice(0, caret).replace(/\D/g, "").length;
+  const digits = normalized.replace(/\D/g, "").slice(0, 8);
   let value = digits;
   if (digits.length > 6) {
     value = `${digits.slice(0, 4)}/${digits.slice(4, 6)}/${digits.slice(6)}`;
@@ -296,6 +297,25 @@ export function formatDateFilterInput(
   }
   if (!deleting && value[nextCaret] === "/") nextCaret++;
   return { value, caret: nextCaret };
+}
+
+export function formatProxyTestDuration(
+  ms?: number | null,
+  options?: { compact?: boolean },
+): string {
+  const n = Math.max(0, Number(ms) || 0);
+  const sep = options?.compact ? "" : " ";
+  if (n < 1000) return `${Math.round(n)}${sep}ms`;
+  return `${(n / 1000).toFixed(2).replace(/\.?0+$/, "")}${sep}s`;
+}
+
+export function formatProxyTestError(result?: any): string {
+  const err = result && result.error ? String(result.error).trim() : "";
+  const status = result && result.status ? Number(result.status) : 0;
+  if (status && err) return `${status} ${err}`;
+  if (err) return err;
+  if (status) return String(status);
+  return "请求失败";
 }
 
 export function copyText(val: string): void {

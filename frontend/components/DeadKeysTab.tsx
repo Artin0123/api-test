@@ -185,22 +185,71 @@ export function DeadKeysTab({
               maxLength={10}
               placeholder="YYYY/MM/DD"
               value={filterTo}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Backspace" ||
+                  e.key === "Delete" ||
+                  e.key === "Tab" ||
+                  e.key === "Enter" ||
+                  e.key === "Escape" ||
+                  e.key.startsWith("Arrow") ||
+                  e.key === "Home" ||
+                  e.key === "End"
+                ) {
+                  return;
+                }
+                if (e.ctrlKey || e.metaKey || e.altKey) {
+                  return;
+                }
+                if (/^[0-9\/-]$/.test(e.key)) {
+                  return;
+                }
+                e.preventDefault();
+              }}
               onInput={(e: any) => {
+                if (e && e.isComposing) return;
                 const input = e.target as HTMLInputElement;
-                const caret = input.selectionStart ?? input.value.length;
-                const next = formatDateFilterInput(input.value, caret, e.inputType);
+                const raw = input.value.normalize("NFKC").replace(/[^\d\/-]/g, "");
+                const caret = input.selectionStart ?? raw.length;
+                const next = formatDateFilterInput(raw, caret, e?.inputType);
+                if (input.value !== next.value) {
+                  input.value = next.value;
+                }
                 setFilterTo(next.value);
-                setTimeout(() => {
-                  try {
-                    input.setSelectionRange(next.caret, next.caret);
-                  } catch {}
-                }, 0);
+                try {
+                  input.setSelectionRange(next.caret, next.caret);
+                } catch {}
+              }}
+              onCompositionEnd={(e: any) => {
+                const input = e.currentTarget as HTMLInputElement;
+                const raw = input.value.normalize("NFKC").replace(/[^\d\/-]/g, "");
+                const caret = input.selectionStart ?? raw.length;
+                const next = formatDateFilterInput(raw, caret);
+                input.value = next.value;
+                setFilterTo(next.value);
+                try {
+                  input.setSelectionRange(next.caret, next.caret);
+                } catch {}
+              }}
+              onPaste={(e: any) => {
+                const paste = (e.clipboardData?.getData("text") || "").normalize("NFKC");
+                const cleaned = paste.replace(/[^\d\/-]/g, "");
+                if (!cleaned) {
+                  e.preventDefault();
+                }
               }}
               onBlur={(e: any) => {
                 const input = e.target as HTMLInputElement;
-                const m = /^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/.exec(input.value.trim());
+                const raw = input.value.normalize("NFKC").replace(/[^\d\/-]/g, "");
+                const m = /^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/.exec(raw.trim());
                 if (m) {
-                  setFilterTo(`${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`);
+                  const formatted = `${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`;
+                  input.value = formatted;
+                  setFilterTo(formatted);
+                } else if (raw) {
+                  const next = formatDateFilterInput(raw, raw.length);
+                  input.value = next.value;
+                  setFilterTo(next.value);
                 }
               }}
             />

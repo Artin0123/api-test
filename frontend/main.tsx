@@ -50,16 +50,105 @@ export function App() {
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingProviderIndex, setEditingProviderIndex] = useState<number | null>(null);
   const [isRunning, setIsRunning] = useState(false);
-  const [toast, setToast] = useState<{ msg: string; type: "ok" | "fail" | "info" } | null>(null);
+  const [toasts, setToasts] = useState<
+    {
+      id: string;
+      msg: string;
+      type: "ok" | "fail" | "info";
+      pending?: boolean;
+      isVisible: boolean;
+      isLeaving: boolean;
+      timer?: any;
+    }[]
+  >([]);
 
   const reqSeqRef = useRef<number>(0);
+  const toastSeqRef = useRef<number>(0);
   const isKvMode = storageBackend === "kv";
 
-  const showToast = (msg: string, type: "ok" | "fail" | "info" = "info") => {
-    setToast({ msg, type });
+  const dismissToast = (id: string) => {
+    setToasts((prev) => {
+      const target = prev.find((t) => t.id === id);
+      if (!target || target.isLeaving) return prev;
+      if (target.timer) {
+        clearTimeout(target.timer);
+      }
+      return prev.map((t) =>
+        t.id === id
+          ? { ...t, isVisible: false, isLeaving: true, timer: null }
+          : t,
+      );
+    });
     setTimeout(() => {
-      setToast((curr) => (curr?.msg === msg ? null : curr));
-    }, 3500);
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 300);
+  };
+
+  const showToast = (
+    msg: string,
+    options?:
+      | { type?: "ok" | "fail" | "info"; duration?: number; pending?: boolean }
+      | "ok"
+      | "fail"
+      | "info",
+  ): string => {
+    const opts =
+      typeof options === "string" ? { type: options } : options || {};
+    const type = opts.type || "info";
+    const pending = !!opts.pending;
+    const duration =
+      opts.duration != null
+        ? opts.duration
+        : pending
+          ? 0
+          : type === "fail"
+            ? 20000
+            : 5000;
+    const id = `toast_${++toastSeqRef.current}_${Date.now()}`;
+
+    let timer: any = null;
+    if (duration > 0) {
+      timer = setTimeout(() => {
+        dismissToast(id);
+      }, duration);
+    }
+
+    const newToast = {
+      id,
+      msg,
+      type,
+      pending,
+      isVisible: false,
+      isLeaving: false,
+      timer,
+    };
+
+    setToasts((prev) => {
+      const active = prev.filter((t) => !t.isLeaving && !t.pending);
+      if (!pending && active.length >= 3) {
+        const toDismiss = active[0];
+        if (toDismiss) {
+          dismissToast(toDismiss.id);
+        }
+      }
+      return [...prev, newToast];
+    });
+
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        setToasts((prev) =>
+          prev.map((t) => (t.id === id ? { ...t, isVisible: true } : t)),
+        );
+      });
+    } else {
+      setTimeout(() => {
+        setToasts((prev) =>
+          prev.map((t) => (t.id === id ? { ...t, isVisible: true } : t)),
+        );
+      }, 16);
+    }
+
+    return id;
   };
 
 
@@ -447,94 +536,95 @@ export function App() {
         </div>
       </header>
 
-      <main class="workspace">
-        {activeTab === "config" && (
-          <ConfigTab
-            providers={providers}
-            onAdd={() => {
-              setEditingProviderIndex(null);
-              setIsEditorOpen(true);
-            }}
-            onEdit={(idx) => {
-              setEditingProviderIndex(idx);
-              setIsEditorOpen(true);
-            }}
-            onDelete={handleDeleteProvider}
-            onToggleDisabled={handleToggleDisabled}
-            onBulkEnable={(indices) => handleBulkToggle(indices, true)}
-            onBulkDisable={(indices) => handleBulkToggle(indices, false)}
-          />
-        )}
+      <div class="workspace-wrap">
+        <main class="workspace">
+          {activeTab === "config" && (
+            <ConfigTab
+              providers={providers}
+              onAdd={() => {
+                setEditingProviderIndex(null);
+                setIsEditorOpen(true);
+              }}
+              onEdit={(idx) => {
+                setEditingProviderIndex(idx);
+                setIsEditorOpen(true);
+              }}
+              onDelete={handleDeleteProvider}
+              onToggleDisabled={handleToggleDisabled}
+              onBulkEnable={(indices) => handleBulkToggle(indices, true)}
+              onBulkDisable={(indices) => handleBulkToggle(indices, false)}
+            />
+          )}
 
-        {activeTab === "results" && (
-          <ResultsTab
-            results={resultsData}
-            isRunning={isRunning}
-            onRunNow={() => {
-              if (settings?.github_url) {
-                window.open(settings.github_url, "_blank");
-              } else {
-                showToast("未设定 GitHub Actions URL，请至设定中配置");
+          {activeTab === "results" && (
+            <ResultsTab
+              results={resultsData}
+              isRunning={isRunning}
+              onRunNow={() => {
+                if (settings?.github_url) {
+                  window.open(settings.github_url, "_blank");
+                } else {
+                  showToast("未设定 GitHub Actions URL，请至设定中配置");
+                }
+              }}
+            />
+          )}
+
+          {activeTab === "deadkeys" && (
+            <DeadKeysTab
+              deadKeys={deadKeys}
+              onDelete={async (id) => {
+                await api.deleteDeadKey(id);
+                loadTabData("deadkeys");
+              }}
+              onBulkDelete={async (ids) => {
+                await api.deleteDeadKey(ids);
+                loadTabData("deadkeys");
+              }}
+            />
+          )}
+
+          {!isKvMode && activeTab === "proxy" && (
+            <ProxyTab
+              providers={proxyProviders}
+              onToast={showToast}
+              onDismissToast={dismissToast}
+              onTestKey={async (fp, id, model) => {
+                const res = await api.testProxyKey(fp, id, model);
+                loadTabData("proxy");
+                return res;
+              }}
+              onDisableKey={async (fp, id) => {
+                await api.disableProxyKey(fp, id);
+                loadTabData("proxy");
+              }}
+              onRecoverKey={async (fp, id, all) => {
+                await api.recoverProxyKey(fp, id, all);
+                loadTabData("proxy");
+              }}
+              onCommitTests={async (fp, records) => {
+                const res = await api.commitProxyTests(fp, records);
+                loadTabData("proxy");
+                return res;
+              }}
+            />
+          )}
+
+          {!isKvMode && activeTab === "logs" && (
+            <LogsTab
+              logs={proxyLogs}
+              total={logsTotal}
+              providers={settings?.providers || []}
+              onRefresh={(params) =>
+                api.getProxyLogs(params).then((r) => {
+                  setProxyLogs(r.logs || []);
+                  setLogsTotal(r.total || 0);
+                })
               }
-            }}
-          />
-        )}
-
-        {activeTab === "deadkeys" && (
-          <DeadKeysTab
-            deadKeys={deadKeys}
-            onDelete={async (id) => {
-              await api.deleteDeadKey(id);
-              loadTabData("deadkeys");
-            }}
-            onBulkDelete={async (ids) => {
-              await api.deleteDeadKey(ids);
-              loadTabData("deadkeys");
-            }}
-          />
-        )}
-
-        {!isKvMode && activeTab === "proxy" && (
-          <ProxyTab
-            providers={proxyProviders}
-            onToast={showToast}
-            onTestKey={async (fp, id, model) => {
-              const res = await api.testProxyKey(fp, id, model);
-              showToast(res.ok ? "测试通过" : `测试失败: ${res.error || ""}`, res.ok ? "ok" : "fail");
-              loadTabData("proxy");
-              return res;
-            }}
-            onDisableKey={async (fp, id) => {
-              await api.disableProxyKey(fp, id);
-              loadTabData("proxy");
-            }}
-            onRecoverKey={async (fp, id, all) => {
-              await api.recoverProxyKey(fp, id, all);
-              loadTabData("proxy");
-            }}
-            onCommitTests={async (fp, records) => {
-              const res = await api.commitProxyTests(fp, records);
-              showToast("批量测试结果已储存", "ok");
-              loadTabData("proxy");
-              return res;
-            }}
-          />
-        )}
-
-        {!isKvMode && activeTab === "logs" && (
-          <LogsTab
-            logs={proxyLogs}
-            total={logsTotal}
-            providers={settings?.providers || []}
-            onRefresh={(params) =>
-              api.getProxyLogs(params).then((r) => {
-                setProxyLogs(r.logs || []);
-                setLogsTotal(r.total || 0);
-              })
-            }
-          />
-        )}
-      </main>
+            />
+          )}
+        </main>
+      </div>
 
       <SettingsDialog
         isOpen={isSettingsOpen}
@@ -553,21 +643,25 @@ export function App() {
         onSave={handleSaveProvider}
       />
 
-      {toast && (
-        <div id="proxy-toast-root" class="proxy-toast-stack" aria-live="polite">
-          <div class={`proxy-toast proxy-toast--${toast.type} is-visible`} role="status">
-            <span class="proxy-toast-msg">{toast.msg}</span>
+      <div id="proxy-toast-root" class="proxy-toast-stack" aria-live="polite">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            class={`proxy-toast proxy-toast--${t.type} ${t.isVisible ? "is-visible" : ""} ${t.isLeaving ? "is-leaving" : ""}`}
+            role="status"
+          >
+            <span class="proxy-toast-msg">{t.msg}</span>
             <button
               class="proxy-toast-close"
               type="button"
-              aria-label="关闭提示"
-              onClick={() => setToast(null)}
+              aria-label="关闭通知"
+              onClick={() => dismissToast(t.id)}
             >
-              ✕
+              ×
             </button>
           </div>
-        </div>
-      )}
+        ))}
+      </div>
     </>
   );
 }
