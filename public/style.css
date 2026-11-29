@@ -520,8 +520,23 @@ a:focus-visible,
 /* ── Table ─────────────────────────────────────────────────────────────── */
 .table-scroll {
     overflow-x: auto;
+    overflow-y: auto;
+    overflow-y: overlay;
+    scrollbar-gutter: stable;
     border-radius: var(--radius-sm);
     border: 1px solid var(--border);
+}
+
+.table-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg-3);
+}
+
+#dk-table-wrap,
+#logs-table-wrap {
+    max-height: calc(20 * 2.65rem + 2.75rem);
 }
 
 .data-table {

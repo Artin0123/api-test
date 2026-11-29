@@ -11,7 +11,6 @@ import {
 import { Dialog } from "./Dialog";
 import { CustomSelect } from "./CustomSelect";
 import { CopyButton } from "./CopyButton";
-import { StepperPagination } from "./StepperPagination";
 import { DateFilterInput } from "./DateFilterInput";
 import { api } from "../api";
 import type { ProxyLogRecord, ProviderConfig } from "../../shared/types";
@@ -24,7 +23,7 @@ export interface LogsTabProps {
   onViewDetail?: (log: ProxyLogRecord) => void;
 }
 
-const LOGS_PAGE_SIZE = 20;
+const LOGS_MAX_CAP = 999;
 
 function resolveLogUpstreamUrl(
   log: ProxyLogRecord,
@@ -81,9 +80,6 @@ export function LogsTab({
   const [filterKey, setFilterKey] = useState("");
   const [filterModel, setFilterModel] = useState("");
   const [filterTo, setFilterTo] = useState("");
-
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageInput, setPageInput] = useState("1");
 
   const [selectedLog, setSelectedLog] = useState<ProxyLogRecord | null>(null);
 
@@ -147,23 +143,6 @@ export function LogsTab({
     return true;
   });
 
-  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / LOGS_PAGE_SIZE));
-
-  const goToPage = (p: number) => {
-    const target = Math.max(1, Math.min(p, totalPages));
-    setCurrentPage(target);
-    setPageInput(String(target));
-  };
-
-  const commitPageInput = () => {
-    const num = parseInt(pageInput, 10);
-    if (Number.isFinite(num)) {
-      goToPage(num);
-    } else {
-      setPageInput(String(currentPage));
-    }
-  };
-
   const openLogDetail = async (log: ProxyLogRecord) => {
     setSelectedLog(log);
     if (log.id && (!log.req_body || !log.res_body)) {
@@ -178,10 +157,7 @@ export function LogsTab({
     }
   };
 
-  const pagedLogs = filteredLogs.slice(
-    (currentPage - 1) * LOGS_PAGE_SIZE,
-    currentPage * LOGS_PAGE_SIZE,
-  );
+  const displayLogs = filteredLogs.slice(0, LOGS_MAX_CAP);
 
   const getAliasFormatLabel = (rawAlias: string) => {
     if (!rawAlias || rawAlias === "-") return "-";
@@ -218,7 +194,7 @@ export function LogsTab({
         <div>
           <h2>请求记录</h2>
           <p class="muted">
-            自动记录经由代理转发的请求详情与串流重组结果（每页 20 笔，最多保留 99 页）。
+            自动记录经由代理转发的请求详情与串流重组结果（最多保留 999 笔）。
           </p>
         </div>
       </div>
@@ -230,10 +206,7 @@ export function LogsTab({
             id="logs-f-alias"
             value={filterAlias}
             options={aliasOptions}
-            onChange={(val) => {
-              setFilterAlias(val);
-              setCurrentPage(1);
-            }}
+            onChange={(val) => setFilterAlias(val)}
           />
         </label>
 
@@ -243,10 +216,7 @@ export function LogsTab({
             id="logs-f-status"
             value={filterStatus}
             options={statusOptions}
-            onChange={(val) => {
-              setFilterStatus(val);
-              setCurrentPage(1);
-            }}
+            onChange={(val) => setFilterStatus(val)}
           />
         </label>
 
@@ -258,10 +228,7 @@ export function LogsTab({
             class="input-text input-mono"
             placeholder="sk-..."
             value={filterKey}
-            onInput={(e) => {
-              setFilterKey((e.target as HTMLInputElement).value);
-              setCurrentPage(1);
-            }}
+            onInput={(e) => setFilterKey((e.target as HTMLInputElement).value)}
           />
         </label>
 
@@ -273,20 +240,14 @@ export function LogsTab({
             class="input-text input-mono"
             placeholder="gpt-4o"
             value={filterModel}
-            onInput={(e) => {
-              setFilterModel((e.target as HTMLInputElement).value);
-              setCurrentPage(1);
-            }}
+            onInput={(e) => setFilterModel((e.target as HTMLInputElement).value)}
           />
         </label>
 
         <DateFilterInput
           id="logs-f-to"
           value={filterTo}
-          onChange={(val) => {
-            setFilterTo(val);
-            setCurrentPage(1);
-          }}
+          onChange={(val) => setFilterTo(val)}
         />
       </div>
 
@@ -327,7 +288,7 @@ export function LogsTab({
                 </tr>
               </thead>
               <tbody>
-                {pagedLogs.map((log) => {
+                {displayLogs.map((log) => {
                   const time = log.ts || log.timestamp || log.created_at;
                   const timeTitle = proxyTimeTitle(time) || formatFullTime(time);
                   const status = log.status ?? log.status_code ?? 0;
@@ -412,13 +373,6 @@ export function LogsTab({
               </tbody>
             </table>
           </div>
-
-          <StepperPagination
-            id="logs-pagination"
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onGoPage={goToPage}
-          />
         </>
       )}
 

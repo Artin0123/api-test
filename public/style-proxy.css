@@ -139,13 +139,29 @@
     min-width: 0;
 }
 
-.proxy-model-group,
-.proxy-action-group {
+.proxy-model-group {
     flex-wrap: wrap;
 }
 
-.proxy-action-group {
+.proxy-actions-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    min-height: var(--control-h);
+}
+
+.proxy-actions-bar .proxy-pagination-placeholder {
+    visibility: hidden;
+}
+
+.proxy-actions-bar .proxy-action-group {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
     margin-left: auto;
+    flex-wrap: wrap;
 }
 
 .proxy-model-heading {

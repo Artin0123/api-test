@@ -451,36 +451,6 @@ export function ProxyTab({
               </span>
             </span>
           </div>
-
-          <div class="proxy-action-group">
-            <button
-              id="proxy-test-active"
-              class="btn btn-secondary btn-sm"
-              type="button"
-              disabled={isBusy || availableCount === 0}
-              onClick={() => handleBatch("active")}
-            >
-              测试有效密钥
-            </button>
-            <button
-              id="proxy-test-disabled"
-              class="btn btn-secondary btn-sm"
-              type="button"
-              disabled={isBusy || disabledCount === 0}
-              onClick={() => handleBatch("disabled")}
-            >
-              测试无效密钥
-            </button>
-            <button
-              id="proxy-recover-all"
-              class="btn btn-secondary btn-sm"
-              type="button"
-              disabled={isBusy || disabledCount === 0}
-              onClick={handleRecover}
-            >
-              恢复所有密钥
-            </button>
-          </div>
         </div>
       </div>
 
@@ -490,6 +460,48 @@ export function ProxyTab({
         </div>
       ) : (
         <>
+          <div class="proxy-actions-bar" id="proxy-actions-bar">
+            {sortedKeys.length >= 10 ? (
+              <StepperPagination
+                id="proxy-pagination"
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onGoPage={goToPage}
+              />
+            ) : (
+              <div class="proxy-pagination-placeholder" aria-hidden="true" />
+            )}
+            <div class="proxy-action-group">
+              <button
+                id="proxy-test-active"
+                class="btn btn-secondary btn-sm"
+                type="button"
+                disabled={isBusy || availableCount === 0}
+                onClick={() => handleBatch("active")}
+              >
+                测试有效密钥
+              </button>
+              <button
+                id="proxy-test-disabled"
+                class="btn btn-secondary btn-sm"
+                type="button"
+                disabled={isBusy || disabledCount === 0}
+                onClick={() => handleBatch("disabled")}
+              >
+                测试无效密钥
+              </button>
+              <button
+                id="proxy-recover-all"
+                class="btn btn-secondary btn-sm"
+                type="button"
+                disabled={isBusy || disabledCount === 0}
+                onClick={handleRecover}
+              >
+                恢复所有密钥
+              </button>
+            </div>
+          </div>
+
           <div class="proxy-key-grid" id="proxy-key-grid" ref={gridRef}>
             {pageKeys.map((k: any) => {
               const mask = k.masked || (k.key ? maskKey(k.key) : "");
@@ -557,13 +569,6 @@ export function ProxyTab({
               );
             })}
           </div>
-
-          <StepperPagination
-            id="proxy-pagination"
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onGoPage={goToPage}
-          />
         </>
       )}
     </section>

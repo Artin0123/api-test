@@ -14,7 +14,7 @@
    - **轉發**：直接請求 `api_base + 路徑 + query`。
    - **重試**：沿用現有「非 2xx 換下一把 Key」迴圈（原本就已關閉 AIG 重試，由 Worker 控制）。
    - **逾時**：沿用現有 `AbortController` 計首字時間（TTFB），收到回應標頭即清除計時器，不切斷串流。
-   - **請求紀錄**：固定全量寫入 D1 `proxy_logs`（含請求／回應 Payload 與實際使用的 Key，保留最新 `1980` 筆），並在頂部導航列新增第 5 個分頁「**請求紀錄**」直接檢視。
+   - **請求紀錄**：固定全量寫入 D1 `proxy_logs`（含請求／回應 Payload 與實際使用的 Key，保留最新 `999` 筆），並在頂部導航列新增第 5 個分頁「**請求紀錄**」直接檢視。
 2. **回應前 0 次同步 D1 讀寫**：把設定與 `key_state` 快取在 Worker isolate 記憶體中，選鑰與失敗計數直接在記憶體完成，所有 D1 寫入（失敗計數、歸零、`last_used_at`、請求紀錄）一律放到回應送出後的 `ctx.waitUntil()` 背景單次 `db.batch()` 執行。
 3. **面板測試模型並行寫入 ＋ 批量測試立即全併發、完成後寫一次 D1**：將測試模型獨立存成 `store` 的 `proxy_test_models`（不再改寫 `app_settings` 與遞增 `version`）。單把或批量測試時，若測試模型有變動，保存模型與發起探測**同時並行**互不等待；批量測試期間零 D1 讀寫，整批完畢後一次 `db.batch()` 寫回 `key_state`，且測試不影響「最近使用」時間、不進 `proxy_logs`。
 4. **「最近使用」每秒即時顯示（0 次額外 D1）＋ 順手清掉專案舊殘留**：前端改為每秒本地自算跳字（`1 秒前`～`59 秒前`），並在停留在「輪詢轉發」分頁時透過記憶體序號 `stateSeq` 輕量感知外部新呼叫即時刷新；同時一併修復現有代碼、測試與文檔中的 6 組矛盾與殘留 Bug（見第九節 9.2）。
@@ -65,11 +65,11 @@
 | 事後寫入可靠性 | 同步寫完 D1 才回傳回應 | `ctx.waitUntil` 背景寫入（回應後約 30 秒內） | 極少數 isolate 異常崩潰時可能少記一次失敗或少一筆日誌，不影響呼叫端收到的回應 |
 | 冷啟動 D1 次數 | 3 條逐一 DDL + 讀設定 + 選鑰 + 歸零 = **6 次往返** | **1 次 `db.batch`**（DDL + 讀設定 + 讀 `key_state`） | 冷啟動 D1 時間大幅縮短 |
 | 「最近使用」時間 | 每次選鑰強制寫 D1（含索引共 2 rows）；前端 60 秒內固定顯示「`60 秒前`」 | 僅外部轉發更新記憶體即時時間與 `stateSeq`（D1 每把 Key 至多每 `60s` 節流寫 1 row）；前端本地每秒讀秒（`1 秒前`～`59 秒前`）＋停留頁面時比對記憶體序號即時跳動 | 雙螢幕測試時畫面每秒即時跳動，且額外 D1 讀寫為 **0** |
-| 請求紀錄與位置 | 外部跳轉 Cloudflare AIG Dashboard | 導航列第 5 分頁「**請求紀錄**」（D1 `proxy_logs`，全量記錄含 Payload 與可複製 Key，最多保留 `1980` 筆） | 不必離開本站即可查看請求／回應內容與複製 Key；單筆 Payload 設 `64 KB` 截斷保護以防塞爆 D1 |
+| 請求紀錄與位置 | 外部跳轉 Cloudflare AIG Dashboard | 導航列第 5 分頁「**請求紀錄**」（D1 `proxy_logs`，全量記錄含 Payload 與可複製 Key，最多保留 `999` 筆） | 不必離開本站即可查看請求／回應內容與複製 Key；單筆 Payload 設 `64 KB` 截斷保護以防塞爆 D1 |
 | 手動／批量測試 | 換模型先單跑第 1 支（超時會等兩輪 20s），每把各自讀寫 D1 | `proxy_test_models` 獨立儲存並與探測**同時並行**；按下立即全併發，整批跑完 **1 次 `db.batch`** 寫回 `key_state`（不改 `last_used_at`、不進 `proxy_logs`） | 換模型超時不再翻倍成 40 秒；批量測試不再逐把刷 D1 |
 | 重導向處理 | `redirect: "follow"` | `redirect: "manual"`，3xx 視為失敗換鑰 | 防止跨來源重導向洩漏 `x-api-key`／`x-goog-api-key`／自訂標頭 |
 | D1 二級索引 | `idx_key_state_pick (fp, disabled, last_used_at)` | 移除（`DROP INDEX IF EXISTS`） | 記憶體選鑰不再需要此索引，之後每次更新 `last_used_at` 或 `disabled` 少寫 1 row |
-| 「設定」彈窗欄位 | 必填 `AI Gateway Logs URL`、`AI Gateway Token` | **移除這兩欄，且不新增任何新欄位**（全記與 `1980` 筆上限固定為系統常數） | 只要填好 `代理转发密码` 即可啟用轉發；過渡期底層保留舊 AIG 欄位值以便隨時一鍵回滾 |
+| 「設定」彈窗欄位 | 必填 `AI Gateway Logs URL`、`AI Gateway Token` | **移除這兩欄，且不新增任何新欄位**（全記與 `999` 筆上限固定為系統常數） | 只要填好 `代理转发密码` 即可啟用轉發；過渡期底層保留舊 AIG 欄位值以便隨時一鍵回滾 |
 | 文件與舊殘留對齊 | `README`、`architecture.md`、`decision-*.md`、`mock.json` 與 Python 測試存在多處舊版矛盾 | 隨本案一併清理對齊 | 實作完成當日同步更新 `docs/decision-*.md`（改當日檔名）、`docs/architecture.md` 與 `README.md` |
 
 ---
@@ -153,7 +153,7 @@
 
 ### 5.2 每個轉發請求的讀寫成本對照
 
-| 項目 | 現有設計 | 新設計（固定全量紀錄 `all`、上限 `1980` 筆） |
+| 項目 | 現有設計 | 新設計（固定全量紀錄 `all`、上限 `999` 筆） |
 | :-- | :-- | :-- |
 | 請求回應前同步 D1 往返 | **3 次**（讀設定 + 選鑰寫入 + 成功歸零） | **0 次**（熱態全走記憶體） |
 | 成功請求寫入列數（穩態） | 選鑰更新含索引 **2 rows** | `proxy_logs` INSERT **1 row** + 攤提舊紀錄清理 DELETE **1 row** = **2 rows**（全部在背景單次 batch） |
@@ -170,8 +170,8 @@
 2. **同表存放、列表與詳情讀寫分離（避免拆表讓寫入翻倍）**：
    - 若拆成「元資料表 + Payload 表」，每次請求要 `INSERT` 兩張表（寫入直接翻倍）。
    - 放在同一張 `proxy_logs` 表，寫入維持 `1 row`；而列表 API `GET /api/proxy/logs` **只 `SELECT` 輕量欄位，不讀取 `req_body`、`res_body`、`attempts_detail`**（SQLite 超過頁大小的大型字串存於 overflow pages，不選取就不會去讀，也不佔回傳頻寬）。只有使用者點擊某筆紀錄右側的「**查看**」按鈕時，才以主鍵 `WHERE id = ?` 單筆查詢（只讀 `1 row`）取回完整 Payload。
-3. **累積批次清理（取代每筆跑子查詢）**：isolate 內維護寫入計數器，每累積 `50` 筆日誌寫入（以及冷啟動後第 1 筆寫入）才在同一個背景 `db.batch` 附加一次主鍵範圍刪除 `DELETE FROM proxy_logs WHERE id <= (SELECT id FROM proxy_logs ORDER BY id DESC LIMIT 1 OFFSET 1980)`；同時列表 API 查詢範圍固定鎖在最新 `1980` 筆（99 頁 × 20 筆）內，既省去 98% 的清理語句執行次數，又保證前端畫面永遠不會超過 99 頁。
-4. **容量安全網（64 KB 截斷 + Base64 縮略）**：D1 免費版單庫上限 `500 MB`、單列硬上限 `1 MB`。對 `req_body` 與 `res_body` 先將多模態圖片等大型 `data:...;base64,...` 字串替換為 `<base64 略，共 N 字元>`，若單欄仍超過 `64 KB` 則掐頭留尾各保留 `32 KB`。即使 `1980` 筆全滿且每筆都塞滿上限，總容量最多約 `250 MB`，絕不觸發 D1 容量或單列報錯。
+3. **累積批次清理（取代每筆跑子查詢）**：isolate 內維護寫入計數器，每累積 `50` 筆日誌寫入（以及冷啟動後第 1 筆寫入）才在同一個背景 `db.batch` 附加一次主鍵範圍刪除 `DELETE FROM proxy_logs WHERE id <= (SELECT id FROM proxy_logs ORDER BY id DESC LIMIT 1 OFFSET 999)`；同時列表 API 查詢範圍固定鎖在最新 `999` 筆內，既省去 98% 的清理語句執行次數，又保證前端表格內部滾動順暢。
+4. **容量安全網（64 KB 截斷 + Base64 縮略）**：D1 免費版單庫上限 `500 MB`、單列硬上限 `1 MB`。對 `req_body` 與 `res_body` 先將多模態圖片等大型 `data:...;base64,...` 字串替換為 `<base64 略，共 N 字元>`，若單欄仍超過 `64 KB` 則掐頭留尾各保留 `32 KB`。即使 `999` 筆全滿且每筆都塞滿上限，總容量最多約 `125 MB`，絕不觸發 D1 容量或單列報錯。
 
 ---
 
@@ -343,7 +343,7 @@ CREATE TABLE IF NOT EXISTS proxy_logs (
 
 記錄與處理規則：
 
-- **固定全量記錄、上限 `1980` 筆**：常數 `PROXY_LOG_PAGE_SIZE = 20`、`PROXY_LOG_MAX_PAGES = 99`、`PROXY_LOG_MAX_ROWS = 1980`。
+- **固定全量記錄、上限 `999` 筆**：常數 `PROXY_LOG_PAGE_SIZE = 999`、`PROXY_LOG_MAX_ROWS = 999`。
 - **記錄範圍**：所有通過 `proxy_password` 驗證且 `alias` 存在的外部 `/proxy/:alias/*` 請求（含 `2xx`、非 `2xx`、逾時、`503 NO_KEYS`）一律記錄。未通過密碼驗證（`401`）、未知別名（`404`）、KV 模式停用（`503`）與面板手動／批量測試（`/api/proxy/test`）**不寫入** `proxy_logs`。
 - **串流回應重組（不卡首字延遲）**：當 `stream === 1` 且回應為 `text/event-stream` 時，透過 `TransformStream` 原樣把每個 chunk 推給呼叫端，旁路解碼 SSE `data:` 行，依 `provider_type`（OpenAI delta、Anthropic content_block_delta、Google candidates parts）重組為結構化 JSON `{ content, thinking, usage, finish_reason }` 存入 `res_body`（若解析無內容則退回保存原始文字）。
 - **64 KB 截斷與多模態圖片保護**：寫入 `req_body` / `res_body` 前，先將 `data:[^;]+;base64,[A-Za-z0-9+/=]{256,}` 替換為 `<base64 omitted (N chars)>`；若字串長度仍超過 `65536` 字元，保留前 `32768` 與後 `32768` 字元並在中間標註省略字數。
@@ -354,7 +354,7 @@ CREATE TABLE IF NOT EXISTS proxy_logs (
 
 1. **列表查詢 `GET /api/proxy/logs`**：
    - 查詢參數：`page`（`1 ~ 99`，預設 `1`）、`alias`（選填，精確匹配）、`status`（選填：支援 `"ok"` = `200..299`、`"fail"` = 非 `2xx`、或具體數字狀態碼如 `"429"`、`"0"`）、`key`（選填，子字串不分大小寫匹配 `api_key` 或 `maskKey(api_key)`）、`model`（選填，子字串不分大小寫匹配 `model`）。
-   - 查詢最新 `1980` 筆範圍內符合條件的列，**僅選取輕量列表欄位**（`id, ts, alias, provider_type, method, path, model, stream, status, ttfb_ms, duration_ms, attempts, key_id, api_key, colo, error`），回傳每筆包含 `key_masked: maskKey(api_key)` 與 `api_key`（供複製鈕使用），以及 `{ ok: true, page, page_size: 20, total, total_pages, logs: [...] }`。
+   - 查詢最新 `999` 筆範圍內符合條件的列，**僅選取輕量列表欄位**（`id, ts, alias, provider_type, method, path, model, stream, status, ttfb_ms, duration_ms, attempts, key_id, api_key, colo, error`），回傳每筆包含 `key_masked: maskKey(api_key)` 與 `api_key`（供複製鈕使用），以及 `{ ok: true, total, logs: [...] }`。
 2. **單筆詳情 `GET /api/proxy/logs?id=<id>`**：
    - 以主鍵 `SELECT * FROM proxy_logs WHERE id = ?` 讀取單列（消耗 1 row 讀取），回傳完整欄位（含 `req_body`、`res_body`、解析後的 `attempts_detail`），供點擊「查看」彈窗時載入。
 3. **清空紀錄 `DELETE /api/proxy/logs`**：
@@ -441,7 +441,7 @@ CREATE TABLE IF NOT EXISTS proxy_logs (
 6. **請求紀錄與讀寫分離**：
    - 全量記錄 `2xx`、非 `2xx` 與 `NO_KEYS`；`401` 密碼錯誤、未知 `alias`、手動／批量測試不產生紀錄。
    - 大型 Base64 圖片自動縮略、超過 `64 KB` 正確掐頭留尾。
-   - 列表 `GET /api/proxy/logs` 回傳不含 `req_body`/`res_body`，但含 `key_masked` 與可供複製的 `api_key`，分頁最多 99 頁（每頁 20 筆）；`GET /api/proxy/logs?id=` 回傳完整 Payload；篩選（別名、狀態、Key、模型）與 `DELETE` 清空正確運作；累積計數達門檻時自動裁切保留最新 `1980` 筆。
+   - 列表 `GET /api/proxy/logs` 回傳不含 `req_body`/`res_body`，但含 `key_masked` 與可供複製的 `api_key`；`GET /api/proxy/logs?id=` 回傳完整 Payload；篩選（別名、狀態、Key、模型）與 `DELETE` 清空正確運作；累積計數達門檻時自動裁切保留最新 `999` 筆。
 7. **測試模型並行與批量測試最佳化**：換模型後執行單把或批量測試時，`POST /api/proxy/test-model` 與探測請求並行且不變動 `app_settings.version`；批量測試不再先單跑第 1 支，`defer_write: true` 期間 0 次 D1 讀寫，`test-commit` 單次 `db.batch` 寫回失敗計數／解禁；且所有手動／批量測試皆**不改動 `last_used_at`**、**不產生 `proxy_logs`**。
 8. **「最近使用」即時顯示與 `?since_seq` 零 D1 同步**：驗證外部轉發推進 `lastUsedAt` 與 `stateSeq`；`GET /api/proxy/state?since_seq=` 在無變動時 0 次 D1 回傳 `unchanged: true`，有變動時 0 次 D1 回傳最新毫秒時間戳；前端 `proxyTimeLabel` 對 1～59 秒回傳對應的 `${n} 秒前`。
 9. **既有矛盾回歸測試與前端 DOM 檢查**：驗證單獨修改 `test_path` 可正常儲存寫入（不被誤判為 `unchanged`）；驗證第 5 分頁「請求紀錄」、篩選列、詳情彈窗存在且已移除 `set-gateway-*` 與 `#proxy-logs` 外連鈕、無違反 CSP 的行內 `style=""`；`npm test` 與 `python -m unittest tests/test_async_engine.py` 全數通過。
@@ -469,7 +469,7 @@ CREATE TABLE IF NOT EXISTS proxy_logs (
 
 ## 十二、明確不做
 
-- 不提供請求紀錄開關或可調筆數欄位（固定全記、固定上限 `1980` 筆／99 頁）。
+- 不提供請求紀錄開關或可調筆數欄位（固定全記、固定上限 `999` 筆）。
 - 不計算各模型 Token 帳單費用。
 - 不在 `STORAGE_BACKEND=kv` 模式提供轉發或請求紀錄。
 - 不維護跨地區多 isolate 之間的嚴格全域輪詢順序。

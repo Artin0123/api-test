@@ -227,7 +227,7 @@ flowchart TD
 | `results:{fp}`（JSON） | **寫**：`async_test_keys.py` 上傳（後端補 `uploaded_at`）<br>**讀**：前端「`测试结果`」 | `{ provider_type, api_base, uploaded_at, valid_keys: [...], invalid_groups: [{ error_code, error_reason, error_detail, api_keys: [...] }], proven_working_models: [...], failed_models: [...], model_performance: { [model]: { sample_count, content_ever_seen, has_thinking_ratio, avg_total, timeout_count, total_tested, timeout_rate, answer_verified, sample } } }`。 |
 | `dead_keys`（JSON 陣列） | **自動寫**：`POST /api/results` 依 `fp` 對帳 ＋ `POST /api/settings` 刪卡／刪鑰清理<br>**人工刪**：前端「`失效密钥`」批次刪除<br>**讀**：前端「`失效密钥`」 | `[{ id, fp, provider_host, api_key, expired_at, error_code, error_detail, created_at }]`。依服務商作用域 `fp` ＋ `error_code` 只由同組第一筆持有 `error_detail`，離組時透過交棒轉給同組下一筆。 |
 | `key_state`（僅 D1 SQL 表） | **寫**：設定同步、轉發背景批次寫入、每日有效恢復、手動測試／批次提交／禁用／恢復<br>**讀**：快照載入與增量刷新、「`轮询转发`」頁面 | `id`（主鍵）、`fp`、`api_key`、`last_used_at`（毫秒時間戳，60 秒節流寫庫）、`fail_count`（預設 0）、`disabled`（0/1）、`updated_at`；建有 `UNIQUE (fp, api_key)`。 |
-| `proxy_logs`（僅 D1 SQL 表） | **寫**：`/proxy/{alias}/...` 背景 `ctx.waitUntil` 寫入（每筆嘗試獨立寫入一列，每滿 50 筆順帶清理超出 `1980` 筆之舊紀錄）<br>**讀**：「`请求记录`」頁面（`GET /api/proxy/logs`） | `id`（`INTEGER PRIMARY KEY` 無次要索引，零索引寫入放大）、`ts`、`alias`、`provider_type`、`method`、`path`、`model`、`stream`、`status`、`ttfb_ms`、`duration_ms`、`key_id`、`api_key`、`colo`、`user_agent`、`error`、`req_body`、`res_body`。 |
+| `proxy_logs`（僅 D1 SQL 表） | **寫**：`/proxy/{alias}/...` 背景 `ctx.waitUntil` 寫入（每筆嘗試獨立寫入一列，每滿 50 筆順帶清理超出 `999` 筆之舊紀錄）<br>**讀**：「`请求记录`」頁面（`GET /api/proxy/logs`） | `id`（`INTEGER PRIMARY KEY` 無次要索引，零索引寫入放大）、`ts`、`alias`、`provider_type`、`method`、`path`、`model`、`stream`、`status`、`ttfb_ms`、`duration_ms`、`key_id`、`api_key`、`colo`、`user_agent`、`error`、`req_body`、`res_body`。 |
 
 **為什麼「除了轉發 `key_state` 以外」目前都用整包 JSON，而不是全面改成 SQL 欄位或只更新單一選項？**
 
@@ -319,7 +319,7 @@ flowchart TD
     T4 -->|步驟一：零同步查庫，由記憶體快照按游標挑出未禁用金鑰並更新最近使用與狀態序號| MEM_SNAP
     MEM_SNAP -->|步驟二：淨化標頭、替換認證並阻擋重定向| SEND["步驟三：直接連線至服務商上游網址"]
 
-    SEND -->|原樣分流串流或回傳結果，背景重組串流並以單次批次寫入帳本與請求記錄（順帶裁切保留 1980 筆）| DB_LEDGER
+    SEND -->|原樣分流串流或回傳結果，背景重組串流並以單次批次寫入帳本與請求記錄（順帶裁切保留 999 筆）| DB_LEDGER
     SEND -->|背景單次批次寫入請求記錄| DB_LOGS
 
     T3 -->|單把探測或並發批量探測後單次批次提交：同步更新記憶體快照與資料庫帳本| DB_LEDGER
@@ -362,7 +362,7 @@ flowchart TD
 
 - **記錄範圍**：記錄所有通過轉發密碼驗證且別名存在的 `/proxy/{alias}/...` 外部請求（每次換鑰重試的嘗試皆獨立記為一筆；包含 `503 NO_KEYS`、我們主動切斷超時 `499` 與網路連線失敗 `502`）；明確排除 `401` 密碼錯誤、`404` 未知別名、`400` 非法路徑、KV 模式 `503` 以及管理員手動探測 `/api/proxy/test`。
 - **SSE 雙路分流重組與二進位零緩衝直通**：當上游回傳 `text/event-stream` 時，Worker 透過 `response.body.tee()` 將串流一分為二：一路直接交還客戶端達成**零 TTFB 額外延遲**，另一路於 `ctx.waitUntil` 背景解析 OpenAI Chat、OpenAI Responses、Anthropic Messages 與 Google Gemini 四種事件格式（含跨封包 `\r\n` 正規化與軟上限保護），重組為 `{ content, thinking, tool_calls, finish_reason, usage }` JSON 字串存入 `res_body`；若回應為音訊／圖片／影片／PDF 等二進位格式則**跳過 `tee()` 直接原樣串流**並僅記錄摘要，非 SSE 純文字回應亦以 2 MB 讀取上限防止撐爆 Worker 記憶體。非串流請求的 `ttfb_ms` 固定記為 `null`（前端顯示為 `-`）。
-- **雙層去敏與 1,980 筆定額清理**：寫入前自動將 `data:...;base64,...`（`>=256` 字元）與 JSON `"data":"..."`（`>=512` 字元）替換為 `<base64 omitted (...)>`，超過 `65,536` 字元則保留頭尾各 `32,768` 字元；`error` 與 `res_body` 內若出現明文金鑰自動替換為 `maskKey()`。每次背景 `flushProxyWrites` 將帳本更新與所有嘗試日誌合併為**單一 `db.batch()`**，每滿 50 筆順帶執行 `DELETE ... OFFSET 1980`，且不建任何次要索引以維持最低寫入列數。
+- **雙層去敏與 999 筆定額清理**：寫入前自動將 `data:...;base64,...`（`>=256` 字元）與 JSON `"data":"..."`（`>=512` 字元）替換為 `<base64 omitted (...)>`，超過 `65,536` 字元則保留頭尾各 `32,768` 字元；`error` 與 `res_body` 內若出現明文金鑰自動替換為 `maskKey()`。每次背景 `flushProxyWrites` 將帳本更新與所有嘗試日誌合併為**單一 `db.batch()`**，每滿 50 筆順帶執行 `DELETE ... OFFSET 999`，且不建任何次要索引以維持最低寫入列數。
 
 ---
 

@@ -736,4 +736,45 @@ test("LogsTab renders request records and detail modal", () => {
   assert.ok(text.includes("200"));
   assert.ok(text.includes("gpt-4o"));
   assert.ok(text.includes("sk-tes***456"));
+  assert.ok(text.includes("999 笔"));
+  assert.ok(!text.includes("每页 20 笔"));
+});
+
+test("ProxyTab intermediate bar places actions right and pagination left only on 10+ keys", () => {
+  const root = createMockElement("div");
+  const tenKeys = Array.from({ length: 10 }, (_, i) => ({
+    id: i + 1,
+    masked: `sk-key***00${i}`,
+    disabled: false,
+    fail_count: 0,
+    last_used_at: null,
+  }));
+  const providers = [
+    {
+      fp: "fp-10",
+      alias: "proxy-10",
+      host: "api.test.com",
+      providerType: "openai",
+      enabled: true,
+      keys: tenKeys,
+    },
+  ];
+
+  render(
+    h(components.ProxyTab, {
+      providers,
+      onTestKey: () => {},
+    }),
+    root,
+  );
+
+  const text = textOf(root);
+  assert.ok(text.includes("测试有效密钥"));
+  assert.ok(text.includes("测试无效密钥"));
+  assert.ok(text.includes("恢复所有密钥"));
+
+  // StepperPagination exists because 10 >= 10
+  const proxyTabSrc = readFrontend("components/ProxyTab.tsx");
+  assert.match(proxyTabSrc, /class="proxy-actions-bar"/);
+  assert.match(proxyTabSrc, /sortedKeys\.length\s*>=\s*10/);
 });

@@ -2588,7 +2588,7 @@ test("proxy_logs reassembles SSE streams across OpenAI Chat/Responses, Anthropic
   });
 });
 
-test("proxy_logs sanitizes base64/oversized bodies, scrubs keys, records each retry attempt separately, enforces scope & 1980 cap, and supports filters", async () => {
+test("proxy_logs sanitizes base64/oversized bodies, scrubs keys, records each retry attempt separately, enforces scope & 999 cap, and supports filters", async () => {
   const secretKey = "sk-supersecretkey9999";
   const env = makeEnv();
   const pA = provider({ alias: "logs-a", keys: secretKey });
@@ -2803,7 +2803,7 @@ test("proxy_logs sanitizes base64/oversized bodies, scrubs keys, records each re
     "4 attempts (initial + 3 retries) must produce 4 separate proxy_logs rows",
   );
 
-  // Seed >1,980 rows + trigger cleanupEvery(1) on next proxy request -> auto-capped to 1,980 rows!
+  // Seed >999 rows + trigger cleanupEvery(1) on next proxy request -> auto-capped to 999 rows!
   await request(env, "/api/proxy/recover", {
     method: "POST",
     headers: adminHeaders({ "Content-Type": "application/json" }),
@@ -2814,7 +2814,7 @@ test("proxy_logs sanitizes base64/oversized bodies, scrubs keys, records each re
   const insertStmt = env.DB.db.prepare(
     "INSERT INTO proxy_logs (ts, alias, provider_type, method, path, status, duration_ms) VALUES (?, 'logs-a', 'openai', 'POST', '/chat/completions', 200, 10)",
   );
-  for (let i = 0; i < 1982; i++) {
+  for (let i = 0; i < 1005; i++) {
     insertStmt.run(1_000_000 + i);
   }
   env.DB.db.exec("COMMIT");
@@ -2826,15 +2826,13 @@ test("proxy_logs sanitizes base64/oversized bodies, scrubs keys, records each re
   const cappedCount = await env.DB.prepare(
     "SELECT COUNT(*) AS n FROM proxy_logs",
   ).first();
-  assert.equal(Number(cappedCount.n), 1980);
+  assert.equal(Number(cappedCount.n), 999);
 
-  // Page 99 returns the tail within 1980 cap, page 100 clamps to 99
-  const page99 = await asJson(
-    await request(env, "/api/proxy/logs?page=99", { headers: adminHeaders() }),
+  const logsRes = await asJson(
+    await request(env, "/api/proxy/logs", { headers: adminHeaders() }),
   );
-  assert.equal(page99.data.page, 99);
-  assert.equal(page99.data.total_pages, 99);
-  assert.equal(page99.data.logs.length, 20);
+  assert.equal(logsRes.data.logs.length, 999);
+  assert.equal(logsRes.data.total, 999);
 });
 
 test("review hardening: snapshot epoch anti-race, split CRLF SSE + Anthropic empty tool input, zero-tee binary stream, URL/path guards, and JSON1 test-model upsert", async () => {
