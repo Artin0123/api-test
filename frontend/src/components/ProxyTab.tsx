@@ -30,7 +30,7 @@ export function ProxyTab({
 
   if (!activeProvider) {
     return (
-      <section class="tab-panel active">
+      <section class="tab-panel active" id="tab-proxy">
         <div class="panel-head">
           <div>
             <h2>轮询转发</h2>
@@ -47,7 +47,7 @@ export function ProxyTab({
   const disabledCount = keys.filter((k: any) => k.disabled).length;
 
   return (
-    <section class="tab-panel active">
+    <section class="tab-panel active" id="tab-proxy">
       <div class="panel-head">
         <div>
           <h2>轮询转发</h2>
@@ -58,11 +58,11 @@ export function ProxyTab({
       <div class="proxy-toolbar">
         <div class="proxy-toolbar-row proxy-toolbar-row--provider">
           <div class="proxy-provider-col">
-            <label class="proxy-toolbar-label" for="proxy-provider-select">
+            <label class="proxy-toolbar-label" for="proxy-provider">
               供应商
             </label>
             <select
-              id="proxy-provider-select"
+              id="proxy-provider"
               class="input-select"
               value={activeProvider.fp}
               onChange={(e) => {
@@ -82,15 +82,35 @@ export function ProxyTab({
 
           <div class="proxy-url-group">
             <span class="proxy-toolbar-label">转发地址</span>
-            <span class="font-mono">{`/proxy/${activeProvider.alias || ""}/`}</span>
+            <div class="proxy-url-wrap">
+              <span id="proxy-url" class="font-mono">{`/proxy/${activeProvider.alias || ""}/`}</span>
+              <button
+                id="proxy-url-copy"
+                type="button"
+                class="btn proxy-url-copy"
+                title="复制转发地址"
+                onClick={() => {
+                  const url =
+                    typeof window !== "undefined"
+                      ? `${window.location.origin}/proxy/${activeProvider.alias || ""}/`
+                      : `/proxy/${activeProvider.alias || ""}/`;
+                  navigator.clipboard?.writeText(url);
+                }}
+              >
+                📋
+              </button>
+            </div>
           </div>
         </div>
 
         <div class="proxy-toolbar-row proxy-toolbar-row--model">
           <div class="proxy-model-group">
-            <label class="proxy-toolbar-label" for="proxy-test-model">
-              测试模型
-            </label>
+            <span class="proxy-model-heading">
+              <label class="proxy-toolbar-label" for="proxy-test-model">
+                测试模型
+              </label>
+              <span class="info-icon" title="点击测试按钮后才储存测试模型">ℹ️</span>
+            </span>
             <input
               id="proxy-test-model"
               type="text"
@@ -102,7 +122,7 @@ export function ProxyTab({
 
           <div class="proxy-summary-group">
             <span class="proxy-toolbar-label">密钥状态</span>
-            <div class="proxy-summary">
+            <div class="proxy-summary" id="proxy-summary">
               <span class="proxy-summary-cell proxy-summary-ok" title="有效数量">
                 {availableCount}
               </span>
@@ -115,8 +135,26 @@ export function ProxyTab({
           <div class="proxy-action-group">
             <button
               type="button"
+              id="proxy-test-disabled"
               class="btn btn-secondary btn-sm"
-              onClick={() => onRecoverKey(activeProvider.fp, undefined, true)}
+              onClick={async () => {
+                const disabledKeys = keys.filter((k: any) => k.disabled);
+                for (const k of disabledKeys) {
+                  await onTestKey(activeProvider.fp, k.id, currentModel);
+                }
+              }}
+            >
+              测试无效密钥
+            </button>
+            <button
+              type="button"
+              id="proxy-recover-all"
+              class="btn btn-secondary btn-sm"
+              onClick={() => {
+                if (confirm("确认恢复此服务商下所有已禁用的密钥？")) {
+                  onRecoverKey(activeProvider.fp, undefined, true);
+                }
+              }}
             >
               全部恢复
             </button>
@@ -124,7 +162,7 @@ export function ProxyTab({
         </div>
       </div>
 
-      <div class="proxy-key-grid">
+      <div class="proxy-key-grid" id="proxy-key-grid">
         {keys.map((k: any) => (
           <div
             key={k.id}
@@ -146,6 +184,7 @@ export function ProxyTab({
               <button
                 type="button"
                 class="btn btn-xs btn-secondary"
+                data-proxy-test={k.id}
                 onClick={() => onTestKey(activeProvider.fp, k.id, currentModel)}
               >
                 测试
@@ -154,6 +193,7 @@ export function ProxyTab({
                 <button
                   type="button"
                   class="btn btn-xs btn-primary"
+                  data-proxy-recover={k.id}
                   onClick={() => onRecoverKey(activeProvider.fp, k.id)}
                 >
                   恢复
@@ -162,7 +202,12 @@ export function ProxyTab({
                 <button
                   type="button"
                   class="btn btn-xs btn-danger-solid"
-                  onClick={() => onDisableKey(activeProvider.fp, k.id)}
+                  data-proxy-disable={k.id}
+                  onClick={() => {
+                    if (confirm("确认手动禁用此密钥？")) {
+                      onDisableKey(activeProvider.fp, k.id);
+                    }
+                  }}
                 >
                   禁用
                 </button>

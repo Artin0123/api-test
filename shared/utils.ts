@@ -1,11 +1,24 @@
+/**
+ * Shared pure utilities across Worker backend and Preact frontend.
+ */
+
 /** Head/tail mask for keys: left 6 + 1..3 asterisks + right 3 (<=9 shown as-is).
- *  Keep this function identical to the one in `public/js/state.js`. */
+ *  Keep this function identical in behavior to _worker.js. */
 export function maskKey(key: string | null | undefined): string {
   const s = String(key || "");
   if (!s) return "";
   if (s.length <= 9) return s;
   const stars = "*".repeat(Math.min(s.length - 9, 3));
   return `${s.slice(0, 6)}${stars}${s.slice(-3)}`;
+}
+
+/** Mobile head/tail mask for dead keys: left 6 + 1..3 asterisks + right 1 (<=7 shown as-is). */
+export function maskKeyMobile(key: string | null | undefined): string {
+  const s = String(key || "");
+  if (!s) return "";
+  if (s.length <= 7) return s;
+  const stars = "*".repeat(Math.min(s.length - 7, 3));
+  return `${s.slice(0, 6)}${stars}${s.slice(-1)}`;
 }
 
 export async function sha256Hex(str: string): Promise<string> {
@@ -23,4 +36,126 @@ export async function providerFingerprint(
   const normalized = api_base.replace(/\/+$/, "");
   const payload = JSON.stringify({ api_base: normalized, provider_type });
   return sha256Hex(payload);
+}
+
+export function splitUniqueDelimited(raw: string, splitRe: RegExp | string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of String(raw || "").split(splitRe)) {
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+export function normalizeModels(raw: string): string {
+  return splitUniqueDelimited(raw, /[,\r\n]+/).join("\n");
+}
+
+export function normalizeKeys(raw: string): string {
+  return splitUniqueDelimited(raw, "\n").join("\n");
+}
+
+export function splitKeyLines(raw: string): string[] {
+  return String(raw || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+export function splitModels(raw: string): string[] {
+  return String(raw || "")
+    .split(/[,\r\n]+/)
+    .map((m) => m.trim())
+    .filter(Boolean);
+}
+
+export function findKeysMatches(value: string, query: string): Array<{ start: number; end: number }> {
+  const trimmed = String(query || "").trim();
+  if (!trimmed) return [];
+  const hay = String(value || "").toLowerCase();
+  const needle = trimmed.toLowerCase();
+  const matches: Array<{ start: number; end: number }> = [];
+  let from = 0;
+  for (;;) {
+    const at = hay.indexOf(needle, from);
+    if (at < 0) break;
+    matches.push({ start: at, end: at + needle.length });
+    from = at + needle.length;
+  }
+  return matches;
+}
+
+export function proxyTimeLabel(ms: number | string | null | undefined, now = Date.now()): string {
+  if (!ms) return "从未";
+  const ts = Number(ms);
+  if (!Number.isFinite(ts)) return "—";
+  const diffSec = Math.max(0, Math.floor((now - ts) / 1000));
+  if (diffSec < 60) return `${Math.max(1, diffSec)} 秒前`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} 分钟前`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour} 小时前`;
+  const diffDay = Math.floor(diffHour / 24);
+  return `${diffDay} 天前`;
+}
+
+export function proxyTimeTitle(ms: number | string | null | undefined): string {
+  if (!ms) return "";
+  const d = new Date(Number(ms));
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString();
+}
+
+export function getInvalidGroups(r: any): any[] {
+  if (!Array.isArray(r?.invalid_groups)) return [];
+  return r.invalid_groups
+    .filter((g: any) => g && Array.isArray(g.api_keys))
+    .map((g: any) => ({
+      error_code: g.error_code ?? null,
+      error_reason: g.error_reason || "未知原因",
+      error_detail: g.error_detail || null,
+      api_keys: g.api_keys.filter((k: any) => typeof k === "string" && k),
+    }))
+    .filter((g: any) => g.api_keys.length > 0);
+}
+
+export function diffKeyLines(oldText: string, newText: string): string[] {
+  const count = (text: string) => {
+    const map = new Map<string, number>();
+    for (const key of splitKeyLines(text)) map.set(key, (map.get(key) || 0) + 1);
+    return map;
+  };
+  const before = count(oldText);
+  const after = count(newText);
+  const removed: string[] = [];
+  for (const [key, n] of before) {
+    const left = n - (after.get(key) || 0);
+    for (let i = 0; i < left; i++) removed.push(key);
+  }
+  return removed;
+}
+
+export function extractHost(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url || "";
+  }
+}
+
+export function providerDisplayName(p: any, hostFallback = ""): string {
+  if (!p) return hostFallback || "";
+  const alias = String(p.alias || "").trim();
+  if (alias) return alias;
+  const name = String(p.name || "").trim();
+  if (name) return name;
+  return hostFallback || extractHost(p.api_base);
+}
+
+export function providerFormatLabel(p: any, hostFallback = ""): string {
+  const name = providerDisplayName(p, hostFallback);
+  const type = p?.provider_type ? String(p.provider_type) : "";
+  return type ? `${name} (${type})` : name;
 }

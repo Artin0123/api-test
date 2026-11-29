@@ -88,7 +88,7 @@ export function DeadKeysTab({
         <table class="data-table">
           <thead>
             <tr>
-              <th scope="col" style={{ width: "3rem" }}>
+              <th scope="col" class="col-select">
                 选
               </th>
               <th scope="col">供应商</th>

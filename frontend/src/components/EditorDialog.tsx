@@ -92,8 +92,8 @@ export function EditorDialog({
       title={provider ? "编辑来源" : "新增来源"}
       footer={
         <div class="modal-footer-row">
-          {error && <span class="form-error modal-footer-error">{error}</span>}
-          <button type="button" class="btn btn-primary" onClick={handleSave}>
+          {error && <span id="editor-error" class="form-error modal-footer-error">{error}</span>}
+          <button id="editor-save-btn" type="button" class="btn btn-primary" onClick={handleSave}>
             保存
           </button>
         </div>

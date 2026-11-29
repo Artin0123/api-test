@@ -165,24 +165,24 @@ flowchart TD
 
 | 流程分區 | 系統功能名稱 | 流程圖對應名詞 | 跨檔案負責位置 |
 |---|---|---|---|
-| 一、入口與後台 | 安全標頭輸出與靜態資源託管 | 邊緣閘道附加安全標頭並回傳靜態網頁 | [public/_worker.js](../src/entry.js)（所有出口統一加上 CSP 等標頭 ＋ 回傳 `public/` 靜態檔） |
-| 一、入口與後台 | 首次繪製前主題與登入提示預載 | 套用深淺色主題並判斷顯示模式 | [public/boot.js](../public/boot.js)（防閃爍）＋ [public/app.js](../public/app.js)（啟動驗證） |
-| 一、入口與後台 | `?mock` 離線展示模式 | 載入內建範例資料並跳過密碼驗證 | [public/app.js](../public/app.js) ＋ [public/mock.json](../public/mock.json) |
-| 一、入口與後台 | 管理員登入介面與憑證核發 | 在登入畫面輸入管理密碼 ／ 驗證管理密碼並核發瀏覽器登入憑證 | [public/index.html](../public/index.html) ＋ [public/app.js](../public/app.js) ⇄ [public/_worker.js](../src/entry.js)（無狀態 HMAC Cookie 與 Bearer） |
-| 一、入口與後台 | 單頁導覽列、切換主題與登出 | 管理後台主畫面… | [public/index.html](../public/index.html) ＋ [public/app.js](../public/app.js) |
-| 一、入口與後台 | 「`来源管理`」與「`设定`」彈窗管理 | `来源管理`分頁… ／ `设定`彈窗… | [public/index.html](../public/index.html) ＋ [public/app.js](../public/app.js) ＋ [public/style.css](../public/style.css) |
-| 一、入口與後台 | `app_settings` 原子寫入與 D1 `db.batch()` 同步 | 以單一原子批次更新後端設定、同步金鑰帳本，並連帶清理已刪卡片的結果與死鑰 | [public/_worker.js](../src/entry.js)（重複卡片阻擋、版本鎖、D1 原子批次寫入） |
-| 二、批量檢測 | GitHub Actions 每日自動巡檢與 `if: always()` 清理通知 | GitHub 每日定時或…手動觸發巡檢 ／ 無論成功或異常皆清除全局執行中狀態並發送 Discord…通知 | [.github/workflows/main.yml](../.github/workflows/main.yml) ⇄ [async_test_keys.py](../async_test_keys.py) ＆ [public/_worker.js](../src/entry.js) |
-| 二、批量檢測 | 全局執行中狀態 ＋ 讀取遠端設定或本機文字檔 | 標記全局執行中狀態，並向後台讀取啟用中的服務商清單 ／ 單機測試模式改讀… | [async_test_keys.py](../async_test_keys.py) ⇄ [public/_worker.js](../src/entry.js)（`POST`/`DELETE /api/run-status` ＋ `GET /api/settings`） |
+| 一、入口與後台 | 安全標頭輸出與靜態資源託管 | 邊緣閘道附加安全標頭並回傳靜態網頁 | [src/index.ts](../src/index.ts) ➔ `public/_worker.js`（Hono 路由統一加上 CSP 等標頭 ＋ 回傳 `public/` 靜態產物） |
+| 一、入口與後台 | 首次繪製前主題與登入提示預載 | 套用深淺色主題並判斷顯示模式 | [public/boot.js](../public/boot.js)（防閃爍）＋ [frontend/src/main.tsx](../frontend/src/main.tsx)（啟動驗證） |
+| 一、入口與後台 | `?mock` 離線展示模式 | 載入內建範例資料並跳過密碼驗證 | [frontend/src/api.ts](../frontend/src/api.ts) ＋ [public/mock.json](../public/mock.json) |
+| 一、入口與後台 | 管理員登入介面與憑證核發 | 在登入畫面輸入管理密碼 ／ 驗證管理密碼並核發瀏覽器登入憑證 | [frontend/src/main.tsx](../frontend/src/main.tsx) ⇄ [src/auth.ts](../src/auth.ts)（無狀態 HMAC Cookie 與 Bearer） |
+| 一、入口與後台 | 單頁導覽列、切換主題與登出 | 管理後台主畫面… | [frontend/src/main.tsx](../frontend/src/main.tsx) |
+| 一、入口與後台 | 「`来源管理`」與「`设定`」彈窗管理 | `来源管理`分頁… ／ `设定`彈窗… | [frontend/src/components/ConfigTab.tsx](../frontend/src/components/ConfigTab.tsx) ＋ [SettingsDialog.tsx](../frontend/src/components/SettingsDialog.tsx) |
+| 一、入口與後台 | `app_settings` 原子寫入與 D1 `db.batch()` 同步 | 以單一原子批次更新後端設定、同步金鑰帳本，並連帶清理已刪卡片的結果與死鑰 | [src/settings-handlers.ts](../src/settings-handlers.ts)（重複卡片阻擋、版本鎖、D1 原子批次寫入） |
+| 二、批量檢測 | GitHub Actions 每日自動巡檢與 `if: always()` 清理通知 | GitHub 每日定時或…手動觸發巡檢 ／ 無論成功或異常皆清除全局執行中狀態並發送 Discord…通知 | [.github/workflows/main.yml](../.github/workflows/main.yml) ⇄ [async_test_keys.py](../async_test_keys.py) ＆ [src/run-status.ts](../src/run-status.ts) |
+| 二、批量檢測 | 全局執行中狀態 ＋ 讀取遠端設定或本機文字檔 | 標記全局執行中狀態，並向後台讀取啟用中的服務商清單 ／ 單機測試模式改讀… | [async_test_keys.py](../async_test_keys.py) ⇄ [src/run-status.ts](../src/run-status.ts) ＋ [src/settings.ts](../src/settings.ts) |
 | 二、批量檢測 | 任務佇列、單鑰兩輪、非串流 `2xx` 判定與 `401` 熔斷 | 展開金鑰乘以模型任務… ／ 並發非串流探測… ／ 若單機手動 Ctrl+C 中斷則即時存進本機暫存進度檔 | [async_test_keys.py](../async_test_keys.py)（純非串流＋`Ctrl+C` 本機 `checkpoint.json`） |
-| 二、批量檢測 | 交叉驗證、錯誤詳情去重與依指紋對帳恢復 | 交叉驗證… ／ 輸出本機報告並逐家上傳… ／ 儲存報告、依服務商指紋雙向對帳…並恢復有效金鑰 | [async_test_keys.py](../async_test_keys.py) ⇄ [public/_worker.js](../src/entry.js)（`POST /api/results` 觸發連動） |
-| 三、結果與維護 | 「`测试结果`」展示、「`立即执行 ↗`」、耗時排序與錯誤分組 | `测试结果`分頁：全局執行中提示、`立即执行`外連、模型耗時排序、樣本與分組錯誤詳情 | [public/index.html](../public/index.html) ＋ [public/app.js](../public/app.js)（正規化邏輯與 [async_test_keys.py](../async_test_keys.py) 同步） |
-| 三、結果與維護 | 「`失效密钥`」篩選、排序與批次刪除 | `失效密钥`分頁：四條件常駐篩選（供应商／状态码／Key 搜寻／时间早于）、排序與右上角批次刪除寫回後端 | [public/app.js](../public/app.js) ⇄ [public/_worker.js](../src/entry.js)（`GET`/`DELETE /api/dead-keys`） |
-| 四、輪詢轉發 | 外部呼叫軟體請求進入與記憶體快照驗證 | 外部呼叫軟體攜帶獨立轉發密碼發送請求 ／ 確認專責資料庫、從記憶體快照驗證轉發密碼並依別名查找服務商 | 外部軟體 ⇄ [src/proxy.js](../src/proxy.js) ＋ [src/proxy-state.js](../src/proxy-state.js) |
-| 四、輪詢轉發 | 記憶體游標選鑰、標頭淨化、`redirect: "manual"` 直連上游 | 於記憶體快照依游標挑選未禁用金鑰… ／ 淨化標頭…並阻擋重定向 ／ 直接連線至服務商上游網址 | [src/proxy-state.js](../src/proxy-state.js) ＋ [src/proxy.js](../src/proxy.js) |
-| 四、輪詢轉發 | `tee()` 串流重組、非 2xx 換鑰重試與背景批次寫入 | 上游成功回應…背景重組串流並批次寫入帳本與請求記錄 ／ 上游非成功回應… ／ 回傳最後一次上游錯誤… | [src/proxy.js](../src/proxy.js) ＋ [src/proxy-logs.js](../src/proxy-logs.js) |
-| 四、輪詢轉發 | 「`轮询转发`」秒級跳動顯示、平行存模型與批量單次提交 | `轮询转发`分頁：秒級即時跳動最近使用、平行保存模型、並發探測單次批次提交、禁用與恢复 | [public/js/proxy.js](../public/js/proxy.js) ＋ [public/js/proxy-actions.js](../public/js/proxy-actions.js) ⇄ [src/proxy-handlers.js](../src/proxy-handlers.js) |
-| 四、輪詢轉發 | 「`请求记录`」篩選分頁與詳情檢視 | `请求记录`分頁：多條件篩選（含時間早於）、分頁瀏覽、複製金鑰、檢視請求格式與上游網址及去敏請求／回應內容 | [public/js/proxy-logs.js](../public/js/proxy-logs.js) ⇄ [src/proxy-logs.js](../src/proxy-logs.js)（`GET /api/proxy/logs`） |
+| 二、批量檢測 | 交叉驗證、錯誤詳情去重與依指紋對帳恢復 | 交叉驗證… ／ 輸出本機報告並逐家上傳… ／ 儲存報告、依服務商指紋雙向對帳…並恢復有效金鑰 | [async_test_keys.py](../async_test_keys.py) ⇄ [src/results.ts](../src/results.ts)（`POST /api/results` 觸發連動） |
+| 三、結果與維護 | 「`测试结果`」展示、「`立即执行 ↗`」、耗時排序與錯誤分組 | `测试结果`分頁：全局執行中提示、`立即执行`外連、模型耗時排序、樣本與分組錯誤詳情 | [frontend/src/components/ResultsTab.tsx](../frontend/src/components/ResultsTab.tsx)（正規化邏輯與 [shared/utils.ts](../shared/utils.ts) 同步） |
+| 三、結果與維護 | 「`失效密钥`」篩選、排序與批次刪除 | `失效密钥`分頁：四條件常駐篩選（供应商／状态码／Key 搜寻／时间早于）、排序與右上角批次刪除寫回後端 | [frontend/src/components/DeadKeysTab.tsx](../frontend/src/components/DeadKeysTab.tsx) ⇄ [src/dead-keys.ts](../src/dead-keys.ts) |
+| 四、輪詢轉發 | 外部呼叫軟體請求進入與記憶體快照驗證 | 外部呼叫軟體攜帶獨立轉發密碼發送請求 ／ 確認專責資料庫、從記憶體快照驗證轉發密碼並依別名查找服務商 | 外部軟體 ⇄ [src/proxy.ts](../src/proxy.ts) ＋ [src/proxy-state.ts](../src/proxy-state.ts) |
+| 四、輪詢轉發 | 記憶體游標選鑰、標頭淨化、`redirect: "manual"` 直連上游 | 於記憶體快照依游標挑選未禁用金鑰… ／ 淨化標頭…並阻擋重定向 ／ 直接連線至服務商上游網址 | [src/proxy-state.ts](../src/proxy-state.ts) ＋ [src/proxy.js](../src/proxy.ts) |
+| 四、輪詢轉發 | `tee()` 串流重組、非 2xx 換鑰重試與背景批次寫入 | 上游成功回應…背景重組串流並批次寫入帳本與請求記錄 ／ 上游非成功回應… ／ 回傳最後一次上游錯誤… | [src/proxy.ts](../src/proxy.ts) ＋ [src/proxy-logs.ts](../src/proxy-logs.ts) |
+| 四、輪詢轉發 | 「`轮询转发`」秒級跳動顯示、平行存模型與批量單次提交 | `轮询转发`分頁：秒級即時跳動最近使用、平行保存模型、並發探測單次批次提交、禁用與恢复 | [frontend/src/components/ProxyTab.tsx](../frontend/src/components/ProxyTab.tsx) ⇄ [src/proxy-handlers.ts](../src/proxy-handlers.ts) |
+| 四、輪詢轉發 | 「`请求记录`」篩選分頁與詳情檢視 | `请求记录`分頁：多條件篩選（含時間早於）、分頁瀏覽、複製金鑰、檢視請求格式與上游網址及去敏請求／回應內容 | [frontend/src/components/LogsTab.tsx](../frontend/src/components/LogsTab.tsx) ⇄ [src/proxy-logs.ts](../src/proxy-logs.ts)（`GET /api/proxy/logs`） |
 | 五、維運與輔助 | 語法檢核與全離線自動化測試 | 離線語法檢查與自動化回歸測試：模擬雙儲存與本地模擬上游驗證合約 | [package.json](../package.json) ＋ `tests/` 測試套件 |
 
 ---
@@ -408,7 +408,7 @@ flowchart TD
 
 #### 三、其餘重要跨端規則精要
 
-- **全站統一圖示複製按鈕**（`public/app.js`）：五個分頁裡所有複製動作（包含「`测试结果`」`API Keys` 各列右側的單筆複製鈕、「`失效密钥`」清單、「`轮询转发`」的轉發網址與金鑰小卡，以及「`请求记录`」表格與詳情彈窗）**一律共用同一個 `COPY_ICON_SVG` 圖示按鈕（`.copy-btn.btn-icon`）與 [`copyText()`](../public/app.js)**（優先 Clipboard API，失敗自動退回建立隱藏 `textarea` ＋ `execCommand("copy")`，統一切換綠色勾勾 1.5 秒）。
+- **全站統一圖示複製按鈕**（`frontend/src/`）：五個分頁裡所有複製動作（包含「`测试结果`」`API Keys` 各列右側的單筆複製鈕、「`失效密钥`」清單、「`轮询转发`」的轉發網址與金鑰小卡，以及「`请求记录`」表格與詳情彈窗）**一律共用統一的剪貼簿複製回饋與圖示按鈕（`.copy-btn.btn-icon`）**（優先 Clipboard API，失敗自動退回建立隱藏 `textarea`，並顯示即時 Toast 提示）。
 - **嚴格 CSP 與安全防線**（`public/_worker.js` ＋ `boot.js` ＋ `app.js`）：安全標頭全數於 `public/_worker.js` 出口統一附加；`script-src 'self'`（主題腳本獨立為 `boot.js`）、`style-src 'self'` 禁止任何 `style=""`、`connect-src` 僅放行自身與 `discord.com`／`discordapp.com`。
 - **測試引擎關鍵細節**（`async_test_keys.py` ＋ `app.js`）：
   - 全程採用**純非串流**請求（`stream=False`／Google `:generateContent`），`MAX_CONCURRENCY = 2`、`TOTAL_TIMEOUT = 20s`、`MAX_OUTPUT_TOKENS = 512`（單金鑰服務商連測 2 輪，間隔 `2.0` 秒）。

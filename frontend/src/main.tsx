@@ -13,7 +13,26 @@ import type { AppSettings, ProviderConfig, DeadKeyRecord, ProxyLogRecord } from 
 export type TabKey = "config" | "results" | "deadkeys" | "proxy" | "logs";
 
 export function App() {
+  const [isSignedIn, setIsSignedIn] = useState<boolean>(() => {
+    if (typeof localStorage !== "undefined") {
+      return localStorage.getItem("atk_signed_in") === "1";
+    }
+    return false;
+  });
+  const [authPassword, setAuthPassword] = useState("");
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    if (typeof document !== "undefined") {
+      return (document.documentElement.getAttribute("data-theme") as "dark" | "light") || "dark";
+    }
+    return "dark";
+  });
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   const [activeTab, setActiveTab] = useState<TabKey>("config");
+  const [storageBackend, setStorageBackend] = useState<string>("d1");
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [deadKeys, setDeadKeys] = useState<DeadKeyRecord[]>([]);
   const [proxyProviders, setProxyProviders] = useState<any[]>([]);
@@ -26,9 +45,65 @@ export function App() {
   const [isRunning, setIsRunning] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  const isKvMode = storageBackend === "kv";
+
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3000);
+  };
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.setAttribute("data-theme", next);
+      try {
+        localStorage.setItem("atk_theme", next);
+      } catch {}
+    }
+  };
+
+  const handleLogin = async () => {
+    const pwd = authPassword.trim();
+    if (!pwd) {
+      setAuthError("请输入密码");
+      return;
+    }
+    setAuthError(null);
+    setIsLoggingIn(true);
+    try {
+      const res = await api.login(pwd);
+      if (res?.ok) {
+        setIsSignedIn(true);
+        setAuthPassword("");
+        try {
+          localStorage.setItem("atk_signed_in", "1");
+        } catch {}
+        if (typeof document !== "undefined") {
+          document.documentElement.classList.remove("has-token");
+        }
+        await loadInitialData();
+      } else {
+        setAuthError(res?.error === "Unauthorized" ? "密码错误" : res?.error || "认证失败");
+      }
+    } catch (err: any) {
+      setAuthError(err.message === "Unauthorized" ? "密码错误" : `认证失败：${err.message}`);
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } catch {}
+    setIsSignedIn(false);
+    try {
+      localStorage.removeItem("atk_signed_in");
+    } catch {}
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.remove("has-token");
+    }
   };
 
   const loadInitialData = async () => {
@@ -36,6 +111,14 @@ export function App() {
       const res = await api.getSettings();
       if (res?.ok && res.settings) {
         setSettings(res.settings);
+        if (res.storage_backend) {
+          setStorageBackend(res.storage_backend);
+        }
+      } else if (res?.status === 401 || res?.error === "Unauthorized") {
+        setIsSignedIn(false);
+        try {
+          localStorage.removeItem("atk_signed_in");
+        } catch {}
       }
     } catch (e) {
       console.error("load settings error", e);
@@ -43,8 +126,10 @@ export function App() {
   };
 
   useEffect(() => {
-    loadInitialData();
-  }, []);
+    if (isSignedIn) {
+      loadInitialData();
+    }
+  }, [isSignedIn]);
 
   const loadTabData = async (tab: TabKey) => {
     if (tab === "deadkeys") {
@@ -52,12 +137,12 @@ export function App() {
       if (res?.ok && Array.isArray(res.dead_keys)) {
         setDeadKeys(res.dead_keys);
       }
-    } else if (tab === "proxy") {
+    } else if (tab === "proxy" && !isKvMode) {
       const res = await api.getProxyState();
       if (res?.ok && Array.isArray(res.providers)) {
         setProxyProviders(res.providers);
       }
-    } else if (tab === "logs") {
+    } else if (tab === "logs" && !isKvMode) {
       const res = await api.getProxyLogs();
       if (res?.ok && Array.isArray(res.logs)) {
         setProxyLogs(res.logs);
@@ -68,6 +153,7 @@ export function App() {
 
   const handleTabChange = (tab: TabKey) => {
     setActiveTab(tab);
+    setMobileMenuOpen(false);
     loadTabData(tab);
   };
 
@@ -129,16 +215,93 @@ export function App() {
   const providers = settings?.providers || [];
 
   return (
-    <div class="app">
+    <>
+      <div id="auth-overlay" class={`auth-overlay ${!isSignedIn ? "active" : ""}`}>
+        <section class="auth-card">
+          <div>
+            <h1>API Key Tester</h1>
+            <p class="muted">输入管理密码以继续。</p>
+          </div>
+          <div class="auth-row">
+            <input
+              type="password"
+              id="auth-input"
+              class="input-text input-mono"
+              placeholder="ADMIN_PASSWORD"
+              autocomplete="current-password"
+              value={authPassword}
+              onInput={(e) => setAuthPassword((e.target as HTMLInputElement).value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleLogin();
+              }}
+            />
+            <button
+              id="auth-btn"
+              class="btn btn-primary"
+              type="button"
+              disabled={isLoggingIn}
+              onClick={handleLogin}
+            >
+              登入
+            </button>
+          </div>
+          {authError && (
+            <p id="auth-error" class="form-error" role="alert">
+              {authError}
+            </p>
+          )}
+        </section>
+      </div>
+
       <header class="topbar">
         <div class="topbar-left">
           <h1>API Key Tester</h1>
         </div>
-        <div class="topbar-menu">
+        <button
+          id="mobile-menu-btn"
+          class="mobile-menu-btn"
+          type="button"
+          aria-label="Menu"
+          aria-expanded={mobileMenuOpen ? "true" : "false"}
+          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="24"
+            height="24"
+            stroke="currentColor"
+            stroke-width="2"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+        <div
+          id="topbar-menu-backdrop"
+          class={`topbar-menu-backdrop hidden-desktop ${mobileMenuOpen ? "active" : ""}`}
+          onClick={() => setMobileMenuOpen(false)}
+        />
+        <div id="topbar-menu" class={`topbar-menu ${mobileMenuOpen ? "open" : ""}`}>
+          <div class="topbar-menu-header hidden-desktop">
+            <span class="topbar-menu-title">选单</span>
+            <button
+              id="mobile-menu-close"
+              class="btn-ghost btn-sm topbar-menu-close"
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              关闭
+            </button>
+          </div>
           <nav class="tabs">
             <button
               type="button"
               class={`tab-btn ${activeTab === "config" ? "active" : ""}`}
+              data-tab="config"
               onClick={() => handleTabChange("config")}
             >
               来源管理
@@ -146,6 +309,7 @@ export function App() {
             <button
               type="button"
               class={`tab-btn ${activeTab === "results" ? "active" : ""}`}
+              data-tab="results"
               onClick={() => handleTabChange("results")}
             >
               测试结果
@@ -153,32 +317,58 @@ export function App() {
             <button
               type="button"
               class={`tab-btn ${activeTab === "deadkeys" ? "active" : ""}`}
+              data-tab="deadkeys"
               onClick={() => handleTabChange("deadkeys")}
             >
               失效密钥
             </button>
-            <button
-              type="button"
-              class={`tab-btn ${activeTab === "proxy" ? "active" : ""}`}
-              onClick={() => handleTabChange("proxy")}
-            >
-              轮询转发
-            </button>
-            <button
-              type="button"
-              class={`tab-btn ${activeTab === "logs" ? "active" : ""}`}
-              onClick={() => handleTabChange("logs")}
-            >
-              请求记录
-            </button>
+            {!isKvMode && (
+              <button
+                type="button"
+                class={`tab-btn ${activeTab === "proxy" ? "active" : ""}`}
+                data-tab="proxy"
+                onClick={() => handleTabChange("proxy")}
+              >
+                轮询转发
+              </button>
+            )}
+            {!isKvMode && (
+              <button
+                type="button"
+                class={`tab-btn ${activeTab === "logs" ? "active" : ""}`}
+                data-tab="logs"
+                onClick={() => handleTabChange("logs")}
+              >
+                请求记录
+              </button>
+            )}
           </nav>
           <div class="topbar-actions">
             <button
+              id="settings-btn"
               type="button"
               class="btn btn-secondary"
               onClick={() => setIsSettingsOpen(true)}
             >
               设定
+            </button>
+            <button
+              id="theme-toggle"
+              class="theme-toggle"
+              type="button"
+              title="切换深浅色"
+              aria-label="切换深浅色模式"
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? "🌙" : "☀️"}
+            </button>
+            <button
+              id="logout-btn"
+              class="btn btn-ghost"
+              type="button"
+              onClick={handleLogout}
+            >
+              登出
             </button>
           </div>
         </div>
@@ -227,7 +417,7 @@ export function App() {
           />
         )}
 
-        {activeTab === "proxy" && (
+        {!isKvMode && activeTab === "proxy" && (
           <ProxyTab
             providers={proxyProviders}
             onTestKey={async (fp, id, model) => {
@@ -250,11 +440,16 @@ export function App() {
           />
         )}
 
-        {activeTab === "logs" && (
+        {!isKvMode && activeTab === "logs" && (
           <LogsTab
             logs={proxyLogs}
             total={logsTotal}
-            onRefresh={(params) => api.getProxyLogs(params).then((r) => setProxyLogs(r.logs || []))}
+            onRefresh={(params) =>
+              api.getProxyLogs(params).then((r) => {
+                setProxyLogs(r.logs || []);
+                setLogsTotal(r.total || 0);
+              })
+            }
             onViewDetail={(log) => alert(JSON.stringify(log, null, 2))}
           />
         )}
@@ -277,19 +472,19 @@ export function App() {
       />
 
       {toastMsg && (
-        <div class="proxy-toast-stack">
+        <div id="proxy-toast-root" class="proxy-toast-stack" aria-live="polite">
           <div class="proxy-toast">
             <span class="proxy-toast-msg">{toastMsg}</span>
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
-// Mount to #app if exists in modern SPA mode
+// Mount to #app (or #preact-root fallback)
 if (typeof document !== "undefined") {
-  const mountPoint = document.getElementById("preact-root");
+  const mountPoint = document.getElementById("app") || document.getElementById("preact-root");
   if (mountPoint) {
     render(<App />, mountPoint);
   }
