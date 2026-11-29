@@ -371,7 +371,12 @@ test.beforeEach(() => {
 
 test.after(() => {
   if (originalFetch) globalThis.fetch = originalFetch;
-  server.close();
+  if (server) {
+    if (typeof server.closeAllConnections === "function") {
+      server.closeAllConnections();
+    }
+    server.close();
+  }
 });
 
 // ── R0: storage backend ────────────────────────────────────────────────────

@@ -22,7 +22,7 @@ import { handleGetProxyLogs } from "./proxy-logs";
 import { handleProxy } from "./proxy";
 import { proxyTestHooks } from "./proxy-state";
 
-export const CSP = [
+const CSP = [
   "default-src 'self'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -34,7 +34,7 @@ export const CSP = [
   "connect-src 'self' https://discord.com https://discordapp.com",
 ].join("; ");
 
-export const SECURITY_HEADERS = {
+const SECURITY_HEADERS = {
   "Content-Security-Policy": CSP,
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
@@ -44,7 +44,7 @@ export const SECURITY_HEADERS = {
     "magnetometer=(), microphone=(), payment=(), usb=()",
 };
 
-export function withSecurityHeaders(response: Response): Response {
+function withSecurityHeaders(response: Response): Response {
   const out = new Response(response.body, response);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
     out.headers.set(name, value);
