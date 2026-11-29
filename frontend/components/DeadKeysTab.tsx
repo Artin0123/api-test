@@ -1,19 +1,29 @@
 import { useState } from "preact/hooks";
-import { maskKey, maskKeyMobile, formatDate, parseDateStr, truncate } from "../../shared/utils";
+import {
+  maskKey,
+  maskKeyMobile,
+  formatDate,
+  parseDateStr,
+  truncate,
+  extractHost,
+  providerFormatLabel,
+} from "../../shared/utils";
 import { Dialog } from "./Dialog";
 import { CustomSelect } from "./CustomSelect";
 import { CopyButton } from "./CopyButton";
 import { DateFilterInput } from "./DateFilterInput";
-import type { DeadKeyRecord } from "../../shared/types";
+import type { DeadKeyRecord, ProviderConfig } from "../../shared/types";
 
 export interface DeadKeysTabProps {
   deadKeys: DeadKeyRecord[];
+  providers?: ProviderConfig[];
   onDelete: (id: string | number) => void;
   onBulkDelete: (ids: (string | number)[]) => void;
 }
 
 export function DeadKeysTab({
   deadKeys,
+  providers = [],
   onDelete,
   onBulkDelete,
 }: DeadKeysTabProps) {
@@ -106,9 +116,26 @@ export function DeadKeysTab({
     bulkBtnText = selectedIds.size > 0 ? "确认删除" : "取消删除";
   }
 
+  const hostLabelMap = new Map<string, string>();
+  for (const dk of deadKeys) {
+    if (!dk.provider_host) continue;
+    if (!hostLabelMap.has(dk.provider_host)) {
+      const p = providers.find(
+        (item: any) =>
+          (item.alias && (dk.provider_host === item.alias || dk.provider_host.includes(item.alias))) ||
+          (item.api_base && (extractHost(item.api_base) === dk.provider_host || dk.provider_host === extractHost(item.api_base))) ||
+          (dk.fp && item.fp === dk.fp),
+      );
+      hostLabelMap.set(
+        dk.provider_host,
+        p ? providerFormatLabel(p, dk.provider_host) : dk.provider_host,
+      );
+    }
+  }
+
   const hostOptions = [
     { value: "", label: "全部" },
-    ...hosts.map((h) => ({ value: h, label: h })),
+    ...hosts.map((h) => ({ value: h, label: hostLabelMap.get(h) || h })),
   ];
 
   const codeOptions = [
@@ -240,13 +267,15 @@ export function DeadKeysTab({
                     </td>
                     <td class="dk-host-col">
                       <span class="dk-host-cell" title={dk.provider_host}>
-                        {dk.provider_host}
+                        {hostLabelMap.get(dk.provider_host) || dk.provider_host}
                       </span>
                     </td>
                     <td class="dk-key-col">
                       <div class="dk-key-line">
-                        <span class="dk-key-desktop">{maskKey(dk.api_key)}</span>
-                        <span class="dk-key-mobile">{maskKeyMobile(dk.api_key)}</span>
+                        <code class="dk-key-cell" title={dk.api_key}>
+                          <span class="dk-key-desktop">{maskKey(dk.api_key)}</span>
+                          <span class="dk-key-mobile">{maskKeyMobile(dk.api_key)}</span>
+                        </code>
                         <CopyButton value={dk.api_key} title="复制 KEY" className="dk-copy-btn" />
                       </div>
                     </td>
@@ -258,11 +287,15 @@ export function DeadKeysTab({
                     <td class="dk-code-col">{dk.error_code}</td>
                     <td class="dk-msg-col">
                       <div class="dk-msg-line">
-                        <span class="dk-msg" title={errMsg || ""}>
-                          {errMsg ? truncate(errMsg) : "-"}
-                        </span>
-                        {errMsg && (
-                          <CopyButton value={errMsg} title="复制错误讯息" />
+                        {errMsg ? (
+                          <>
+                            <span class="dk-msg" title={errMsg}>
+                              {truncate(errMsg)}
+                            </span>
+                            <CopyButton value={errMsg} title="复制错误讯息" />
+                          </>
+                        ) : (
+                          <span class="na">(none)</span>
                         )}
                       </div>
                     </td>

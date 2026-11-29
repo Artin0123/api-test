@@ -27,8 +27,8 @@ export function SettingsDialog({
   const [failThreshold, setFailThreshold] = useState("3");
   const [maxRetries, setMaxRetries] = useState("3");
   const [timeoutMs, setTimeoutMs] = useState("120000");
-  const [testDiscordStatus, setTestDiscordStatus] = useState<string>("");
   const [isTestingDiscord, setIsTestingDiscord] = useState(false);
+  const [discordBtnText, setDiscordBtnText] = useState("测试");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -41,32 +41,36 @@ export function SettingsDialog({
       setTimeoutMs(String(settings.proxy_upstream_timeout_ms ?? 120000));
     }
     setError(null);
-    setTestDiscordStatus("");
+    setDiscordBtnText("测试");
   }, [settings, isOpen]);
 
   const handleTestDiscord = async () => {
-    if (!discordUrl.trim()) {
-      setTestDiscordStatus("请先填写 Discord Webhook URL");
+    const url = discordUrl.trim();
+    if (!url) {
+      setError("请先输入 Discord Webhook URL");
       return;
     }
+    setError(null);
     setIsTestingDiscord(true);
-    setTestDiscordStatus("测试发送中...");
+    setDiscordBtnText("发送中...");
     try {
-      const res = await fetch(discordUrl.trim(), {
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          content: "🔔 来自 API Key Tester 的测试通知讯息！Webhook 运作正常。",
+          content:
+            "🔔 **API Key Tester**：这是一条测试通知。如果您看到此消息，表示 Webhook 已成功连线！",
         }),
       });
-      if (res.ok) {
-        setTestDiscordStatus("测试成功，通知已送达！");
-      } else {
-        setTestDiscordStatus(`发送失败，HTTP ${res.status}`);
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setDiscordBtnText("发送成功！");
+      setTimeout(() => {
+        setDiscordBtnText("测试");
+        setIsTestingDiscord(false);
+      }, 2000);
     } catch (err: any) {
-      setTestDiscordStatus(`发送异常: ${err?.message || "网络错误"}`);
-    } finally {
+      setError(`发送失败: ${err?.message || "网络错误"}`);
+      setDiscordBtnText("测试");
       setIsTestingDiscord(false);
     }
   };
@@ -166,14 +170,9 @@ export function SettingsDialog({
             disabled={isTestingDiscord || !discordUrl.trim()}
             onClick={handleTestDiscord}
           >
-            测试
+            {discordBtnText}
           </button>
         </div>
-        {testDiscordStatus && (
-          <span class="form-ok">
-            {testDiscordStatus}
-          </span>
-        )}
       </label>
 
       <label class="field">

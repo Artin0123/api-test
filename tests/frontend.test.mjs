@@ -682,7 +682,7 @@ test("ResultsTab renders valid keys and invalid_groups correctly", () => {
   );
 
   const text = textOf(root);
-  assert.ok(text.includes("2XX 有效 KEY"));
+  assert.ok(text.includes("2XX") && text.includes("有效 KEY"));
   assert.ok(text.includes("Quota exceeded"));
   assert.ok(text.includes("sk-good1"));
   assert.ok(text.includes("sk-bad1"));

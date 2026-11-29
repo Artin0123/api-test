@@ -48,6 +48,25 @@ export async function apiRequest<T = any>(
         return { ok: true, ...(item || { exists: false }) } as any;
       }
       if (path.startsWith("/api/dead-keys")) {
+        if (options.method === "DELETE") {
+          let toDelete: string[] = [];
+          if (options.body) {
+            try {
+              const b = JSON.parse(options.body as string);
+              if (Array.isArray(b.ids)) toDelete = b.ids.map(String);
+              else if (b.id != null) toDelete = [String(b.id)];
+            } catch {}
+          } else {
+            const url = new URL(path, "http://localhost");
+            toDelete = url.searchParams.getAll("id").map(String);
+          }
+          if (mock.dead_keys && toDelete.length) {
+            mock.dead_keys = mock.dead_keys.filter(
+              (dk: any) => !toDelete.includes(String(dk.id)),
+            );
+          }
+          return { ok: true, deleted: toDelete.length, dead_keys: mock.dead_keys || [] } as any;
+        }
         return { ok: true, dead_keys: mock.dead_keys || [] } as any;
       }
       if (path.startsWith("/api/proxy/state")) {

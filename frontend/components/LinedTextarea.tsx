@@ -40,7 +40,9 @@ function measureVisualLines(textarea: HTMLTextAreaElement, logicalLines: string[
   const mirror = getMirror();
   if (!mirror) return logicalLines.map(() => 1);
   const cs = getComputedStyle(textarea);
-  mirror.style.font = cs.font;
+  mirror.style.fontFamily = cs.fontFamily;
+  mirror.style.fontSize = cs.fontSize;
+  mirror.style.fontWeight = cs.fontWeight;
   mirror.style.lineHeight = cs.lineHeight;
   mirror.style.letterSpacing = cs.letterSpacing;
   mirror.style.whiteSpace = cs.whiteSpace;
@@ -80,13 +82,14 @@ export function LinedTextarea({
   const textareaRef = externalRef || internalRef;
   const numsRef = useRef<HTMLDivElement>(null);
   const [visualItems, setVisualItems] = useState<(number | null)[]>([1]);
-
+  const valueRef = useRef(value);
+  valueRef.current = value;
 
   const syncVisualLines = () => {
     const ta = textareaRef.current;
-    if (!ta) return;
-    const logical = (value || "").split("\n");
-    const counts = measureVisualLines(ta, logical);
+    const currentVal = ta?.value ?? valueRef.current ?? "";
+    const logical = currentVal.split("\n");
+    const counts = ta ? measureVisualLines(ta, logical) : logical.map(() => 1);
     const items: (number | null)[] = [];
     let num = 1;
     for (const vc of counts) {

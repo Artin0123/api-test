@@ -507,6 +507,16 @@ a:focus-visible,
     color: var(--fail-soft);
 }
 
+.inv-group-code {
+    font-size: var(--text-sm);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    min-width: 4ch;
+    text-align: center;
+    flex-shrink: 0;
+    font-family: var(--mono);
+}
+
 /* ── Table ─────────────────────────────────────────────────────────────── */
 .table-scroll {
     overflow-x: auto;

@@ -308,8 +308,8 @@ export async function collectDeleteIds(request: Request, url: URL): Promise<{ id
   const ids: string[] = [];
   const seen = new Set<string>();
   const add = (v: any) => {
-    if (typeof v !== "string") return;
-    const t = v.trim();
+    if (v == null) return;
+    const t = String(v).trim();
     if (!t || seen.has(t)) return;
     seen.add(t);
     ids.push(t);
@@ -331,7 +331,7 @@ export async function collectDeleteIds(request: Request, url: URL): Promise<{ id
       return { ids, invalidJson: true };
     }
     if (Array.isArray(body?.ids)) body.ids.forEach(add);
-    else if (typeof body?.id === "string") add(body.id);
+    else if (body?.id != null) add(body.id);
   }
 
   return { ids, invalidJson: false };

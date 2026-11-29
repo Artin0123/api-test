@@ -205,7 +205,6 @@ export function App() {
     if (res?.ok) {
       const updated = { ...next, version: res.version ?? next.version };
       setSettings(updated);
-      showToast("设定已保存", { type: "ok" });
     } else {
       throw new Error(res?.error || "保存失败");
     }
@@ -224,7 +223,6 @@ export function App() {
     if (res?.ok) {
       const updated = { ...next, version: res.version ?? next.version };
       setSettings(updated);
-      showToast("来源配置已保存", { type: "ok" });
     } else {
       throw new Error(res?.error || "保存失败");
     }
@@ -239,7 +237,6 @@ export function App() {
     if (res?.ok) {
       const updated = { ...next, version: res.version ?? next.version };
       setSettings(updated);
-      showToast("来源已删除", { type: "ok" });
     }
   };
 
@@ -254,7 +251,6 @@ export function App() {
     if (res?.ok) {
       const updated = { ...next, version: res.version ?? next.version };
       setSettings(updated);
-      showToast(!isCurrentlyEnabled ? "已启用" : "已停用", { type: "ok" });
     }
   };
 
@@ -272,7 +268,6 @@ export function App() {
     if (res?.ok) {
       const updated = { ...next, version: res.version ?? next.version };
       setSettings(updated);
-      showToast(enable ? "已启用选中来源" : "已停用选中来源", { type: "ok" });
     }
   };
 
@@ -482,13 +477,16 @@ export function App() {
           {activeTab === "deadkeys" && (
             <DeadKeysTab
               deadKeys={deadKeys}
+              providers={settings?.providers || []}
               onDelete={async (id) => {
-                await api.deleteDeadKey(id);
-                loadTabData("deadkeys");
+                const res = await api.deleteDeadKey(id);
+                if (res?.dead_keys) setDeadKeys(res.dead_keys);
+                else loadTabData("deadkeys");
               }}
               onBulkDelete={async (ids) => {
-                await api.deleteDeadKey(ids);
-                loadTabData("deadkeys");
+                const res = await api.deleteDeadKey(ids);
+                if (res?.dead_keys) setDeadKeys(res.dead_keys);
+                else loadTabData("deadkeys");
               }}
             />
           )}

@@ -183,9 +183,26 @@ export function LogsTab({
     currentPage * LOGS_PAGE_SIZE,
   );
 
+  const getAliasFormatLabel = (rawAlias: string) => {
+    if (!rawAlias || rawAlias === "-") return "-";
+    const p = providers.find(
+      (item) => item.alias === rawAlias || (item.api_base && item.api_base.includes(rawAlias)),
+    );
+    if (p) {
+      return `${p.alias || rawAlias} (${p.provider_type || "openai"})`;
+    }
+    const matchingLog = logs.find(
+      (l) => (l.alias || l.provider_alias) === rawAlias && (l as any).provider_type,
+    );
+    if (matchingLog && (matchingLog as any).provider_type) {
+      return `${rawAlias} (${(matchingLog as any).provider_type})`;
+    }
+    return `${rawAlias} (openai)`;
+  };
+
   const aliasOptions = [
     { value: "", label: "全部" },
-    ...aliases.map((a) => ({ value: a, label: a })),
+    ...aliases.map((a) => ({ value: a, label: getAliasFormatLabel(a) })),
   ];
 
   const statusOptions = [
@@ -341,7 +358,7 @@ export function LogsTab({
                       </td>
                       <td class="logs-alias-col">
                         <span class="logs-ellipsis" title={routeTitle}>
-                          {alias}
+                          {getAliasFormatLabel(alias)}
                         </span>
                       </td>
                       <td class="logs-status-col">

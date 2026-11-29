@@ -162,7 +162,9 @@ export function ResultsTab({
                             {validKeys.length}
                           </span>
                           <span class="inv-group-sep" aria-hidden="true" />
-                          <span class="inv-group-title">2XX 有效 KEY</span>
+                          <span class="inv-group-code">2XX</span>
+                          <span class="inv-group-sep" aria-hidden="true" />
+                          <span class="inv-group-title">有效 KEY</span>
                           <span class="inv-group-toggle">▼</span>
                         </div>
                         <div class="inv-group-body">
@@ -187,7 +189,6 @@ export function ResultsTab({
                       const isInvOpen = openInvGroups[invKey] !== false;
                       const reason = grp.error_reason || "未知原因";
                       const errorCode = grp.error_code ?? null;
-                      const title = errorCode != null ? `${errorCode} ${truncate(reason)}` : truncate(reason);
                       const copyVal =
                         (grp.error_detail &&
                           (grp.error_detail.message || grp.error_detail.raw)) ||
@@ -208,8 +209,12 @@ export function ResultsTab({
                               {gKeys.length}
                             </span>
                             <span class="inv-group-sep" aria-hidden="true" />
+                            <span class="inv-group-code">
+                              {errorCode != null ? errorCode : "-"}
+                            </span>
+                            <span class="inv-group-sep" aria-hidden="true" />
                             <span class="inv-group-title" title={reason}>
-                              {title}
+                              {truncate(reason)}
                             </span>
                             <CopyButton
                               value={copyVal}
