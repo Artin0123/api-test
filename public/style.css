@@ -56,7 +56,7 @@
 
     /* typography */
     --font: "Microsoft YaHei", "Arial", system-ui, -apple-system, sans-serif;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New";
     --text-base: 16px;
     --text-sm: 14px;
     --text-xs: 14px;

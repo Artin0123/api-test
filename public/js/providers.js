@@ -153,8 +153,7 @@ function showEditorConfirm(removed) {
 }
 
 // ── Keys textarea: orange marks on every occurrence of the query ─────────
-// The query is whatever is typed in the search box; while that box is empty it is
-// whatever is selected in the textarea. A textarea cannot colour part of its own
+// The query is whatever is typed in the search box. A textarea cannot colour part of its own
 // text, so the marks are drawn in a mirror layer of identically styled text
 // sitting behind it (see .keys-highlight in style.css): the marks are the only
 // thing visible, because the layer's own glyphs are transparent and the textarea
@@ -226,11 +225,10 @@ function syncKeysHighlight() {
   if (!_placeKeysHighlight(layer, inner, ta)) return;
 
   const value = ta.value;
-  // Search box first, selection second: an empty box is the "just show me what I
-  // picked" mode, and a filled box keeps marking its phrase even after the user
-  // clicks back into the textarea and the selection collapses.
+  // Highlights only occur when actively searching via the search box.
+  // Do not fall back to selection, so selecting text does not turn orange.
   const typed = (dom.edKeysSearch && dom.edKeysSearch.value.trim()) || "";
-  const query = typed || value.slice(ta.selectionStart, ta.selectionEnd);
+  const query = typed;
   const frag = document.createDocumentFragment();
   const matches = findKeysMatches(value, query);
   if (matches.length) {
@@ -260,8 +258,7 @@ function syncKeysHighlight() {
   inner.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
 }
 
-// One rebuild per frame at most: selectionchange and input both fire while a
-// drag-select is in progress.
+// One rebuild per frame at most: input and scroll both fire in rapid succession.
 function scheduleKeysHighlight() {
   if (_keysHighlightFrame) return;
   _keysHighlightFrame = requestAnimationFrame(() => {
@@ -369,11 +366,6 @@ function bindKeysHighlight() {
     }
     syncKeysSearchState({ resetIndex: true });
   }
-  document.addEventListener("selectionchange", () => {
-    // Ignore selections that have nothing to do with this textarea, so marks
-    // stay put when the user clicks a button or selects text elsewhere.
-    if (document.activeElement === ta) scheduleKeysHighlight();
-  });
   if (typeof ResizeObserver !== "undefined")
     new ResizeObserver(scheduleKeysHighlight).observe(ta);
   window.addEventListener("resize", scheduleKeysHighlight);

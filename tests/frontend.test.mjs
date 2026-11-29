@@ -801,6 +801,8 @@ test("rename 来源管理, results mono (none) + line numbers + 6/3 key masking,
   assert.deepEqual(findKeysMatches("sk-aaa", "   "), []);
   assert.match(providersJs, /countEl\.textContent = `\$\{currentPos\} \/ \$\{matches\.length\}`;/);
   assert.match(providersJs, /ta\.scrollTop = Math\.min\(targetTop, maxScrollTop\);/);
+  assert.doesNotMatch(providersJs, /selectionStart/, "providers.js must not highlight on text selection");
+  assert.doesNotMatch(providersJs, /selectionchange/, "providers.js must not listen to selectionchange");
 });
 
 test("results rendering consumes pre-grouped invalid_groups only and separates error code and message with a space", () => {
