@@ -9,6 +9,8 @@ export interface ProxyTabProps {
   onCommitTests: (fp: string, records: any[]) => Promise<any>;
 }
 
+const PROXY_PAGE_SIZE = 9;
+
 const COPY_SVG = (
   <svg
     viewBox="0 0 24 24"
@@ -26,6 +28,38 @@ const COPY_SVG = (
   </svg>
 );
 
+const PAGE_PREV_SVG = (
+  <svg
+    viewBox="0 0 24 24"
+    width="16"
+    height="16"
+    stroke="currentColor"
+    stroke-width="2"
+    fill="none"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <polyline points="15 18 9 12 15 6" />
+  </svg>
+);
+
+const PAGE_NEXT_SVG = (
+  <svg
+    viewBox="0 0 24 24"
+    width="16"
+    height="16"
+    stroke="currentColor"
+    stroke-width="2"
+    fill="none"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <polyline points="9 18 15 12 9 6" />
+  </svg>
+);
+
 export function ProxyTab({
   providers,
   onTestKey,
@@ -35,19 +69,29 @@ export function ProxyTab({
 }: ProxyTabProps) {
   const [selectedFp, setSelectedFp] = useState<string>("");
   const [currentModel, setCurrentModel] = useState<string>("");
+  const [page, setPage] = useState<number>(1);
+  const [pageInput, setPageInput] = useState<string>("1");
+
+  const validProviders = providers.filter(
+    (p) => p && String(p.alias || "").trim(),
+  );
 
   const activeProvider =
-    providers.find((p) => p.fp === selectedFp) || providers[0] || null;
+    validProviders.find((p) => p.fp === selectedFp) ||
+    validProviders[0] ||
+    null;
 
   useEffect(() => {
-    if (!selectedFp && providers.length > 0) {
-      setSelectedFp(providers[0].fp);
-      const mList = Array.isArray(providers[0].models)
-        ? providers[0].models
-        : splitModels(providers[0].models);
-      setCurrentModel(providers[0].test_model || mList[0] || "");
+    if (!selectedFp && validProviders.length > 0) {
+      setSelectedFp(validProviders[0].fp);
+      const mList = Array.isArray(validProviders[0].models)
+        ? validProviders[0].models
+        : splitModels(validProviders[0].models);
+      setCurrentModel(validProviders[0].test_model || mList[0] || "");
+      setPage(1);
+      setPageInput("1");
     }
-  }, [providers, selectedFp]);
+  }, [validProviders, selectedFp]);
 
   if (!activeProvider) {
     return (
@@ -75,15 +119,28 @@ export function ProxyTab({
     models.unshift(currentModel);
   }
 
-  const keys = activeProvider.keys || [];
-  const availableCount = keys.filter((k: any) => !k.disabled).length;
-  const disabledCount = keys.filter((k: any) => k.disabled).length;
+  const rawKeys: any[] = activeProvider.keys || [];
+  // Sort: active keys first, disabled keys last
+  const sortedKeys = [...rawKeys].sort((a, b) => {
+    const da = a.disabled ? 1 : 0;
+    const db = b.disabled ? 1 : 0;
+    return da - db || (a.id ?? 0) - (b.id ?? 0);
+  });
 
-  const urlPath = `/proxy/${activeProvider.alias || ""}/`;
+  const availableCount = rawKeys.filter((k: any) => !k.disabled).length;
+  const disabledCount = rawKeys.filter((k: any) => k.disabled).length;
+
+  const totalPages = Math.max(1, Math.ceil(sortedKeys.length / PROXY_PAGE_SIZE));
+  const currentPage = Math.min(totalPages, Math.max(1, page));
+  const pageKeys = sortedKeys.slice(
+    (currentPage - 1) * PROXY_PAGE_SIZE,
+    currentPage * PROXY_PAGE_SIZE,
+  );
+
   const fullUrl =
     typeof window !== "undefined"
-      ? `${window.location.origin}${urlPath}`
-      : urlPath;
+      ? `${window.location.origin}/proxy/${activeProvider.alias || ""}`
+      : `/proxy/${activeProvider.alias || ""}`;
 
   const handleCopyUrl = () => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -92,7 +149,7 @@ export function ProxyTab({
   };
 
   const handleTestActive = async () => {
-    const activeKeys = keys.filter((k: any) => !k.disabled);
+    const activeKeys = rawKeys.filter((k: any) => !k.disabled);
     const records: any[] = [];
     for (const k of activeKeys) {
       const res = await onTestKey(activeProvider.fp, k.id, currentModel);
@@ -110,7 +167,7 @@ export function ProxyTab({
   };
 
   const handleTestDisabled = async () => {
-    const disabledKeys = keys.filter((k: any) => k.disabled);
+    const disabledKeys = rawKeys.filter((k: any) => k.disabled);
     const records: any[] = [];
     for (const k of disabledKeys) {
       const res = await onTestKey(activeProvider.fp, k.id, currentModel);
@@ -130,6 +187,21 @@ export function ProxyTab({
   const handleRecoverAll = () => {
     if (confirm("确认恢复此服务商下所有已禁用的密钥？")) {
       onRecoverKey(activeProvider.fp, undefined, true);
+    }
+  };
+
+  const goToPage = (p: number) => {
+    const next = Math.min(totalPages, Math.max(1, p));
+    setPage(next);
+    setPageInput(String(next));
+  };
+
+  const commitPageInput = () => {
+    const num = parseInt(pageInput, 10);
+    if (Number.isFinite(num)) {
+      goToPage(num);
+    } else {
+      setPageInput(String(currentPage));
     }
   };
 
@@ -156,16 +228,18 @@ export function ProxyTab({
                 onChange={(e) => {
                   const fp = (e.target as HTMLSelectElement).value;
                   setSelectedFp(fp);
-                  const p = providers.find((it) => it.fp === fp);
+                  const p = validProviders.find((it) => it.fp === fp);
                   if (p) {
                     const m = Array.isArray(p.models)
                       ? p.models
                       : splitModels(p.models);
                     setCurrentModel(p.test_model || m[0] || "");
                   }
+                  setPage(1);
+                  setPageInput("1");
                 }}
               >
-                {providers.map((p) => (
+                {validProviders.map((p) => (
                   <option key={p.fp} value={p.fp}>
                     {p.alias || p.provider_type}
                   </option>
@@ -178,7 +252,7 @@ export function ProxyTab({
             <span class="proxy-toolbar-label">转发地址</span>
             <div class="proxy-url-wrap">
               <code id="proxy-url" class="input-text proxy-url">
-                {urlPath}
+                {fullUrl}
               </code>
               <button
                 id="proxy-url-copy"
@@ -278,92 +352,135 @@ export function ProxyTab({
         </div>
       </div>
 
-      {keys.length === 0 ? (
+      {rawKeys.length === 0 ? (
         <div id="proxy-key-empty" class="state-card">
           这个服务商没有密钥，请到「来源管理」补上。
         </div>
       ) : (
-        <div class="proxy-key-grid" id="proxy-key-grid">
-          {keys.map((k: any) => {
-            const mask = k.masked || (k.key ? maskKey(k.key) : "");
-            return (
-              <article
-                key={k.id}
-                class={`proxy-key-card${k.disabled ? " proxy-key-card--disabled" : ""}`}
-                data-key-id={k.id}
-              >
-                <div class="proxy-key-card-head">
-                  <code class="proxy-key-mask" title={mask}>
-                    {mask}
-                  </code>
-                  {k.key && (
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-xs btn-icon copy-btn"
-                      title="复制 KEY"
-                      aria-label="复制 KEY"
-                      onClick={() => {
-                        if (typeof navigator !== "undefined") {
-                          navigator.clipboard?.writeText(k.key);
-                        }
-                      }}
-                    >
-                      {COPY_SVG}
-                    </button>
-                  )}
-                </div>
-
-                <div class="proxy-key-card-meta">
-                  <span>
-                    失败 <strong data-proxy-fail-count>{k.fail_count || 0}</strong>
-                  </span>
-                  <span data-last-used={k.last_used_at}>
-                    最近使用 {proxyTimeLabel(k.last_used_at)}
-                  </span>
-                </div>
-
-                <div class="proxy-key-card-actions">
-                  {k.disabled && <span class="proxy-key-state-tag">已失效</span>}
-                  <div class="proxy-key-card-btns">
-                    <button
-                      type="button"
-                      class="btn btn-secondary btn-sm"
-                      data-proxy-test={k.id}
-                      onClick={() =>
-                        onTestKey(activeProvider.fp, k.id, currentModel)
-                      }
-                    >
-                      测试
-                    </button>
-                    {k.disabled ? (
+        <>
+          <div class="proxy-key-grid" id="proxy-key-grid">
+            {pageKeys.map((k: any) => {
+              const mask = k.masked || (k.key ? maskKey(k.key) : "");
+              return (
+                <article
+                  key={k.id}
+                  class={`proxy-key-card${k.disabled ? " proxy-key-card--disabled" : ""}`}
+                  data-key-id={k.id}
+                >
+                  <div class="proxy-key-card-head">
+                    <code class="proxy-key-mask" title={mask}>
+                      {mask}
+                    </code>
+                    {k.key && (
                       <button
                         type="button"
-                        class="btn btn-secondary btn-sm"
-                        data-proxy-recover={k.id}
-                        onClick={() => onRecoverKey(activeProvider.fp, k.id)}
-                      >
-                        恢复
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        class="btn btn-danger btn-sm"
-                        data-proxy-disable={k.id}
+                        class="btn btn-ghost btn-xs btn-icon copy-btn"
+                        title="复制 KEY"
+                        aria-label="复制 KEY"
                         onClick={() => {
-                          if (confirm("确认手动禁用此密钥？")) {
-                            onDisableKey(activeProvider.fp, k.id);
+                          if (typeof navigator !== "undefined") {
+                            navigator.clipboard?.writeText(k.key);
                           }
                         }}
                       >
-                        禁用
+                        {COPY_SVG}
                       </button>
                     )}
                   </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+
+                  <div class="proxy-key-card-meta">
+                    <span>
+                      失败 <strong data-proxy-fail-count>{k.fail_count || 0}</strong>
+                    </span>
+                    <span data-last-used={k.last_used_at}>
+                      最近使用 {proxyTimeLabel(k.last_used_at)}
+                    </span>
+                  </div>
+
+                  <div class="proxy-key-card-actions">
+                    {k.disabled && <span class="proxy-key-state-tag">已失效</span>}
+                    <div class="proxy-key-card-btns">
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-sm"
+                        data-proxy-test={k.id}
+                        onClick={() =>
+                          onTestKey(activeProvider.fp, k.id, currentModel)
+                        }
+                      >
+                        测试
+                      </button>
+                      {k.disabled ? (
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm"
+                          data-proxy-recover={k.id}
+                          onClick={() => onRecoverKey(activeProvider.fp, k.id)}
+                        >
+                          恢复
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          class="btn btn-danger btn-sm"
+                          data-proxy-disable={k.id}
+                          onClick={() => {
+                            if (confirm("确认手动禁用此密钥？")) {
+                              onDisableKey(activeProvider.fp, k.id);
+                            }
+                          }}
+                        >
+                          禁用
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {totalPages > 1 && (
+            <div id="proxy-pagination" class="proxy-pagination">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm proxy-page-btn"
+                aria-label="上一页"
+                disabled={currentPage <= 1}
+                onClick={() => goToPage(currentPage - 1)}
+              >
+                {PAGE_PREV_SVG}
+              </button>
+              <div class="proxy-page-box">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={3}
+                  class="proxy-page-input"
+                  value={pageInput}
+                  onInput={(e) =>
+                    setPageInput((e.target as HTMLInputElement).value)
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") commitPageInput();
+                  }}
+                  onBlur={commitPageInput}
+                />
+                <span class="proxy-page-sep">/</span>
+                <span class="proxy-page-total">{totalPages}</span>
+              </div>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm proxy-page-btn"
+                aria-label="下一页"
+                disabled={currentPage >= totalPages}
+                onClick={() => goToPage(currentPage + 1)}
+              >
+                {PAGE_NEXT_SVG}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

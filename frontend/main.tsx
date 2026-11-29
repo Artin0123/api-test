@@ -525,6 +525,7 @@ export function App() {
           <LogsTab
             logs={proxyLogs}
             total={logsTotal}
+            providers={settings?.providers || []}
             onRefresh={(params) =>
               api.getProxyLogs(params).then((r) => {
                 setProxyLogs(r.logs || []);

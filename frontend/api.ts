@@ -71,7 +71,20 @@ export async function apiRequest<T = any>(
         return { ok: true, providers, proxy_enabled: true } as any;
       }
       if (path.startsWith("/api/proxy/logs")) {
-        return { ok: true, logs: mock.proxy_logs || [], total: (mock.proxy_logs || []).length } as any;
+        const url = new URL(path, "http://localhost");
+        const idParam = url.searchParams.get("id");
+        if (idParam) {
+          const numId = Number(idParam);
+          const found = (mock.proxy_logs || []).find(
+            (r: any) => Number(r.id) === numId,
+          );
+          return { ok: true, log: found || null } as any;
+        }
+        return {
+          ok: true,
+          logs: mock.proxy_logs || [],
+          total: (mock.proxy_logs || []).length,
+        } as any;
       }
       if (path.startsWith("/api/run-status")) {
         return { ok: true, running: false } as any;
@@ -157,6 +170,10 @@ export const api = {
       `/api/proxy/logs?${query.toString()}`,
     );
   },
+  getProxyLogDetail: (id: number | string) =>
+    apiRequest<{ log: ProxyLogRecord }>(
+      `/api/proxy/logs?id=${encodeURIComponent(String(id))}`,
+    ),
   login: (password: string) =>
     apiRequest("/api/login", {
       method: "POST",

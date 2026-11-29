@@ -106,7 +106,7 @@ export interface ProxyLogRecord {
   method: string;
   path: string;
   model: string | null;
-  stream: number;
+  stream: boolean | number;
   status: number;
   ttfb_ms: number | null;
   duration_ms: number | null;
@@ -117,6 +117,7 @@ export interface ProxyLogRecord {
   error: string | null;
   req_body: string | null;
   res_body: string | null;
+  upstream_url?: string | null;
   // Compatibility fields
   status_code?: number;
   provider_alias?: string;
