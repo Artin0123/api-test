@@ -86,13 +86,27 @@ export function buildDirectUpstreamUrl(apiBase: string, subPath?: string | null,
   return `${base}${suffix}${search || ""}`;
 }
 
+export function extractHopByHopHeaders(headers: Headers): Set<string> {
+  const hopByHop = new Set<string>();
+  const conn = headers.get("connection");
+  if (conn) {
+    for (const token of conn.split(",")) {
+      const t = token.trim().toLowerCase();
+      if (t) hopByHop.add(t);
+    }
+  }
+  return hopByHop;
+}
+
 export function copyUpstreamHeaders(response: Response): Headers {
+  const hopByHop = extractHopByHopHeaders(response.headers);
   const headers = new Headers();
   for (const [name, value] of response.headers) {
     const lower = name.toLowerCase();
     if (DROP_UPSTREAM_HEADERS.has(lower)) continue;
     if (lower === "set-cookie") continue;
-    if (lower.startsWith("cf-aig-")) continue;
+    if (lower.startsWith("cf-")) continue;
+    if (hopByHop.has(lower)) continue;
     headers.append(name, value);
   }
   return headers;
@@ -117,13 +131,15 @@ export function applyProviderAuth(headers: Headers, providerType: string, apiKey
 }
 
 export function buildForwardHeaders(providerType: string, customHeaders: any[], apiKey: string, incoming: Headers): Headers {
+  const hopByHop = extractHopByHopHeaders(incoming);
   const headers = new Headers();
   for (const [name, value] of incoming) {
     const lower = name.toLowerCase();
     if (DROP_UPSTREAM_HEADERS.has(lower)) continue;
     if (CALLER_CREDENTIAL_HEADERS.has(lower)) continue;
     if (lower === "cookie") continue;
-    if (lower.startsWith("cf-aig-")) continue;
+    if (lower.startsWith("cf-")) continue;
+    if (hopByHop.has(lower)) continue;
     headers.append(name, value);
   }
 
@@ -617,7 +633,10 @@ export async function handleProxy(request: Request, env: any, url: URL, ctx: any
       });
     }
 
-    const errBodyText = await response.text();
+    const errBodyText = response.body
+      ? await readBoundedStreamText(response.body, 128 * 1024)
+      : (await response.text()).slice(0, 128 * 1024);
+    const scrubbedErrBody = scrubSecrets(errBodyText, secretList);
     const attemptDurationMs = nowMs() - attemptStartMs;
     const errSummary =
       summarizeErrorText(errBodyText, secretList) || `HTTP ${response.status}`;
@@ -639,13 +658,13 @@ export async function handleProxy(request: Request, env: any, url: URL, ctx: any
         key_id: entry.id,
         api_key: entry.apiKey,
         error: errSummary,
-        res_body: sanitizeLogBody(scrubSecrets(errBodyText, secretList)),
+        res_body: sanitizeLogBody(scrubbedErrBody),
       }),
     );
     lastFailure = {
       status: response.status,
       headers: copyUpstreamHeaders(response),
-      body: errBodyText,
+      body: scrubbedErrBody,
     };
   }
 

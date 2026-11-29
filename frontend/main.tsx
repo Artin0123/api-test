@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { useState, useEffect } from "preact/hooks";
+import { useState, useEffect, useRef } from "preact/hooks";
 import { api } from "./api";
 import { ConfigTab } from "./components/ConfigTab";
 import { ResultsTab } from "./components/ResultsTab";
@@ -8,6 +8,7 @@ import { ProxyTab } from "./components/ProxyTab";
 import { LogsTab } from "./components/LogsTab";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { EditorDialog } from "./components/EditorDialog";
+import { providerFingerprint } from "../shared/utils";
 import type { AppSettings, ProviderConfig, DeadKeyRecord, ProxyLogRecord } from "../shared/types";
 
 export type TabKey = "config" | "results" | "deadkeys" | "proxy" | "logs";
@@ -45,6 +46,7 @@ export function App() {
   const [isRunning, setIsRunning] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  const reqSeqRef = useRef<number>(0);
   const isKvMode = storageBackend === "kv";
 
   const showToast = (msg: string) => {
@@ -82,7 +84,6 @@ export function App() {
         if (typeof document !== "undefined") {
           document.documentElement.classList.remove("has-token");
         }
-        await loadInitialData();
       } else {
         setAuthError(res?.error === "Unauthorized" ? "密码错误" : res?.error || "认证失败");
       }
@@ -132,19 +133,41 @@ export function App() {
   }, [isSignedIn]);
 
   const loadTabData = async (tab: TabKey) => {
-    if (tab === "deadkeys") {
+    const seq = ++reqSeqRef.current;
+    if (tab === "results") {
+      try {
+        const [statusRes, curSettingsRes] = await Promise.all([
+          api.getRunStatus(),
+          settings ? Promise.resolve({ ok: true, settings }) : api.getSettings(),
+        ]);
+        if (seq !== reqSeqRef.current) return;
+        setIsRunning(!!statusRes?.running);
+
+        const curSettings = curSettingsRes?.settings || settings;
+        if (curSettings?.providers?.length) {
+          const p = curSettings.providers[0];
+          const fp = await providerFingerprint(p.provider_type, p.api_base);
+          const rRes = await api.getResults(fp);
+          if (seq === reqSeqRef.current && rRes) {
+            setResultsData(rRes);
+          }
+        }
+      } catch (e) {
+        console.error("load results error", e);
+      }
+    } else if (tab === "deadkeys") {
       const res = await api.getDeadKeys();
-      if (res?.ok && Array.isArray(res.dead_keys)) {
+      if (seq === reqSeqRef.current && res?.ok && Array.isArray(res.dead_keys)) {
         setDeadKeys(res.dead_keys);
       }
     } else if (tab === "proxy" && !isKvMode) {
       const res = await api.getProxyState();
-      if (res?.ok && Array.isArray(res.providers)) {
+      if (seq === reqSeqRef.current && res?.ok && Array.isArray(res.providers)) {
         setProxyProviders(res.providers);
       }
     } else if (tab === "logs" && !isKvMode) {
       const res = await api.getProxyLogs();
-      if (res?.ok && Array.isArray(res.logs)) {
+      if (seq === reqSeqRef.current && res?.ok && Array.isArray(res.logs)) {
         setProxyLogs(res.logs);
         setLogsTotal(res.total || 0);
       }
@@ -162,7 +185,8 @@ export function App() {
     const next = { ...settings, ...patch };
     const res = await api.saveSettings(next);
     if (res?.ok) {
-      setSettings(res.settings || next);
+      const updated = { ...next, version: res.version ?? next.version };
+      setSettings(updated);
       showToast("设定已保存");
     } else {
       throw new Error(res?.error || "保存失败");
@@ -180,7 +204,8 @@ export function App() {
     const next = { ...settings, providers: list };
     const res = await api.saveSettings(next);
     if (res?.ok) {
-      setSettings(res.settings || next);
+      const updated = { ...next, version: res.version ?? next.version };
+      setSettings(updated);
       showToast("来源配置已保存");
     } else {
       throw new Error(res?.error || "保存失败");
@@ -194,7 +219,8 @@ export function App() {
     const next = { ...settings, providers: list };
     const res = await api.saveSettings(next);
     if (res?.ok) {
-      setSettings(res.settings || next);
+      const updated = { ...next, version: res.version ?? next.version };
+      setSettings(updated);
       showToast("来源已删除");
     }
   };
@@ -203,12 +229,14 @@ export function App() {
     if (!settings) return;
     const list = [...settings.providers];
     const item = list[idx];
-    list[idx] = { ...item, disabled: !item.disabled };
+    const isCurrentlyEnabled = item.enabled !== false;
+    list[idx] = { ...item, enabled: !isCurrentlyEnabled };
     const next = { ...settings, providers: list };
     const res = await api.saveSettings(next);
     if (res?.ok) {
-      setSettings(res.settings || next);
-      showToast(list[idx].disabled ? "已停用" : "已启用");
+      const updated = { ...next, version: res.version ?? next.version };
+      setSettings(updated);
+      showToast(!isCurrentlyEnabled ? "已启用" : "已停用");
     }
   };
 
@@ -395,7 +423,13 @@ export function App() {
           <ResultsTab
             results={resultsData}
             isRunning={isRunning}
-            onRunNow={() => showToast("已触发执行测试")}
+            onRunNow={() => {
+              if (settings?.github_url) {
+                window.open(settings.github_url, "_blank");
+              } else {
+                showToast("未设定 GitHub Actions URL，请至设定中配置");
+              }
+            }}
             onCopy={(val) => {
               navigator.clipboard?.writeText(val);
               showToast("已复制到剪贴簿");
@@ -411,7 +445,7 @@ export function App() {
               loadTabData("deadkeys");
             }}
             onBulkDelete={async (ids) => {
-              for (const id of ids) await api.deleteDeadKey(id);
+              await api.deleteDeadKey(ids);
               loadTabData("deadkeys");
             }}
           />
@@ -424,6 +458,7 @@ export function App() {
               const res = await api.testProxyKey(fp, id, model);
               showToast(res.ok ? "测试通过" : `测试失败: ${res.error || ""}`);
               loadTabData("proxy");
+              return res;
             }}
             onDisableKey={async (fp, id) => {
               await api.disableProxyKey(fp, id);
@@ -434,8 +469,10 @@ export function App() {
               loadTabData("proxy");
             }}
             onCommitTests={async (fp, records) => {
-              await api.commitProxyTests(fp, records);
+              const res = await api.commitProxyTests(fp, records);
+              showToast("批量测试结果已储存");
               loadTabData("proxy");
+              return res;
             }}
           />
         )}
@@ -450,7 +487,6 @@ export function App() {
                 setLogsTotal(r.total || 0);
               })
             }
-            onViewDetail={(log) => alert(JSON.stringify(log, null, 2))}
           />
         )}
       </main>

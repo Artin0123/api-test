@@ -5,17 +5,23 @@ export interface CustomHeader {
   value: string;
 }
 
+/**
+ * Storage representation of a configured provider inside AppSettings.
+ * `keys` is a newline-delimited string.
+ * `models` is a newline- or comma-delimited string.
+ * `enabled` defaults to true (p.enabled !== false).
+ */
 export interface ProviderConfig {
-  name: string;
+  name?: string;
   provider_type: ProviderType;
   api_base: string;
-  keys: string[];
-  models: string[];
+  keys: string;
+  models: string;
   custom_headers?: CustomHeader[];
   extra_body?: string;
   test_path?: string;
   alias?: string;
-  disabled?: boolean;
+  enabled?: boolean;
 }
 
 export interface AppSettings {
@@ -27,6 +33,8 @@ export interface AppSettings {
   proxy_max_retries: number;
   proxy_upstream_timeout_ms: number;
   version: number;
+  ai_gateway_logs_url?: string;
+  ai_gateway_token?: string;
 }
 
 export interface KeyStateRow {
@@ -40,28 +48,51 @@ export interface KeyStateRow {
 }
 
 export interface DeadKeyRecord {
-  id: string;
-  fp: string;
+  id: string | number;
+  fp?: string;
   provider_host: string;
   api_key: string;
   error_code: number | null;
-  error_detail: Record<string, string> | null;
-  fail_time: number;
+  error_detail?: Record<string, any> | null;
+  expired_at?: string | number;
+  created_at?: string | number;
 }
 
 export interface InvalidGroup {
   error_code: number;
   error_reason: string;
-  error_detail: Record<string, string> | null;
+  error_detail: Record<string, any> | null;
   api_keys: string[];
 }
 
 export interface ProviderResults {
-  fingerprint: string;
+  fingerprint?: string;
   valid_keys: string[];
   invalid_groups: InvalidGroup[];
-  models: string[];
-  timestamp: number;
+  proven_working_models?: string[];
+  failed_models?: string[];
+  models?: string[];
+  timestamp?: number;
+}
+
+export interface ProxyKeyItem {
+  id: number | null;
+  masked: string;
+  disabled: boolean;
+  fail_count: number;
+  last_used_at: number | null;
+  synced: boolean;
+}
+
+export interface ProxyProviderState {
+  fp: string;
+  alias: string;
+  provider_type: ProviderType;
+  api_base: string;
+  enabled: boolean;
+  test_model?: string;
+  models?: string[];
+  keys: ProxyKeyItem[];
 }
 
 export interface ProxyLogRecord {

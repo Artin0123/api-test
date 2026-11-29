@@ -33,10 +33,18 @@ export function isLoopbackHttpHost(hostname: string): boolean {
 }
 
 export function isPrivateOrReservedIpLiteral(hostname: string): boolean {
-  const raw = String(hostname || "")
+  let raw = String(hostname || "")
     .toLowerCase()
     .replace(/^\[|\]$/g, "");
   if (!raw || isLoopbackHttpHost(raw)) return false;
+
+  // Normalize alternative representations (hex e.g. 0x7f.1, octal, dword)
+  try {
+    const parsed = new URL(`http://${raw}`).hostname.replace(/^\[|\]$/g, "");
+    if (parsed) raw = parsed.toLowerCase();
+  } catch {}
+
+  if (isLoopbackHttpHost(raw)) return false;
 
   // IPv4 literal check
   const ipv4Match = raw.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
@@ -48,13 +56,14 @@ export function isPrivateOrReservedIpLiteral(hostname: string): boolean {
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
     if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
     if (a >= 224) return true;
     return false;
   }
 
   // IPv6 literal check
   if (raw.includes(":")) {
-    if (raw === "::" || raw.startsWith("::ffff:")) return true;
+    if (raw === "::" || raw.startsWith("::ffff:") || raw.startsWith("64:ff9b:")) return true;
     if (/^(?:fc|fd)[0-9a-f]{0,2}:/.test(raw)) return true;
     if (/^fe[89ab][0-9a-f]:/.test(raw)) return true;
     if (raw.startsWith("ff")) return true;
@@ -168,27 +177,15 @@ export function settingsVersion(settings: any): number {
 
 export const PROXY_ALIAS_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-/** Split trimmed non-empty items while preserving first occurrence order. */
-export function splitUniqueDelimited(raw: any, splitRe: string | RegExp): string[] {
-  if (typeof raw !== "string") return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of raw.split(splitRe)) {
-    const trimmed = item.trim();
-    if (!trimmed || seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    out.push(trimmed);
-  }
-  return out;
-}
+import {
+  splitUniqueDelimited,
+  normalizeModels,
+  normalizeKeys,
+} from "../shared/utils";
 
-export function normalizeModelsString(raw: any): string {
-  return splitUniqueDelimited(raw, /[,\r\n]+/).join("\n");
-}
-
-export function normalizeKeysString(raw: any): string {
-  return splitUniqueDelimited(raw, "\n").join("\n");
-}
+export { splitUniqueDelimited };
+export const normalizeModelsString = normalizeModels;
+export const normalizeKeysString = normalizeKeys;
 
 export function providerKeys(provider: any): string[] {
   if (!provider || typeof provider.keys !== "string") return [];

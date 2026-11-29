@@ -62,9 +62,9 @@ test("modern Preact application mounts to clean index.html root", () => {
 });
 
 test("maskKey() is identical across shared/utils.ts, frontend bundle, and _worker.js", () => {
-  const workerBody = (source) => {
+  const workerBody = (source, name) => {
     const start = source.indexOf("function maskKey");
-    assert.ok(start >= 0, "maskKey not found in _worker.js");
+    assert.ok(start >= 0, `maskKey not found in ${name}`);
     const end = source.indexOf("\n}", start);
     return source
       .slice(start, end + 2)
@@ -74,7 +74,10 @@ test("maskKey() is identical across shared/utils.ts, frontend bundle, and _worke
       .join(" ");
   };
 
-  assert.ok(worker.includes("function maskKey"));
+  const wCode = workerBody(worker, "_worker.js");
+  const bCode = workerBody(bundle, "bundle.js");
+  assert.ok(wCode.includes("Math.min"));
+  assert.ok(bCode.includes("Math.min"));
 
   const testVectors = [
     ["", ""],
@@ -459,4 +462,278 @@ test("modernized Preact frontend bundle complies with strict CSP and native dial
   assert.ok(!/\sstyle="/i.test(bundle), 'Preact bundle must not build style="" attributes (CSP style-src \'self\')');
   assert.ok(bundle.includes("dialog"), "Preact bundle must reference native <dialog>");
   assert.ok(bundle.includes("showModal"), "Preact bundle must support native dialog showModal");
+});
+
+// --- Preact Component Contract & Virtual DOM Tests ---
+
+function createMockElement(tag = "div") {
+  return {
+    nodeType: 1,
+    nodeName: tag.toUpperCase(),
+    tagName: tag.toUpperCase(),
+    childNodes: [],
+    attributes: {},
+    style: {},
+    appendChild(child) { child.parentNode = this; this.childNodes.push(child); return child; },
+    insertBefore(child, ref) {
+      child.parentNode = this;
+      const idx = this.childNodes.indexOf(ref);
+      if (idx === -1) this.childNodes.push(child);
+      else this.childNodes.splice(idx, 0, child);
+      return child;
+    },
+    removeChild(child) {
+      const idx = this.childNodes.indexOf(child);
+      if (idx !== -1) this.childNodes.splice(idx, 1);
+      child.parentNode = null;
+      return child;
+    },
+    setAttribute(k, v) { this.attributes[k] = String(v); },
+    removeAttribute(k) { delete this.attributes[k]; },
+    addEventListener() {},
+    removeEventListener() {},
+    showModal() {},
+    close() {},
+    getBoundingClientRect() { return { top: 0, left: 0, width: 100, height: 100 }; },
+  };
+}
+
+global.document = {
+  createElement: createMockElement,
+  createElementNS: (_, tag) => createMockElement(tag),
+  createTextNode: (text) => ({ nodeType: 3, nodeName: "#text", data: String(text), textContent: String(text) }),
+};
+
+function textOf(node) {
+  if (!node) return "";
+  if (node.nodeType === 3) return node.data || "";
+  return (node.childNodes || []).map(textOf).join(" ");
+}
+
+const { h, render } = await import("preact");
+const components = await import("../node_modules/.cache/test-components.mjs");
+
+test("ConfigTab renders string keys/models and respects enabled !== false", () => {
+  const root = createMockElement("div");
+  const providers = [
+    {
+      provider_type: "openai",
+      alias: "oa-test",
+      api_base: "https://api.openai.com/v1",
+      keys: "sk-111111222222\nsk-333333444444",
+      models: "gpt-4o,gpt-4o-mini",
+      enabled: true,
+    },
+    {
+      provider_type: "google",
+      alias: "gemini-test",
+      api_base: "https://generativelanguage.googleapis.com",
+      keys: "AIzaSyKey1",
+      models: "gemini-1.5-pro",
+      enabled: false,
+    },
+  ];
+
+  render(
+    h(components.ConfigTab, {
+      providers,
+      onAdd: () => {},
+      onEdit: () => {},
+      onDelete: () => {},
+      onToggleDisabled: () => {},
+    }),
+    root,
+  );
+
+  const text = textOf(root);
+  assert.ok(text.includes("oa-test"));
+  assert.ok(text.includes("gemini-test"));
+  assert.ok(text.includes("2  支"));
+  assert.ok(text.includes("停用"));
+  assert.ok(text.includes("启用"));
+  assert.ok(text.includes("sk-111***222"));
+});
+
+test("EditorDialog handles string keys and models without TypeError", () => {
+  const root = createMockElement("div");
+  const provider = {
+    provider_type: "openai",
+    alias: "edit-test",
+    api_base: "https://api.openai.com/v1",
+    keys: "sk-line1\nsk-line2",
+    models: "gpt-4o\ngpt-4o-mini",
+    enabled: true,
+  };
+
+  render(
+    h(components.EditorDialog, {
+      isOpen: true,
+      provider,
+      onClose: () => {},
+      onSave: () => {},
+    }),
+    root,
+  );
+
+  assert.ok(root.childNodes.length > 0);
+});
+
+test("ProxyTab displays k.masked and relative proxyTimeLabel from backend state", () => {
+  const root = createMockElement("div");
+  const proxyProviders = [
+    {
+      fp: "fp-test-1",
+      alias: "proxy-oa",
+      host: "api.openai.com",
+      providerType: "openai",
+      enabled: true,
+      totalKeys: 2,
+      activeKeys: 1,
+      disabledKeys: 1,
+      keys: [
+        {
+          id: 1,
+          masked: "sk-mask***111",
+          disabled: false,
+          fail_count: 0,
+          last_used_at: Date.now() - 10000,
+        },
+        {
+          id: 2,
+          masked: "sk-mask***222",
+          disabled: true,
+          fail_count: 3,
+          last_used_at: null,
+        },
+      ],
+    },
+  ];
+
+  render(
+    h(components.ProxyTab, {
+      providers: proxyProviders,
+      onTestKey: () => {},
+      onToggleKey: () => {},
+      onRecoverAll: () => {},
+      onCommitTests: () => {},
+      onSaveTestModel: () => {},
+    }),
+    root,
+  );
+
+  const text = textOf(root);
+  assert.ok(text.includes("sk-mask***111"), "must display masked key for active key");
+  assert.ok(text.includes("sk-mask***222"), "must display masked key for disabled key");
+  assert.ok(text.includes("10 秒前"), "must display relative time label");
+  assert.ok(text.includes("从未"), "must display '从未' for null last_used_at");
+});
+
+test("DeadKeysTab displays expired_at/created_at timestamp without defaulting to dash", () => {
+  const root = createMockElement("div");
+  const deadKeys = [
+    {
+      id: 42,
+      fp: "fp-dead-1",
+      provider_host: "api.anthropic.com",
+      api_key: "sk-ant-api03-1234567890",
+      error_code: 401,
+      error_detail: "Invalid API key",
+      expired_at: "2026-11-29 12:34:56",
+      created_at: "2026-11-29 12:00:00",
+    },
+  ];
+
+  render(
+    h(components.DeadKeysTab, {
+      deadKeys,
+      onDelete: () => {},
+      onBulkDelete: () => {},
+    }),
+    root,
+  );
+
+  const text = textOf(root);
+  assert.ok(text.includes("api.anthropic.com"));
+  assert.ok(text.includes("401"));
+  assert.ok(text.includes("2026/11/29 12:34:56"));
+});
+
+test("ResultsTab renders valid keys and invalid_groups correctly", () => {
+  const root = createMockElement("div");
+  const resultsData = {
+    valid_keys: ["sk-good1", "sk-good2"],
+    invalid_groups: [
+      {
+        error_code: 429,
+        error_reason: "Quota exceeded",
+        api_keys: ["sk-bad1"],
+      },
+    ],
+    tested_at: Date.now(),
+  };
+
+  render(
+    h(components.ResultsTab, {
+      results: resultsData,
+      isRunning: false,
+      onRunTest: () => {},
+    }),
+    root,
+  );
+
+  const text = textOf(root);
+  assert.ok(text.includes("2XX 有效 KEY"));
+  assert.ok(text.includes("Quota exceeded"));
+  assert.ok(text.includes("sk-good1"));
+  assert.ok(text.includes("sk-bad1"));
+});
+
+test("LogsTab renders request records and detail modal", () => {
+  const root = createMockElement("div");
+  const logs = [
+    {
+      id: 101,
+      ts: Date.now(),
+      method: "POST",
+      path: "/v1/chat/completions",
+      alias: "proxy-oa",
+      host: "api.openai.com",
+      status: 200,
+      duration_ms: 200,
+      ttfb_ms: 100,
+      model: "gpt-4o",
+      api_key: "sk-test123456",
+      colo: "TPE",
+      req_body: '{"model":"gpt-4o"}',
+      res_body: '{"choices":[]}',
+      error: null,
+    },
+  ];
+
+  render(
+    h(components.LogsTab, {
+      logs,
+      totalCount: 1,
+      currentPage: 1,
+      pageSize: 20,
+      filterStatus: "all",
+      searchPath: "",
+      searchModel: "",
+      searchKey: "",
+      onPageChange: () => {},
+      onFilterStatusChange: () => {},
+      onSearchPathChange: () => {},
+      onSearchModelChange: () => {},
+      onSearchKeyChange: () => {},
+      onClearLogs: () => {},
+      onSelectLog: () => {},
+    }),
+    root,
+  );
+
+  const text = textOf(root);
+  assert.ok(text.includes("proxy-oa"));
+  assert.ok(text.includes("200"));
+  assert.ok(text.includes("gpt-4o"));
+  assert.ok(text.includes("sk-tes***456"));
 });

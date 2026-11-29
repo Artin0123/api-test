@@ -17,4 +17,16 @@ await esbuild.build({
   jsxImportSource: "preact",
 });
 
-console.log("built public/dist/bundle.js with esbuild");
+await esbuild.build({
+  entryPoints: [join(root, "frontend/components/index.ts")],
+  bundle: true,
+  format: "esm",
+  target: "es2022",
+  platform: "node",
+  outfile: join(root, "node_modules/.cache/test-components.mjs"),
+  packages: "external",
+  jsx: "automatic",
+  jsxImportSource: "preact",
+});
+
+console.log("built public/dist/bundle.js and test components with esbuild");

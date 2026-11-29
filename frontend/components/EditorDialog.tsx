@@ -1,5 +1,6 @@
 import { useState, useEffect } from "preact/hooks";
 import { Dialog } from "./Dialog";
+import { normalizeKeys, normalizeModels } from "../../shared/utils";
 import type { ProviderConfig, ProviderType } from "../../shared/types";
 
 export interface EditorDialogProps {
@@ -28,8 +29,20 @@ export function EditorDialog({
       setProviderType(provider.provider_type || "openai");
       setApiBase(provider.api_base || "");
       setTestPath(provider.test_path || "");
-      setKeysText((provider.keys || []).join("\n"));
-      setModelsText((provider.models || []).join("\n"));
+      setKeysText(
+        typeof provider.keys === "string"
+          ? provider.keys
+          : Array.isArray(provider.keys)
+            ? (provider.keys as string[]).join("\n")
+            : "",
+      );
+      setModelsText(
+        typeof provider.models === "string"
+          ? provider.models
+          : Array.isArray(provider.models)
+            ? (provider.models as string[]).join("\n")
+            : "",
+      );
       setAlias(provider.alias || "");
     } else {
       setProviderType("openai");
@@ -48,20 +61,14 @@ export function EditorDialog({
       return;
     }
 
-    const keys = keysText
-      .split(/[\r\n]+/)
-      .map((k) => k.trim())
-      .filter(Boolean);
-    if (keys.length === 0) {
+    const normKeys = normalizeKeys(keysText);
+    if (!normKeys) {
       setError("请至少填写一支 API Key");
       return;
     }
 
-    const models = modelsText
-      .split(/[\r\n,]+/)
-      .map((m) => m.trim())
-      .filter(Boolean);
-    if (models.length === 0) {
+    const normModels = normalizeModels(modelsText);
+    if (!normModels) {
       setError("请至少填写一个模型");
       return;
     }
@@ -73,10 +80,10 @@ export function EditorDialog({
         provider_type: providerType,
         api_base: apiBase.trim(),
         test_path: testPath.trim(),
-        keys,
-        models,
+        keys: normKeys,
+        models: normModels,
         alias: alias.trim(),
-        disabled: provider ? provider.disabled : false,
+        enabled: provider ? provider.enabled !== false : true,
       });
       onClose();
     } catch (err: any) {

@@ -125,7 +125,9 @@ export function DeadKeysTab({
                     {dk.error_detail?.message || JSON.stringify(dk.error_detail) || "-"}
                   </td>
                   <td>
-                    {dk.fail_time ? new Date(dk.fail_time).toLocaleString() : "-"}
+                    {dk.expired_at || dk.created_at
+                      ? new Date(dk.expired_at || dk.created_at!).toLocaleString()
+                      : "-"}
                   </td>
                   <td>
                     <button

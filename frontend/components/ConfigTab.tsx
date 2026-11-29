@@ -1,4 +1,4 @@
-import { maskKey } from "../../shared/utils";
+import { maskKey, splitKeyLines, splitModels } from "../../shared/utils";
 import type { ProviderConfig } from "../../shared/types";
 
 export interface ConfigTabProps {
@@ -17,7 +17,7 @@ export function ConfigTab({
   onToggleDisabled,
 }: ConfigTabProps) {
   return (
-    <section class="tab-panel active">
+    <section class="tab-panel active" id="tab-config">
       <div class="panel-head">
         <div>
           <h2>来源管理</h2>
@@ -33,18 +33,21 @@ export function ConfigTab({
           <p class="muted">尚无配置，请点击上方「新增来源」。</p>
         ) : (
           providers.map((p, idx) => {
-            const keys = Array.isArray(p.keys) ? p.keys : [];
-            const models = Array.isArray(p.models) ? p.models : [];
+            const keys = splitKeyLines(p.keys);
+            const models = splitModels(p.models);
+            const isEnabled = p.enabled !== false;
 
             return (
               <div
                 key={idx}
-                class={`provider-card ${p.disabled ? "provider-card--disabled" : ""}`}
+                class={`provider-card ${isEnabled ? "" : "provider-card--disabled"}`}
+                data-card={idx}
               >
                 <div class="provider-card-head">
                   <div class="provider-card-title">
                     <span class="badge">{p.provider_type}</span>
                     <span class="provider-card-alias">{p.alias || p.name || "(无别名)"}</span>
+                    {!isEnabled && <span class="provider-card-state-tag">已停用</span>}
                   </div>
                   <div class="provider-card-actions">
                     <button
@@ -52,7 +55,7 @@ export function ConfigTab({
                       class="btn btn-sm btn-secondary"
                       onClick={() => onToggleDisabled(idx)}
                     >
-                      {p.disabled ? "启用" : "停用"}
+                      {isEnabled ? "停用" : "启用"}
                     </button>
                     <button
                       type="button"

@@ -1,4 +1,4 @@
-import { json, deepEqual } from "./utils";
+import { json, deepEqual, parseJsonObject } from "./utils";
 import { store, storageBackendName, ensureSchemaFor } from "./storage";
 import { requireAuth, timingSafeEqual } from "./auth";
 import {
@@ -29,7 +29,7 @@ export async function handleGetSettings(request: Request, env: any): Promise<Res
     return json({ error: "Unauthorized" }, 401);
   const kv = store(env);
   const raw = await kv.get(SETTINGS_KEY);
-  const settings = withSettingsDefaults(raw ? JSON.parse(raw) : null);
+  const settings = withSettingsDefaults(parseJsonObject(raw));
   delete settings.ai_gateway_logs_url;
   delete settings.ai_gateway_token;
   settings.version = settingsVersion(settings);
@@ -124,13 +124,17 @@ export async function handlePostSettings(request: Request, env: any): Promise<Re
     return json({ error: "Invalid JSON" }, 400);
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ error: "Invalid JSON body" }, 400);
+  }
+
   if (body.providers !== undefined && !Array.isArray(body.providers)) {
     return json({ error: "providers must be an array" }, 400);
   }
 
   const kv = store(env);
   const raw = await kv.get(SETTINGS_KEY);
-  const existing = (raw ? JSON.parse(raw) : null) || { ...DEFAULT_SETTINGS };
+  const existing = parseJsonObject(raw) || { ...DEFAULT_SETTINGS };
   const currentVersion = settingsVersion(existing);
 
   if (typeof body.version === "number" && body.version !== currentVersion) {
@@ -277,7 +281,7 @@ export async function handlePostSettings(request: Request, env: any): Promise<Re
     body.proxy_test_models !== undefined ||
     existing.proxy_test_models !== undefined ||
     (rawTestModels !== null &&
-      !deepEqual(normalizeProxyTestModels(rawTestModels ? JSON.parse(rawTestModels) : null), prunedTestModels));
+      !deepEqual(normalizeProxyTestModels(parseJsonObject(rawTestModels)), prunedTestModels));
 
   if (storageBackendName(env) === "d1") {
     const db = env.DB;

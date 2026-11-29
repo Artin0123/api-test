@@ -1,5 +1,5 @@
 import { useState, useEffect } from "preact/hooks";
-import { maskKey } from "../../shared/utils";
+import { maskKey, proxyTimeLabel } from "../../shared/utils";
 
 export interface ProxyTabProps {
   providers: any[];
@@ -14,6 +14,7 @@ export function ProxyTab({
   onTestKey,
   onDisableKey,
   onRecoverKey,
+  onCommitTests,
 }: ProxyTabProps) {
   const [selectedFp, setSelectedFp] = useState<string>("");
   const [currentModel, setCurrentModel] = useState<string>("");
@@ -139,8 +140,19 @@ export function ProxyTab({
               class="btn btn-secondary btn-sm"
               onClick={async () => {
                 const disabledKeys = keys.filter((k: any) => k.disabled);
+                const records: any[] = [];
                 for (const k of disabledKeys) {
-                  await onTestKey(activeProvider.fp, k.id, currentModel);
+                  const res = await onTestKey(activeProvider.fp, k.id, currentModel);
+                  records.push({
+                    id: k.id,
+                    ok: !!res?.ok,
+                    error: res?.error || null,
+                    latency_ms: res?.latency_ms || null,
+                    model: currentModel,
+                  });
+                }
+                if (records.length && onCommitTests) {
+                  await onCommitTests(activeProvider.fp, records);
                 }
               }}
             >
@@ -169,7 +181,7 @@ export function ProxyTab({
             class={`proxy-key-card ${k.disabled ? "proxy-key-card--disabled" : ""}`}
           >
             <div class="proxy-key-card-head">
-              <span class="font-mono">{maskKey(k.key)}</span>
+              <span class="font-mono">{k.masked || maskKey(k.key)}</span>
               <span
                 class={`badge ${k.disabled ? "badge-danger" : "badge-success"}`}
               >
@@ -178,7 +190,7 @@ export function ProxyTab({
             </div>
             <div class="proxy-key-card-body">
               <div>连续失败: {k.fail_count || 0}</div>
-              <div>最后使用: {k.last_used_at || "从未"}</div>
+              <div>最后使用: {proxyTimeLabel(k.last_used_at)}</div>
             </div>
             <div class="proxy-key-card-btns">
               <button

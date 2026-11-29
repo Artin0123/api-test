@@ -3,7 +3,7 @@ import type { ComponentChildren } from "preact";
 
 export interface TooltipProps {
   content: ComponentChildren;
-  children: ComponentChildren;
+  children?: ComponentChildren;
   className?: string;
 }
 
@@ -21,11 +21,10 @@ export function Tooltip({ content, children, className = "" }: TooltipProps) {
       role="button"
       aria-label="Info"
     >
-      {children || "?"}
+      {children || "ℹ️"}
       <span
         class={`info-tooltip ${isOpen ? "is-open" : ""}`}
         role="tooltip"
-        popover="auto"
       >
         {content}
       </span>

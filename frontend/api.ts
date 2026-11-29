@@ -1,4 +1,4 @@
-import type { AppSettings, ProviderConfig, ProxyLogRecord, DeadKeyRecord } from "../shared/types";
+import type { AppSettings, ProxyLogRecord, DeadKeyRecord } from "../shared/types";
 
 export interface ApiResponse<T = any> {
   ok?: boolean;
@@ -7,10 +7,78 @@ export interface ApiResponse<T = any> {
   [key: string]: any;
 }
 
+let mockCache: any = null;
+async function getMockData() {
+  if (mockCache) return mockCache;
+  try {
+    const res = await fetch("/mock.json");
+    mockCache = await res.json();
+    return mockCache;
+  } catch {
+    return null;
+  }
+}
+
+export function isMockMode(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return new URLSearchParams(window.location.search).has("mock");
+  } catch {
+    return false;
+  }
+}
+
 export async function apiRequest<T = any>(
   path: string,
   options: RequestInit = {},
 ): Promise<ApiResponse<T>> {
+  if (isMockMode()) {
+    const mock = await getMockData();
+    if (mock) {
+      if (path.startsWith("/api/settings")) {
+        return { ok: true, settings: mock.settings, storage_backend: "d1" } as any;
+      }
+      if (path.startsWith("/api/results")) {
+        const url = new URL(path, "http://localhost");
+        const fp = url.searchParams.get("fp");
+        const res = fp && mock.results ? mock.results[fp]?.results : null;
+        return { ok: true, ...(res || {}) } as any;
+      }
+      if (path.startsWith("/api/dead-keys")) {
+        return { ok: true, dead_keys: mock.dead_keys || [] } as any;
+      }
+      if (path.startsWith("/api/proxy/state")) {
+        const providers = (mock.settings?.providers || []).map((p: any, idx: number) => ({
+          fp: `mock-fp-${idx}`,
+          alias: p.alias || `provider-${idx}`,
+          provider_type: p.provider_type,
+          api_base: p.api_base,
+          enabled: p.enabled !== false,
+          test_model: (p.models || "").split(/[\n,]+/)[0]?.trim(),
+          models: (p.models || "").split(/[\n,]+/).map((m: string) => m.trim()).filter(Boolean),
+          keys: (p.keys || "").split("\n").map((k: string, kIdx: number) => ({
+            id: kIdx + 1,
+            masked: k.length > 9 ? `${k.slice(0, 6)}***${k.slice(-3)}` : k,
+            disabled: false,
+            fail_count: 0,
+            last_used_at: Date.now() - 3600000,
+            synced: true,
+          })),
+        }));
+        return { ok: true, providers, proxy_enabled: true } as any;
+      }
+      if (path.startsWith("/api/proxy/logs")) {
+        return { ok: true, logs: mock.proxy_logs || [], total: (mock.proxy_logs || []).length } as any;
+      }
+      if (path.startsWith("/api/run-status")) {
+        return { ok: true, running: false } as any;
+      }
+      if (path.startsWith("/api/login") || path.startsWith("/api/logout")) {
+        return { ok: true } as any;
+      }
+    }
+  }
+
   const headers = new Headers(options.headers || {});
   if (!headers.has("Content-Type") && options.body && typeof options.body === "string") {
     headers.set("Content-Type", "application/json");
@@ -24,6 +92,9 @@ export async function apiRequest<T = any>(
   const contentType = res.headers.get("content-type") || "";
   if (contentType.includes("application/json")) {
     const json = (await res.json()) as ApiResponse<T>;
+    if (!res.ok && !json.error) {
+      json.error = res.statusText || `HTTP ${res.status}`;
+    }
     return json;
   }
   return { ok: res.ok, status: res.status } as any;
@@ -32,16 +103,24 @@ export async function apiRequest<T = any>(
 export const api = {
   getSettings: () => apiRequest<{ settings: AppSettings; storage_backend: string }>("/api/settings"),
   saveSettings: (payload: any) =>
-    apiRequest("/api/settings", {
+    apiRequest<{ ok: boolean; version: number; storage_backend: string }>("/api/settings", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
   getResults: (fp: string) => apiRequest(`/api/results?fp=${encodeURIComponent(fp)}`),
+  getRunStatus: () => apiRequest<{ running: boolean; started_at?: number }>("/api/run-status"),
   getDeadKeys: () => apiRequest<{ dead_keys: DeadKeyRecord[] }>("/api/dead-keys"),
-  deleteDeadKey: (id: string | number) =>
-    apiRequest(`/api/dead-keys?id=${encodeURIComponent(id)}`, {
+  deleteDeadKey: (idOrIds: string | number | (string | number)[]) => {
+    if (Array.isArray(idOrIds)) {
+      return apiRequest("/api/dead-keys", {
+        method: "DELETE",
+        body: JSON.stringify({ ids: idOrIds }),
+      });
+    }
+    return apiRequest(`/api/dead-keys?id=${encodeURIComponent(idOrIds)}`, {
       method: "DELETE",
-    }),
+    });
+  },
   getProxyState: (sinceSeq?: number) =>
     apiRequest(
       sinceSeq ? `/api/proxy/state?since_seq=${sinceSeq}` : "/api/proxy/state",

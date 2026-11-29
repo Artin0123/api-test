@@ -28,7 +28,7 @@
 - **Hono (邊緣首選輕量框架)**：
   - Trie 路由高效分發 `/api/*`、`/proxy/*` 與靜態資源回退。
   - 全域注入標準安全性標頭（CSP, X-Frame-Options, Nosniff 等）。
-  - 封裝 `@hono/zod-validator` 與 `hono/cookie`，端到端統一驗證與狀態維持。
+  - 搭配 `zod` 與 `hono/cookie`，端到端統一驗證與狀態維持。
 - **eventsource-parser**：
   - 淘汰手工字串切分，改採標準事件驅動之 `createParser({ onEvent })`，精準重組串流內容、思考標籤與工具呼叫，完全抗跨封包切片。
 - **Zod Schema 驗證**：
@@ -61,8 +61,8 @@
 
 1. **維持使用原生 `fetch` 串接各上游（Google / OpenAI / Anthropic）**：
    嚴禁引入官方 `@googleapis`、`@openai/sdk` 或 `@anthropic-ai/sdk`，避免 Workers bundle 膨脹與記憶體超標。
-2. **維持使用 `jose` 進行 JWT 簽名**：
-   Google Calendar 等 Edge 驗證最佳實踐，保持 0 額外重型依賴。
+2. **維持使用原生 Web Crypto API 進行 HMAC-SHA256 驗證**：
+   認證模組原生使用 `crypto.subtle` 與 constant-time safe comparison，保持 0 額外重型依賴。
 3. **維持單一入口與 Advanced Mode**：
    Cloudflare Pages `public/_worker.js` 單檔輸出，確保 Pages 邊緣路由完全可控。
 
@@ -73,5 +73,5 @@
 - **TypeScript 靜態檢查**：`tsc --noEmit` 0 錯誤。
 - **語法與構建**：`node scripts/build.mjs` + `node scripts/check-syntax.mjs` 通過。
 - **單元與整合測試**：
-  - `npm test`：**81 / 81 項測試全部通過**（包含 Worker 邊界、快照防競態、金鑰輪詢、SSE 重組及 Preact/CSP 不變量驗證）。
+  - `npm test`：**87 / 87 項測試全部通過**（包含 Worker 邊界、快照防競態、金鑰輪詢、SSE 重組、Preact 元件與真實資料契約驗證）。
   - `python -m unittest tests/test_async_engine.py`：**8 / 8 項測試全部通過**。
