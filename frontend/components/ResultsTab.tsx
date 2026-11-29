@@ -172,7 +172,6 @@ export function ResultsTab({
                               <CopyButton
                                 value={k}
                                 title="复制 KEY"
-                                onCopied={() => onCopy && onCopy(k)}
                               />
                             </div>
                           ))}
@@ -215,7 +214,6 @@ export function ResultsTab({
                             <CopyButton
                               value={copyVal}
                               title="复制错误讯息"
-                              onCopied={() => onCopy && onCopy(copyVal)}
                             />
                             <span class="inv-group-toggle">▼</span>
                           </div>
@@ -226,7 +224,6 @@ export function ResultsTab({
                                 <CopyButton
                                   value={k}
                                   title="复制 KEY"
-                                  onCopied={() => onCopy && onCopy(k)}
                                 />
                               </div>
                             ))}

@@ -1,5 +1,5 @@
 import { useState, useRef } from "preact/hooks";
-import { maskKey, maskKeyMobile, formatDate, parseDateStr, truncate } from "../../shared/utils";
+import { maskKey, maskKeyMobile, formatDate, parseDateStr, truncate, formatDateFilterInput } from "../../shared/utils";
 import { Dialog } from "./Dialog";
 import { CustomSelect } from "./CustomSelect";
 import { CopyButton } from "./CopyButton";
@@ -185,7 +185,24 @@ export function DeadKeysTab({
               maxLength={10}
               placeholder="YYYY/MM/DD"
               value={filterTo}
-              onInput={(e) => setFilterTo((e.target as HTMLInputElement).value)}
+              onInput={(e: any) => {
+                const input = e.target as HTMLInputElement;
+                const caret = input.selectionStart ?? input.value.length;
+                const next = formatDateFilterInput(input.value, caret, e.inputType);
+                setFilterTo(next.value);
+                setTimeout(() => {
+                  try {
+                    input.setSelectionRange(next.caret, next.caret);
+                  } catch {}
+                }, 0);
+              }}
+              onBlur={(e: any) => {
+                const input = e.target as HTMLInputElement;
+                const m = /^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/.exec(input.value.trim());
+                if (m) {
+                  setFilterTo(`${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`);
+                }
+              }}
             />
             <input
               type="date"

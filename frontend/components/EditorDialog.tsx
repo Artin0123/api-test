@@ -60,7 +60,37 @@ export function EditorDialog({
   const [error, setError] = useState<string | null>(null);
 
   const keysTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const highlightLayerRef = useRef<HTMLDivElement>(null);
   const highlightInnerRef = useRef<HTMLDivElement>(null);
+
+  const placeKeysHighlight = () => {
+    if (typeof window === "undefined") return;
+    const layer = highlightLayerRef.current;
+    const inner = highlightInnerRef.current;
+    const ta = keysTextareaRef.current;
+    if (!layer || !inner || !ta || !ta.clientWidth) return;
+    const editor = ta.closest(".keys-editor") as HTMLElement | null;
+    if (!editor) return;
+
+    const eRect = editor.getBoundingClientRect();
+    const eCs = getComputedStyle(editor);
+    const tRect = ta.getBoundingClientRect();
+    const cs = getComputedStyle(ta);
+
+    layer.style.left = `${tRect.left - eRect.left - (parseFloat(eCs.borderLeftWidth) || 0)}px`;
+    layer.style.top = `${tRect.top - eRect.top - (parseFloat(eCs.borderTopWidth) || 0)}px`;
+    layer.style.width = `${ta.clientWidth}px`;
+    layer.style.height = `${ta.clientHeight}px`;
+
+    inner.style.padding = cs.padding;
+    inner.style.font = cs.font;
+    inner.style.lineHeight = cs.lineHeight;
+    inner.style.letterSpacing = cs.letterSpacing;
+    inner.style.whiteSpace = cs.whiteSpace;
+    inner.style.overflowWrap = cs.overflowWrap;
+    inner.style.wordBreak = cs.wordBreak;
+    inner.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
+  };
 
   useEffect(() => {
     if (provider) {
@@ -197,22 +227,38 @@ export function EditorDialog({
   // Search logic & match indices
   const matches = findKeysMatches(keysText, keysSearch);
 
+  useEffect(() => {
+    if (isOpen) {
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(placeKeysHighlight);
+      } else {
+        placeKeysHighlight();
+      }
+    }
+  }, [isOpen, keysSearch, searchMatchIndex, keysText]);
+
+  const scrollKeyLineToTop = (ta: HTMLTextAreaElement, charOffset: number) => {
+    const before = ta.value.slice(0, Math.max(0, charOffset));
+    const logicalLineIndex = before.split("\n").length - 1;
+    const cs = getComputedStyle(ta);
+    const oneLineH = parseFloat(cs.lineHeight) || 20;
+    const targetTop = logicalLineIndex * oneLineH;
+    const maxScrollTop = Math.max(0, ta.scrollHeight - ta.clientHeight);
+    ta.scrollTop = Math.min(targetTop, maxScrollTop);
+    placeKeysHighlight();
+  };
+
   const jumpToMatch = (idx: number) => {
-    if (!matches.length) return;
+    if (!matches.length) {
+      setSearchMatchIndex(-1);
+      return;
+    }
     const targetIdx = (idx + matches.length) % matches.length;
     setSearchMatchIndex(targetIdx);
     const m = matches[targetIdx];
     const ta = keysTextareaRef.current;
     if (ta) {
-      ta.focus();
-      ta.setSelectionRange(m.start, m.end);
-      const before = keysText.slice(0, m.start);
-      const lineIdx = before.split("\n").length - 1;
-      const totalLines = keysText.split("\n").length;
-      const taMax = ta.scrollHeight - ta.clientHeight;
-      if (taMax > 0) {
-        ta.scrollTop = (lineIdx / Math.max(1, totalLines - 1)) * taMax;
-      }
+      scrollKeyLineToTop(ta, m.start);
     }
   };
 
@@ -298,7 +344,7 @@ export function EditorDialog({
   const renderHighlightLayer = () => {
     if (!keysSearch.trim() || !matches.length) {
       return (
-        <div id="ed-keys-highlight" class="keys-highlight" aria-hidden="true">
+        <div id="ed-keys-highlight" class="keys-highlight" ref={highlightLayerRef} aria-hidden="true">
           <div class="keys-highlight-inner" ref={highlightInnerRef}>
             {keysText}
           </div>
@@ -328,7 +374,7 @@ export function EditorDialog({
     }
 
     return (
-      <div id="ed-keys-highlight" class="keys-highlight" aria-hidden="true">
+      <div id="ed-keys-highlight" class="keys-highlight" ref={highlightLayerRef} aria-hidden="true">
         <div class="keys-highlight-inner" ref={highlightInnerRef}>
           {nodes}
         </div>
@@ -493,7 +539,7 @@ export function EditorDialog({
             )}
             <button
               id="ed-keys-search-next"
-              class="keys-search-next"
+              class={`keys-search-next ${matches.length > 0 ? "is-active" : ""}`}
               type="button"
               aria-label="下一个匹配"
               title="下一个匹配"
@@ -529,7 +575,15 @@ export function EditorDialog({
           placeholder={"sk-xxxxxxxxxxxxxxxx\nsk-yyyyyyyyyyyyyyyy"}
           ariaRequired={true}
           value={keysText}
-          onInput={(e: any) => setKeysText((e.target as HTMLTextAreaElement).value)}
+          onInput={(e: any) => {
+            setKeysText((e.target as HTMLTextAreaElement).value);
+            if (typeof requestAnimationFrame === "function") {
+              requestAnimationFrame(placeKeysHighlight);
+            } else {
+              placeKeysHighlight();
+            }
+          }}
+          onScroll={placeKeysHighlight}
         />
       </div>
 

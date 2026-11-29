@@ -119,18 +119,26 @@ export function CustomSelect({
       closeMenu();
     };
 
-    const handleScrollOrResize = () => {
+    const handleScroll = (e: Event) => {
+      const menu = menuRef.current;
+      if (menu && (e.target === menu || menu.contains(e.target as Node))) {
+        return;
+      }
+      closeMenu();
+    };
+
+    const handleResize = () => {
       closeMenu();
     };
 
     document.addEventListener("click", handleOutsideClick);
-    window.addEventListener("scroll", handleScrollOrResize, true);
-    window.addEventListener("resize", handleScrollOrResize);
+    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", handleResize);
 
     return () => {
       document.removeEventListener("click", handleOutsideClick);
-      window.removeEventListener("scroll", handleScrollOrResize, true);
-      window.removeEventListener("resize", handleScrollOrResize);
+      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", handleResize);
     };
   }, [isOpen]);
 

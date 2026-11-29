@@ -1,8 +1,8 @@
 import { useState, useEffect } from "preact/hooks";
 import { Dialog } from "./Dialog";
 import { Tooltip } from "./Tooltip";
-import { COPY_SVG, EYE_SVG, EYE_OFF_SVG } from "./Icons";
-import { copyText } from "../../shared/utils";
+import { CopyButton } from "./CopyButton";
+import { EYE_SVG, EYE_OFF_SVG } from "./Icons";
 import type { AppSettings } from "../../shared/types";
 
 export interface SettingsDialogProps {
@@ -226,16 +226,12 @@ export function SettingsDialog({
                 {showPassword ? EYE_OFF_SVG : EYE_SVG}
               </button>
             </div>
-            <button
+            <CopyButton
               id="set-proxy-password-copy"
-              class="btn btn-ghost btn-icon copy-btn proxy-url-copy no-shrink"
-              type="button"
-              aria-label="复制代理转发密钥"
+              value={proxyPassword}
               title="复制代理转发密钥"
-              onClick={() => copyText(proxyPassword)}
-            >
-              {COPY_SVG}
-            </button>
+              variant="input"
+            />
           </div>
         </div>
 

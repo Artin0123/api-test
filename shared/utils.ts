@@ -256,6 +256,48 @@ export function parseDateStr(raw?: string | number | null): string {
   return `${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`;
 }
 
+export function formatDateFilterInput(
+  raw: string,
+  caret: number,
+  inputType?: string,
+): { value: string; caret: number } {
+  const deleting = inputType === "deleteContentBackward";
+  if (!deleting) {
+    if (/^(\d{4})[\/-]$/.test(raw)) {
+      const value = `${raw.slice(0, 4)}/`;
+      return { value, caret: value.length };
+    }
+    const shortMonth = /^(\d{4})[\/-](\d)[\/-]$/.exec(raw);
+    if (shortMonth) {
+      const value = `${shortMonth[1]}/0${shortMonth[2]}/`;
+      return { value, caret: value.length };
+    }
+    const fullMonth = /^(\d{4})[\/-](\d{2})[\/-]$/.exec(raw);
+    if (fullMonth) {
+      const value = `${fullMonth[1]}/${fullMonth[2]}/`;
+      return { value, caret: value.length };
+    }
+  }
+
+  const digitsBefore = raw.slice(0, caret).replace(/\D/g, "").length;
+  const digits = raw.replace(/\D/g, "").slice(0, 8);
+  let value = digits;
+  if (digits.length > 6) {
+    value = `${digits.slice(0, 4)}/${digits.slice(4, 6)}/${digits.slice(6)}`;
+  } else if (digits.length > 4) {
+    value = `${digits.slice(0, 4)}/${digits.slice(4)}`;
+  }
+
+  let nextCaret = 0;
+  let seen = 0;
+  while (nextCaret < value.length && seen < digitsBefore) {
+    if (/\d/.test(value[nextCaret])) seen++;
+    nextCaret++;
+  }
+  if (!deleting && value[nextCaret] === "/") nextCaret++;
+  return { value, caret: nextCaret };
+}
+
 export function copyText(val: string): void {
   if (!val) return;
   if (typeof navigator !== "undefined" && navigator.clipboard) {

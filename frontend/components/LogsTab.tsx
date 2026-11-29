@@ -7,11 +7,13 @@ import {
   formatPayloadForDisplay,
   parseCutoffMs,
   proxyTimeTitle,
+  formatDateFilterInput,
 } from "../../shared/utils";
 import { Dialog } from "./Dialog";
 import { CustomSelect } from "./CustomSelect";
 import { CopyButton } from "./CopyButton";
-import { CALENDAR_SVG, PAGE_PREV_SVG, PAGE_NEXT_SVG } from "./Icons";
+import { StepperPagination } from "./StepperPagination";
+import { CALENDAR_SVG } from "./Icons";
 import { api } from "../api";
 import type { ProxyLogRecord, ProviderConfig } from "../../shared/types";
 
@@ -275,9 +277,25 @@ export function LogsTab({
               maxLength={10}
               placeholder="YYYY/MM/DD"
               value={filterTo}
-              onInput={(e) => {
-                setFilterTo((e.target as HTMLInputElement).value);
+              onInput={(e: any) => {
+                const input = e.target as HTMLInputElement;
+                const caret = input.selectionStart ?? input.value.length;
+                const next = formatDateFilterInput(input.value, caret, e.inputType);
+                setFilterTo(next.value);
                 setCurrentPage(1);
+                setTimeout(() => {
+                  try {
+                    input.setSelectionRange(next.caret, next.caret);
+                  } catch {}
+                }, 0);
+              }}
+              onBlur={(e: any) => {
+                const input = e.target as HTMLInputElement;
+                const m = /^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/.exec(input.value.trim());
+                if (m) {
+                  setFilterTo(`${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`);
+                  setCurrentPage(1);
+                }
               }}
             />
             <input
@@ -438,44 +456,12 @@ export function LogsTab({
             </table>
           </div>
 
-          <div id="logs-pagination" class="proxy-pagination">
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm proxy-page-btn"
-              aria-label="上一页"
-              disabled={currentPage <= 1}
-              onClick={() => goToPage(currentPage - 1)}
-            >
-              {PAGE_PREV_SVG}
-            </button>
-            <div class="proxy-page-box">
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={3}
-                class="proxy-page-input"
-                value={pageInput}
-                onInput={(e) =>
-                  setPageInput((e.target as HTMLInputElement).value)
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") commitPageInput();
-                }}
-                onBlur={commitPageInput}
-              />
-              <span class="proxy-page-sep">/</span>
-              <span class="proxy-page-total">{totalPages}</span>
-            </div>
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm proxy-page-btn"
-              aria-label="下一页"
-              disabled={currentPage >= totalPages}
-              onClick={() => goToPage(currentPage + 1)}
-            >
-              {PAGE_NEXT_SVG}
-            </button>
-          </div>
+          <StepperPagination
+            id="logs-pagination"
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onGoPage={goToPage}
+          />
         </>
       )}
 

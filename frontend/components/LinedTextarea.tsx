@@ -5,6 +5,7 @@ export interface LinedTextareaProps {
   value: string;
   onInput: (e: any) => void;
   onBlur?: (e: any) => void;
+  onScroll?: (e: any) => void;
   placeholder?: string;
   className?: string;
   editorClassName?: string;
@@ -65,6 +66,7 @@ export function LinedTextarea({
   value,
   onInput,
   onBlur,
+  onScroll,
   placeholder,
   className = "",
   editorClassName = "",
@@ -151,7 +153,10 @@ export function LinedTextarea({
           syncVisualLines();
         }}
         onBlur={onBlur}
-        onScroll={syncScroll}
+        onScroll={(e) => {
+          syncScroll();
+          if (onScroll) onScroll(e);
+        }}
         placeholder={placeholder}
         spellcheck={spellcheck}
         required={required}

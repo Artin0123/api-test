@@ -8,7 +8,7 @@ import {
 import { CustomSelect } from "./CustomSelect";
 import { Tooltip } from "./Tooltip";
 import { CopyButton } from "./CopyButton";
-import { PAGE_PREV_SVG, PAGE_NEXT_SVG } from "./Icons";
+import { StepperPagination } from "./StepperPagination";
 import type { ProxyProviderState } from "../../shared/types";
 
 export interface ProxyTabProps {
@@ -313,7 +313,7 @@ export function ProxyTab({
                 id="proxy-url-copy"
                 value={fullUrl}
                 title="复制转发网址"
-                className="btn btn-ghost btn-icon copy-btn proxy-url-copy"
+                variant="input"
               />
             </div>
           </div>
@@ -460,46 +460,12 @@ export function ProxyTab({
             })}
           </div>
 
-          {totalPages > 1 && (
-            <div id="proxy-pagination" class="proxy-pagination">
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm proxy-page-btn"
-                aria-label="上一页"
-                disabled={currentPage <= 1}
-                onClick={() => goToPage(currentPage - 1)}
-              >
-                {PAGE_PREV_SVG}
-              </button>
-              <div class="proxy-page-box">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={3}
-                  class="proxy-page-input"
-                  value={pageInput}
-                  onInput={(e) =>
-                    setPageInput((e.target as HTMLInputElement).value)
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") commitPageInput();
-                  }}
-                  onBlur={commitPageInput}
-                />
-                <span class="proxy-page-sep">/</span>
-                <span class="proxy-page-total">{totalPages}</span>
-              </div>
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm proxy-page-btn"
-                aria-label="下一页"
-                disabled={currentPage >= totalPages}
-                onClick={() => goToPage(currentPage + 1)}
-              >
-                {PAGE_NEXT_SVG}
-              </button>
-            </div>
-          )}
+          <StepperPagination
+            id="proxy-pagination"
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onGoPage={goToPage}
+          />
         </>
       )}
     </section>

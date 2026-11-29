@@ -89,6 +89,15 @@ export async function apiRequest<T = any>(
       if (path.startsWith("/api/run-status")) {
         return { ok: true, running: false } as any;
       }
+      if (path.startsWith("/api/proxy/test-commit")) {
+        return { ok: true, committed: true } as any;
+      }
+      if (path.startsWith("/api/proxy/test")) {
+        return { ok: true, latency_ms: 120, status: 200 } as any;
+      }
+      if (path.startsWith("/api/proxy/disable") || path.startsWith("/api/proxy/recover")) {
+        return { ok: true } as any;
+      }
       if (path.startsWith("/api/login") || path.startsWith("/api/logout")) {
         return { ok: true } as any;
       }

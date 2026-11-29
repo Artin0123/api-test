@@ -477,10 +477,6 @@ export function App() {
                 showToast("未设定 GitHub Actions URL，请至设定中配置");
               }
             }}
-            onCopy={(val) => {
-              navigator.clipboard?.writeText(val);
-              showToast("已复制到剪贴簿");
-            }}
           />
         )}
 

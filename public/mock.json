@@ -1,4 +1,5 @@
 {
+  "storage_backend": "d1",
   "settings": {
     "providers": [
       {
