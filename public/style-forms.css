@@ -8,6 +8,11 @@
     margin-bottom: 1.5rem;
 }
 
+.proxy-key-grid {
+    align-content: start;
+    min-height: 480px;
+}
+
 @media (max-width: 640px) {
     .provider-grid,
     .proxy-key-grid {

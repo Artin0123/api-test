@@ -102,6 +102,23 @@ export const PAGE_NEXT_SVG: JSX.Element = (
   </svg>
 );
 
+export const SCROLL_TOP_SVG: JSX.Element = (
+  <svg
+    viewBox="0 0 24 24"
+    width="18"
+    height="18"
+    stroke="currentColor"
+    stroke-width="2"
+    fill="none"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <line x1="12" y1="19" x2="12" y2="5" />
+    <polyline points="5 12 12 5 19 12" />
+  </svg>
+);
+
 export const EYE_SVG: JSX.Element = (
   <svg
     viewBox="0 0 24 24"

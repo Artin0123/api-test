@@ -674,3 +674,46 @@ a:focus-visible,
     flex: 1;
     min-width: 0;
 }
+
+/* ── Scroll to top button ─────────────────────────────────────────────── */
+.btn-scroll-top {
+    position: fixed;
+    right: 2rem;
+    bottom: 2rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: var(--radius-sm);
+    background: var(--bg-card, var(--bg-2));
+    border: 1px solid var(--border);
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(10px);
+    transition: opacity 0.2s ease, transform 0.2s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-scroll-top:hover {
+    background: var(--bg-3);
+    border-color: var(--border-h);
+    color: var(--accent-h);
+    transform: translateY(-2px);
+}
+
+.btn-scroll-top.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+}
+
+@media (max-width: 640px) {
+    .btn-scroll-top {
+        right: 1.25rem;
+        bottom: 1.25rem;
+    }
+}

@@ -129,13 +129,59 @@ export function ProxyTab({
     );
   }
 
-  const rawKeys = activeProvider?.keys || [];
-  const activeKeys = rawKeys.filter((k) => !k.disabled);
-  const disabledKeys = rawKeys.filter((k) => k.disabled);
-  const sortedKeys = [...activeKeys, ...disabledKeys];
+  // Stable card order: only re-sorted when switching provider or mounting
+  const [cardOrder, setCardOrder] = useState<{
+    fp: string;
+    ids: (number | string)[];
+  }>(() => {
+    if (!activeProvider) return { fp: "", ids: [] };
+    const sorted = [...(activeProvider.keys || [])].sort((a, b) => {
+      const da = a.disabled ? 1 : 0;
+      const db = b.disabled ? 1 : 0;
+      return da - db;
+    });
+    return {
+      fp: activeProvider.fp,
+      ids: sorted.map((k) => k.id ?? k.masked),
+    };
+  });
 
-  const availableCount = activeKeys.length;
-  const disabledCount = disabledKeys.length;
+  let currentOrder = cardOrder;
+  if (activeProvider && cardOrder.fp !== activeProvider.fp) {
+    const sorted = [...(activeProvider.keys || [])].sort((a, b) => {
+      const da = a.disabled ? 1 : 0;
+      const db = b.disabled ? 1 : 0;
+      return da - db;
+    });
+    currentOrder = {
+      fp: activeProvider.fp,
+      ids: sorted.map((k) => k.id ?? k.masked),
+    };
+    setCardOrder(currentOrder);
+  }
+
+  const rawKeys = activeProvider?.keys || [];
+  const keyMap = new Map(rawKeys.map((k) => [k.id ?? k.masked, k]));
+
+  // Display cards according to currentOrder; failed/recovered keys stay in-place
+  const sortedKeys: typeof rawKeys = [];
+  const visited = new Set<number | string>();
+  for (const id of currentOrder.ids) {
+    const k = keyMap.get(id);
+    if (k) {
+      sortedKeys.push(k);
+      visited.add(id);
+    }
+  }
+  for (const k of rawKeys) {
+    const id = k.id ?? k.masked;
+    if (!visited.has(id)) {
+      sortedKeys.push(k);
+    }
+  }
+
+  const availableCount = rawKeys.filter((k) => !k.disabled).length;
+  const disabledCount = rawKeys.filter((k) => k.disabled).length;
 
   const totalPages = Math.max(1, Math.ceil(sortedKeys.length / PROXY_PAGE_SIZE));
   const currentPage = Math.min(Math.max(1, page), totalPages);

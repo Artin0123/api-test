@@ -899,3 +899,97 @@ test("StepperPagination page sync without button flash and realistic mock proxy 
   assert.equal(commitRes.ok, true);
   assert.equal(commitRes.committed, true);
 });
+
+test("ScrollToTop component and ProxyTab in-place card position stability", () => {
+  const root = createMockElement("div");
+
+  function findNodes(node, predicate) {
+    const matched = [];
+    if (!node) return matched;
+    if (predicate(node)) matched.push(node);
+    for (const child of node.childNodes || []) {
+      matched.push(...findNodes(child, predicate));
+    }
+    return matched;
+  }
+
+  // 1. Render ScrollToTop component
+  render(h(components.ScrollToTop, {}), root);
+  const scrollBtn = findNodes(root, (n) => n.attributes?.id === "scroll-to-top")[0];
+  assert.ok(scrollBtn, "#scroll-to-top button must be rendered");
+  assert.equal(scrollBtn.attributes?.["aria-label"], "回到顶部");
+  assert.ok(scrollBtn.attributes?.class?.includes("btn-scroll-top"));
+
+  // Verify CSS contains .btn-scroll-top rules and .proxy-key-grid min-height
+  const styleCss = read("style.css");
+  const formsCss = read("style-forms.css");
+  assert.match(styleCss, /\.btn-scroll-top\s*\{[^}]*position:\s*fixed;/);
+  assert.match(styleCss, /\.btn-scroll-top\.is-visible\s*\{[^}]*opacity:\s*1;/);
+  assert.match(formsCss, /\.proxy-key-grid\s*\{[^}]*min-height:\s*480px;/);
+
+  // 2. ProxyTab in-place card stability test
+  const proxyRoot = createMockElement("div");
+  const mockProviders = [
+    {
+      fp: "fp-test-1",
+      alias: "test-prov",
+      models: ["model-1"],
+      keys: [
+        { id: 1, masked: "sk-111***111", disabled: false, fail_count: 0 },
+        { id: 2, masked: "sk-222***222", disabled: false, fail_count: 0 },
+        { id: 3, masked: "sk-333***333", disabled: true, fail_count: 3 },
+      ],
+    },
+  ];
+
+  // Initial render: active keys first (id: 1, 2), disabled second (id: 3)
+  render(
+    h(components.ProxyTab, {
+      providers: mockProviders,
+      onTestKey: () => {},
+    }),
+    proxyRoot,
+  );
+
+  let cards = findNodes(
+    proxyRoot,
+    (n) => n.nodeName === "ARTICLE" && n.attributes?.["data-key-id"] != null,
+  );
+  let cardIds = cards.map((c) => c.attributes?.["data-key-id"]);
+  assert.deepEqual(cardIds, ["1", "2", "3"], "Initial cards sorted active first, disabled last");
+
+  // Key 2 fails and becomes disabled: card position MUST NOT change in-place
+  const updatedProviders = [
+    {
+      fp: "fp-test-1",
+      alias: "test-prov",
+      models: ["model-1"],
+      keys: [
+        { id: 1, masked: "sk-111***111", disabled: false, fail_count: 0 },
+        { id: 2, masked: "sk-222***222", disabled: true, fail_count: 3 },
+        { id: 3, masked: "sk-333***333", disabled: true, fail_count: 3 },
+      ],
+    },
+  ];
+
+  render(
+    h(components.ProxyTab, {
+      providers: updatedProviders,
+      onTestKey: () => {},
+    }),
+    proxyRoot,
+  );
+
+  cards = findNodes(
+    proxyRoot,
+    (n) => n.nodeName === "ARTICLE" && n.attributes?.["data-key-id"] != null,
+  );
+  cardIds = cards.map((c) => c.attributes?.["data-key-id"]);
+  assert.deepEqual(cardIds, ["1", "2", "3"], "Failed key 2 must remain in its slot (position 1) without shifting");
+
+  const key2Card = cards[1];
+  assert.ok(
+    key2Card.attributes?.class?.includes("proxy-key-card--disabled"),
+    "Key 2 card should have disabled styling in-place",
+  );
+});

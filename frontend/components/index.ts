@@ -14,5 +14,6 @@ export { DateFilterInput } from "./DateFilterInput";
 export { SampleModal } from "./SampleModal";
 export { ErrorDetailModal } from "./ErrorDetailModal";
 export { StepperPagination } from "./StepperPagination";
+export { ScrollToTop } from "./ScrollToTop";
 export * from "./Icons";
 

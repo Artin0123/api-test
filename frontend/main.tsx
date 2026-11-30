@@ -8,6 +8,7 @@ import { ProxyTab } from "./components/ProxyTab";
 import { LogsTab } from "./components/LogsTab";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { EditorDialog } from "./components/EditorDialog";
+import { ScrollToTop } from "./components/ScrollToTop";
 import { providerFingerprint, extractHost } from "../shared/utils";
 import { showProxyToast, dismissProxyToast } from "./toast";
 import type { AppSettings, ProviderConfig, DeadKeyRecord, ProxyLogRecord } from "../shared/types";
@@ -554,6 +555,7 @@ export function App() {
       />
 
       <div id="proxy-toast-root" class="proxy-toast-stack" aria-live="polite" />
+      <ScrollToTop />
     </>
   );
 }
