@@ -2752,7 +2752,7 @@ test("proxy_logs reassembles SSE streams across OpenAI Chat/Responses, Anthropic
   });
 });
 
-test("proxy_logs sanitizes base64/oversized bodies, scrubs keys, records each retry attempt separately, enforces scope & 999 cap, and supports filters", async () => {
+test("proxy_logs sanitizes base64/oversized bodies, scrubs keys, records each retry attempt separately, enforces scope & 9990 cap, and supports filters", async () => {
   const secretKey = "sk-supersecretkey9999";
   const env = makeEnv();
   const pA = provider({ alias: "logs-a", keys: secretKey });
@@ -2967,7 +2967,7 @@ test("proxy_logs sanitizes base64/oversized bodies, scrubs keys, records each re
     "4 attempts (initial + 3 retries) must produce 4 separate proxy_logs rows",
   );
 
-  // Seed >999 rows + trigger cleanupEvery(1) on next proxy request -> auto-capped to 999 rows!
+  // Seed >9990 rows + trigger cleanupEvery(1) on next proxy request -> auto-capped to 9990 rows!
   await request(env, "/api/proxy/recover", {
     method: "POST",
     headers: adminHeaders({ "Content-Type": "application/json" }),
@@ -2978,7 +2978,7 @@ test("proxy_logs sanitizes base64/oversized bodies, scrubs keys, records each re
   const insertStmt = env.DB.db.prepare(
     "INSERT INTO proxy_logs (ts, alias, provider_type, method, path, status, duration_ms) VALUES (?, 'logs-a', 'openai', 'POST', '/chat/completions', 200, 10)",
   );
-  for (let i = 0; i < 1005; i++) {
+  for (let i = 0; i < 10005; i++) {
     insertStmt.run(1_000_000 + i);
   }
   env.DB.db.exec("COMMIT");
@@ -2990,13 +2990,13 @@ test("proxy_logs sanitizes base64/oversized bodies, scrubs keys, records each re
   const cappedCount = await env.DB.prepare(
     "SELECT COUNT(*) AS n FROM proxy_logs",
   ).first();
-  assert.equal(Number(cappedCount.n), 999);
+  assert.equal(Number(cappedCount.n), 9990);
 
   const logsRes = await asJson(
     await request(env, "/api/proxy/logs", { headers: adminHeaders() }),
   );
-  assert.equal(logsRes.data.logs.length, 999);
-  assert.equal(logsRes.data.total, 999);
+  assert.equal(logsRes.data.logs.length, 9990);
+  assert.equal(logsRes.data.total, 9990);
 });
 
 test("review hardening: snapshot epoch anti-race, split CRLF SSE + Anthropic empty tool input, zero-tee binary stream, URL/path guards, and JSON1 test-model upsert", async () => {

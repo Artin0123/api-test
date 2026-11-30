@@ -14,7 +14,7 @@
 這是一個架構在 **Cloudflare Pages** 與 **GitHub Actions** 上的**多服務商 API 金鑰檢測、直連輪詢轉發與完整請求日誌平台**：
 
 - **日常巡檢**：在網頁後台維護各家 API 服務商的金鑰與模型清單，由每日自動排程（或「`测试结果`」頁手動觸發／本機執行）直接向各服務商 `api_base` 發送純非串流請求並發測試「每把金鑰 × 每個模型」，彙整可用金鑰、可用模型、總耗時、思考能力與失敗原因，並依服務商指紋自動對帳失效清單與發送 Discord 通知。
-- **對外直連轉發與請求記錄**：同一份服務商設定只要填上轉發別名，外部軟體與「`轮询转发`」手動測試即可直接向服務商 `api_base` 發送請求（不再依賴 Cloudflare AI Gateway）。Worker 以單一執行體記憶體快照搭配游標輪流挑選未禁用金鑰、秒級即時刷新「最近使用」，並透過 `response.body.tee()` 與背景 `ctx.waitUntil` 零首字節阻塞重組 SSE 串流與寫入 D1 `proxy_logs`（保留最新 999 筆，供第五分頁「`请求记录`」檢索與排錯）。轉發期間遇錯會自動累計失敗次數、達門檻禁用並換下一把重試；待手動測試成功、人工按恢復或下次每日巡檢證實恢復後重新投入輪用。
+- **對外直連轉發與請求記錄**：同一份服務商設定只要填上轉發別名，外部軟體與「`轮询转发`」手動測試即可直接向服務商 `api_base` 發送請求（不再依賴 Cloudflare AI Gateway）。Worker 以單一執行體記憶體快照搭配游標輪流挑選未禁用金鑰、秒級即時刷新「最近使用」，並透過 `response.body.tee()` 與背景 `ctx.waitUntil` 零首字節阻塞重組 SSE 串流與寫入 D1 `proxy_logs`（保留最新 9,990 筆，供第五分頁「`请求记录`」檢索與排錯）。轉發期間遇錯會自動累計失敗次數、達門檻禁用並換下一把重試；待手動測試成功、人工按恢復或下次每日巡檢證實恢復後重新投入輪用。
 
 ---
 
@@ -260,8 +260,8 @@ flowchart TD
 | `POST /api/proxy/test-commit` | 「`轮询转发`」批量測試全部探測完成後呼叫一次 | 管理認證（限 D1 模式） | 以單一 `db.batch()`（按 90 參數分塊 `IN (...)`）一次提交整批金鑰的成功解禁與失敗累加，並同步記憶體快照與 `state_seq`。 |
 | `POST /api/proxy/recover` | 「`轮询转发`」單把點「`恢复`」（傳 `{ fp, id }`）或工具列點「`恢复所有密钥`」（傳 `{ fp, all: true }`） | 管理認證（限 D1 模式） | 將指定列（或該服務商所有 `disabled = 1` 列）清為 `disabled = 0, fail_count = 0`，並即時同步記憶體快照。 |
 | `POST /api/proxy/disable` | 「`轮询转发`」單把點「`禁用`」（傳 `{ fp, id }`） | 管理認證（限 D1 模式） | 將指定列設為 `disabled = 1`（保留既有 `fail_count`），並即時同步記憶體快照。 |
-| `GET /api/proxy/logs` | 切換／篩選「`请求记录`」分頁，或點擊單筆開啟詳情彈窗／按需複製歷史舊鑰（`?id=`）；換頁為前端每頁 10 筆純客戶端操作，不打 API | 管理認證（限 D1 模式） | 列表模式**僅回傳遮罩 `key_masked`**（絕不暴露明文 `api_key`）：無篩選時直接依主鍵倒序一次讀取全部最新 999 筆（`PROXY_LOGS_PAGE_SIZE = 999`、單頁）並搭配 `headId` 校驗的 `logFacets` 快取，有篩選時掃描最新 999 筆視窗（省略大欄位）完成 `alias`、`status`（`ok`／`fail`／指定狀態碼）、`key`（明文或遮罩）、`model`、`to_ts`（時間早於）過濾；`?id=` 模式主鍵直查完整去敏內容、上游網址 `upstream_url`、`user_agent` 與明文 `api_key`（供詳情彈窗及已刪除舊鑰按需複製）。 |
-| `* /proxy/{alias}/...` | 外部呼叫軟體送出 AI 請求 | `app_settings.proxy_password`（`Bearer` / `x-api-key` / `x-goog-api-key`） | 記憶體快照驗密與游標挑鑰 → 標頭淨化（剝除 `Location`/IP/Cookie）與 `redirect: "manual"` 直連上游 → 非 2xx 換鑰重試（最多 3 次，每次嘗試獨立寫入一筆紀錄） → `tee()` 串流直通並於 `ctx.waitUntil` 單次 `db.batch()` 寫入帳本與 `proxy_logs`（超過 999 筆自動清除）。 |
+| `GET /api/proxy/logs` | 切換／篩選「`请求记录`」分頁，或點擊單筆開啟詳情彈窗／按需複製歷史舊鑰（`?id=`）；換頁為前端每頁 10 筆純客戶端操作，不打 API | 管理認證（限 D1 模式） | 列表模式**僅回傳遮罩 `key_masked`**（絕不暴露明文 `api_key`）：無篩選時直接依主鍵倒序一次讀取全部最新 9,990 筆（`PROXY_LOGS_PAGE_SIZE = 9990`、單頁）並搭配 `headId` 校驗的 `logFacets` 快取，有篩選時掃描最新 9,990 筆視窗（省略大欄位）完成 `alias`、`status`（`ok`／`fail`／指定狀態碼）、`key`（明文或遮罩）、`model`、`to_ts`（時間早於）過濾；`?id=` 模式主鍵直查完整去敏內容、上游網址 `upstream_url`、`user_agent` 與明文 `api_key`（供詳情彈窗及已刪除舊鑰按需複製）。 |
+| `* /proxy/{alias}/...` | 外部呼叫軟體送出 AI 請求 | `app_settings.proxy_password`（`Bearer` / `x-api-key` / `x-goog-api-key`） | 記憶體快照驗密與游標挑鑰 → 標頭淨化（剝除 `Location`/IP/Cookie）與 `redirect: "manual"` 直連上游 → 非 2xx 換鑰重試（最多 3 次，每次嘗試獨立寫入一筆紀錄） → `tee()` 串流直通並於 `ctx.waitUntil` 單次 `db.batch()` 寫入帳本與 `proxy_logs`（超過 9,990 筆自動清除）。 |
 
 ---
 
@@ -316,7 +316,7 @@ flowchart TD
     T4 -->|步驟一：零同步查庫，由記憶體快照按游標挑出未禁用金鑰並更新最近使用與狀態序號| MEM_SNAP
     MEM_SNAP -->|步驟二：淨化標頭、替換認證並阻擋重定向| SEND["步驟三：直接連線至服務商上游網址"]
 
-    SEND -->|原樣分流串流或回傳結果，背景重組串流並以單次批次寫入帳本與請求記錄（順帶裁切保留 999 筆）| DB_LEDGER
+    SEND -->|原樣分流串流或回傳結果，背景重組串流並以單次批次寫入帳本與請求記錄（順帶裁切保留 9,990 筆）| DB_LEDGER
     SEND -->|背景單次批次寫入請求記錄| DB_LOGS
 
     T3 -->|單把探測或並發批量探測後單次批次提交：同步更新記憶體快照與資料庫帳本| DB_LEDGER
@@ -359,7 +359,7 @@ flowchart TD
 
 - **記錄範圍**：記錄所有通過轉發密碼驗證且別名存在的 `/proxy/{alias}/...` 外部請求（每次換鑰重試的嘗試皆獨立記為一筆；包含 `503 NO_KEYS`、我們主動切斷超時 `499` 與網路連線失敗 `502`）；明確排除 `401` 密碼錯誤、`404` 未知別名、`400` 非法路徑、KV 模式 `503` 以及管理員手動探測 `/api/proxy/test`。
 - **SSE 雙路分流重組與二進位零緩衝直通**：當上游回傳 `text/event-stream` 時，Worker 透過 `response.body.tee()` 將串流一分為二：一路直接交還客戶端達成**零 TTFB 額外延遲**，另一路於 `ctx.waitUntil` 背景解析 OpenAI Chat、OpenAI Responses、Anthropic Messages 與 Google Gemini 四種事件格式（含跨封包 `\r\n` 正規化與軟上限保護），重組為 `{ content, thinking, tool_calls, finish_reason, usage }` JSON 字串存入 `res_body`；若回應為音訊／圖片／影片／PDF 等二進位格式則**跳過 `tee()` 直接原樣串流**並僅記錄摘要，非 SSE 純文字回應亦以 2 MB 讀取上限防止撐爆 Worker 記憶體。非串流請求的 `ttfb_ms` 固定記為 `null`（前端顯示為 `-`）。
-- **雙層去敏與 999 筆定額清理**：寫入前自動將 `data:...;base64,...`（`>=256` 字元）與 JSON `"data":"..."`（`>=512` 字元）替換為 `<base64 omitted (...)>`，超過 `65,536` 字元則保留頭尾各 `32,768` 字元；`error` 與 `res_body` 內若出現明文金鑰自動替換為 `maskKey()`。每次背景 `flushProxyWrites` 將帳本更新與所有嘗試日誌合併為**單一 `db.batch()`**，每滿 50 筆順帶執行 `DELETE ... OFFSET 999`，且不建任何次要索引以維持最低寫入列數。
+- **雙層去敏與 9,990 筆定額清理**：寫入前自動將 `data:...;base64,...`（`>=256` 字元）與 JSON `"data":"..."`（`>=512` 字元）替換為 `<base64 omitted (...)>`，超過 `65,536` 字元則保留頭尾各 `32,768` 字元；`error` 與 `res_body` 內若出現明文金鑰自動替換為 `maskKey()`。每次背景 `flushProxyWrites` 將帳本更新與所有嘗試日誌合併為**單一 `db.batch()`**，每滿 50 筆順帶執行 `DELETE ... OFFSET 9990`，且不建任何次要索引以維持最低寫入列數。
 
 ---
 

@@ -5,8 +5,8 @@ import { ensureSchemaFor } from "./storage";
 import { getSnapshot, getDbState, getLogCleanupEvery } from "./proxy-state";
 import { rejectIfProxyDisabled } from "./proxy-handlers";
 
-export const PROXY_LOGS_CAP = 999;
-export const PROXY_LOGS_PAGE_SIZE = 999;
+export const PROXY_LOGS_CAP = 9990;
+export const PROXY_LOGS_PAGE_SIZE = 9990;
 export const PROXY_LOGS_MAX_PAGES = 1;
 export const PAYLOAD_MAX_CHARS = 65536;
 export const PAYLOAD_HALF_CHARS = 32768;

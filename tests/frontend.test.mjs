@@ -825,7 +825,7 @@ test("LogsTab renders request records and detail modal", () => {
   assert.ok(text.includes("200"));
   assert.ok(text.includes("gpt-4o"));
   assert.ok(text.includes("sk-tes***456"));
-  assert.ok(text.includes("999 笔"));
+  assert.ok(text.includes("9990 笔"));
   assert.ok(!text.includes("每页 20 笔"));
 });
 

@@ -167,7 +167,7 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 | 錯誤分組與樣本裁切          | Python 寫入期依正規化訊息整合為 `invalid_groups`；樣本各限 2048 字元掐頭留尾           | 僅括號附註或數字不同的原因會合併並僅保留首筆代表訊息；改規則須待下次重跑生效；超長回應中段省略               |
 | 單一 Key 測試次數           | 純非串流連跑兩輪；`Ctrl+C` 本機斷點＋全局 `run-status`                                 | 單 Key 服務商請求數加倍；正常跑完不寫進度檔，改靠全局執行狀態指示與 90 分鐘過期保底                         |
 | 儲存後端預設值              | 未填 `STORAGE_BACKEND` ＝ `d1`                                                         | KV 模式隱藏並停用「轮询转发」與「请求记录」（回 `503 PROXY_DISABLED`）                                      |
-| `store`、`key_state` 與日誌 | `store` 存 JSON、`key_state` 存帳本、`proxy_logs` 存轉發日誌（上限 999 筆）           | 全透過 `db.batch()` 交易執行；`proxy_logs` 不建次要索引以消除寫入放大，列表查詢掃描最多 999 列             |
+| `store`、`key_state` 與日誌 | `store` 存 JSON、`key_state` 存帳本、`proxy_logs` 存轉發日誌（上限 9,990 筆）           | 全透過 `db.batch()` 交易執行；`proxy_logs` 不建次要索引以消除寫入放大，列表查詢掃描最多 9,990 列             |
 | 轉發與手動探測通道          | Worker 直連服務商 `api_base`（`redirect: "manual"` ＋ 剝除 `Location`）                | 省去 AI Gateway 中繼延遲與雙邊重複設定；3xx 一律視為失敗換鑰，不跟隨跨網域重定向                            |
 | 記憶體快照與 `last_used_at` | 10s Soft TTL / 60s Hard TTL 快照 ＋ 游標輪詢 ＋ 60s D1 寫入節流                        | 多邊緣節點間 `last_used_at` 與禁用狀態最多有 10 秒軟同步窗，換取熱路徑零同步 D1 查詢與極低寫入額度消耗      |
 | 請求記錄與串流重組          | `response.body.tee()` 背景重組 SSE ＋ Base64 省略 ＋ `65,536` 字元頭尾裁切             | 首字節零阻塞，但客戶端若中途斷流則僅記錄已產出片段；超長回應與大型圖片 Base64 不保留完整原文                |
@@ -227,16 +227,16 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 
 ---
 
-## 十四、介面佈局收斂、表格換頁與請求記錄 999 筆上限（2026-11-30）
+## 十四、介面佈局收斂、表格換頁與請求記錄 9,990 筆上限（2026-11-30）
 
 - **表格改為換頁分頁、每頁最多 10 筆、移除內部滾動軸**：
   - 「失效密鑰」與「請求記錄」表格不再以容器 `max-height` 配內部垂直滾動軸瀏覽，改由篩選面板與表格中間的換頁鈕（`<StepperPagination>`，包在 `.table-pager`，靠左對齊 `justify-content: flex-start`）分頁，每頁最多 10 筆；篩選條件一變即自動回到第一頁，失效密鑰的「编号」欄以全清單序号遞增（第 2 頁第一列為 11），不因換頁重計。
   - 換頁鈕僅在超過 10 筆（`totalPages > 1`）時顯示，未滿一頁時隱藏；`.proxy-pagination` 原本為配合卡片網格底部而設的 `margin-top: 1rem` 與靠右對齊，由 `.table-pager .proxy-pagination`（`margin-top: 0; justify-content: flex-start`）歸零並靠左，讓換頁鈕與下方表格左緣切齊。
   - **內部換頁不干预滾動（以瀏覽器自然行為為準）**：換頁重繪時不做任何 scrollTop 讀寫——等高滿頁瀏覽器本就自然保持位置（實測 scrollTop 243 換頁後仍 243），切到不滿 10 筆的短末頁時內容變短，自然 clamp 到可捲動最大值（實測 118/118），屬物理上無法避免的必然。切換頂部分頁（`handleTabChange`）拉回頂端的既有行為不變。曾短暫引入 `useWorkspaceScroll` 在換頁前後記錄還原 scrollTop，後纻實測發現其唯一可觀察效果只是掩蓋「程式化點擊畫面外按鈕觸發 focus 捲動」的測試假象（真實點擊時換頁鈕必在可視區內，不會發生），故移除，回歸零干预。
   - 移除 `#dk-table-wrap`／`#logs-table-wrap` 的 `thead`／`tbody` `display: block` 切分、`max-height: calc(20 * 2.65rem)` 與 `scrollbar-gutter: stable` 等滾動軸樣式，表格回復正常 table 佈局；窄屏時僅保留橫向滑動（`overflow-x: auto`）供 `min-width` 表格使用。
-- **請求記錄上限收斂為 999 筆與前端換頁**：
-  - 配合系統全站 999 規格，將 D1 `proxy_logs` 總筆數上限由 1,980 筆收斂為 999 筆（`PROXY_LOGS_CAP = 999`），背景清理改為 `DELETE ... OFFSET 999`。
-  - 「請求記錄」一次載入最新 999 筆後由前端以 `LOGS_PAGE_SIZE = 10` 分頁渲染（描述文字同步為「最多保留 999 筆」），換頁鈕位於篩選面板與表格中間靠左，與「失效密鑰」一致。
+- **請求記錄上限收斂為 9,990 筆與前端換頁**：
+  - 將 D1 `proxy_logs` 總筆數上限由 999 筆擴充至 9,990 筆（`PROXY_LOGS_CAP = 9990`），背景清理改為 `DELETE ... OFFSET 9990`（每滿 50 筆順帶執行）；9,990 刻意對齊前端每頁 10 筆 × 換頁頁碼輸入 3 位數上限的 999 頁，輸入框打字可直達任何一頁，不需按下一頁或滚輪補位。
+  - 列表一次回傳全部最新 9,990 筆（`PROXY_LOGS_PAGE_SIZE = 9990`、單頁），「請求記錄」前端以 `LOGS_PAGE_SIZE = 10` 分頁渲染（描述文字同步為「最多保留 9990 笔」），換頁鈕位於篩選面板與表格中間靠左，與「失效密鑰」一致。
 - **輪詢轉發控制列維持在面板與卡片中間**：
   - 「測試有效密鑰」、「測試無效密鑰」、「恢復所有密鑰」按鈕維持置於工具列（`.proxy-toolbar`）與卡片網格（`.proxy-key-grid`）中間的獨立控制列（`.proxy-actions-bar`），靠右置齊（`margin-left: auto`）。
   - 分頁按鈕（`<StepperPagination>`）維持在同一排靠左，僅當該服務商之有效／無效金鑰總數達到 10 支以上（`sortedKeys.length >= 10`）時才顯示，未滿 10 支時隱藏且右側操作按鈕依然靠右對齊；卡片網格底部不再重複顯示分頁按鈕。
