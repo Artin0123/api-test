@@ -814,3 +814,88 @@ test("CSS scrollbar stability, status code typography, proxy action styles, and 
   assert.match(modalsCss, /\.modal-footer-row\s*\{[^}]*justify-content:\s*space-between;/);
   assert.match(editorSrc, /footerClassName="modal-footer-stack"/);
 });
+
+test("StepperPagination page sync without button flash and realistic mock proxy tests", async () => {
+  const root = createMockElement("div");
+
+  function findNodes(node, predicate) {
+    const matched = [];
+    if (!node) return matched;
+    if (predicate(node)) matched.push(node);
+    for (const child of node.childNodes || []) {
+      matched.push(...findNodes(child, predicate));
+    }
+    return matched;
+  }
+
+  // 1. Render StepperPagination at page 1
+  render(
+    h(components.StepperPagination, {
+      id: "test-pag",
+      currentPage: 1,
+      totalPages: 5,
+      onGoPage: () => {},
+    }),
+    root,
+  );
+
+  const prevBtn1 = findNodes(root, (n) => n.attributes?.["aria-label"] === "上一页")[0];
+  const nextBtn1 = findNodes(root, (n) => n.attributes?.["aria-label"] === "下一页")[0];
+  assert.ok(prevBtn1, "At page 1, button must be '上一页', never '取消'");
+  assert.ok(nextBtn1, "At page 1, button must be '下一页', never '前往'");
+
+  // 2. Re-render StepperPagination at page 2 - synchronous render must not flash '取消' or '前往'
+  render(
+    h(components.StepperPagination, {
+      id: "test-pag",
+      currentPage: 2,
+      totalPages: 5,
+      onGoPage: () => {},
+    }),
+    root,
+  );
+
+  const prevBtn2 = findNodes(root, (n) => n.attributes?.["aria-label"] === "上一页")[0];
+  const nextBtn2 = findNodes(root, (n) => n.attributes?.["aria-label"] === "下一页")[0];
+  const inputEl = findNodes(root, (n) => (n.attributes?.class || "").includes("proxy-page-input"))[0];
+  assert.ok(prevBtn2, "On page prop update to 2, button must stay '上一页' without flashing '取消'");
+  assert.ok(nextBtn2, "On page prop update to 2, button must stay '下一页' without flashing '前往'");
+  assert.equal(inputEl?.attributes?.value, "2", "Input value must synchronously reflect current page 2");
+
+  // 3. Realistic mock proxy testing
+  const apiModule = await import("../frontend/api.ts");
+  apiModule.setMockData(JSON.parse(read("mock.json")));
+  const api = apiModule.api;
+
+  // Key 2 (bbbb) is designated failing key
+  const failRes1 = await api.testProxyKey("mock-fp-0", 2, "qwen-max", false);
+  assert.equal(failRes1.ok, false);
+  assert.equal(failRes1.status, 401);
+  assert.equal(failRes1.fail_count, 1);
+  assert.equal(failRes1.disabled, false);
+  assert.ok(failRes1.ms > 0, "Latency ms must be > 0");
+
+  const failRes2 = await api.testProxyKey("mock-fp-0", 2, "qwen-max", false);
+  assert.equal(failRes2.fail_count, 2);
+  assert.equal(failRes2.disabled, false);
+
+  const failRes3 = await api.testProxyKey("mock-fp-0", 2, "qwen-max", false);
+  assert.equal(failRes3.fail_count, 3);
+  assert.equal(failRes3.disabled, true);
+
+  // Key 3 (cccc) is invalid key that succeeds & recovers upon test
+  const recoverRes = await api.testProxyKey("mock-fp-0", 3, "qwen-max", false);
+  assert.equal(recoverRes.ok, true);
+  assert.equal(recoverRes.status, 200);
+  assert.equal(recoverRes.fail_count, 0);
+  assert.equal(recoverRes.disabled, false);
+  assert.ok(recoverRes.ms > 1000, "Recovering key ms must be ~1450ms");
+
+  // Batch commit persists results
+  const commitRes = await api.commitProxyTests("mock-fp-0", [
+    { id: 2, ok: false },
+    { id: 3, ok: true },
+  ]);
+  assert.equal(commitRes.ok, true);
+  assert.equal(commitRes.committed, true);
+});

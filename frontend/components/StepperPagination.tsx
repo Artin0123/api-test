@@ -19,16 +19,20 @@ export function StepperPagination({
   totalPages,
   onGoPage,
 }: StepperPaginationProps) {
+  const [prevCurrentPage, setPrevCurrentPage] = useState(currentPage);
   const [inputValue, setInputValue] = useState(String(currentPage));
   const pageBoxRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    setInputValue(String(currentPage));
-  }, [currentPage]);
+  let currentInput = inputValue;
+  if (currentPage !== prevCurrentPage) {
+    setPrevCurrentPage(currentPage);
+    currentInput = String(currentPage);
+    setInputValue(currentInput);
+  }
 
   if (totalPages <= 1) return null;
 
-  const raw = inputValue.trim();
+  const raw = currentInput.trim();
   const parsed = Number(raw);
   const isDirty = raw !== String(currentPage);
 
@@ -94,7 +98,7 @@ export function StepperPagination({
           inputMode="numeric"
           maxLength={3}
           class="proxy-page-input"
-          value={inputValue}
+          value={currentInput}
           aria-label="页码"
           onInput={(e) => {
             const cleaned = (e.target as HTMLInputElement).value

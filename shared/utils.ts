@@ -312,7 +312,10 @@ export function formatProxyTestDuration(
 export function formatProxyTestError(result?: any): string {
   const err = result && result.error ? String(result.error).trim() : "";
   const status = result && result.status ? Number(result.status) : 0;
-  if (status && err) return `${status} ${err}`;
+  if (status && err) {
+    if (err.startsWith(String(status))) return err;
+    return `${status} ${err}`;
+  }
   if (err) return err;
   if (status) return String(status);
   return "请求失败";

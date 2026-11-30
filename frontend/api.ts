@@ -8,6 +8,10 @@ export interface ApiResponse<T = any> {
 }
 
 let mockCache: any = null;
+export function setMockData(data: any): void {
+  mockCache = data;
+}
+
 async function getMockData() {
   if (mockCache) return mockCache;
   try {
@@ -20,6 +24,7 @@ async function getMockData() {
 }
 
 export function isMockMode(): boolean {
+  if (mockCache) return true;
   if (typeof window === "undefined") return false;
   try {
     return new URLSearchParams(window.location.search).has("mock");
@@ -145,25 +150,128 @@ export async function apiRequest<T = any>(
         return { ok: true, running: false } as any;
       }
       if (path.startsWith("/api/proxy/test-commit")) {
+        let body: any = {};
+        if (options.body) {
+          try {
+            body = JSON.parse(options.body as string);
+          } catch {}
+        }
+        const fp = body.fp;
+        const records = body.records || [];
+        const threshold = Number(mock.settings?.proxy_fail_threshold || 3);
+        const provider =
+          (mock._proxyProviders || []).find((p: any) => p.fp === fp) ||
+          mock._proxyProviders?.[0];
+        if (provider && Array.isArray(records)) {
+          for (const rec of records) {
+            const k = provider.keys?.find((item: any) => item.id === rec.id);
+            if (k) {
+              if (rec.ok) {
+                k.fail_count = 0;
+                k.disabled = false;
+                k.last_error = null;
+              } else {
+                k.fail_count = Math.min(
+                  threshold,
+                  (Number(k.fail_count) || 0) + 1,
+                );
+                if (k.fail_count >= threshold) {
+                  k.disabled = true;
+                }
+                k.last_failed_at = Date.now();
+                k.last_error = `Incorrect API key provided: ${k.masked}`;
+              }
+            }
+          }
+        }
         return { ok: true, committed: true } as any;
       }
       if (path.startsWith("/api/proxy/test")) {
-        return { ok: true, latency_ms: 120, status: 200 } as any;
-      }
-      if (path.startsWith("/api/proxy/recover")) {
-        let alias: string | null = null;
+        let body: any = {};
         if (options.body) {
           try {
-            alias = JSON.parse(options.body as string)?.alias;
+            body = JSON.parse(options.body as string);
           } catch {}
         }
+        const fp = body.fp;
+        const id = Number(body.id);
+        const model = body.model;
+        const deferWrite = !!body.defer_write;
+
+        const provider =
+          (mock._proxyProviders || []).find((p: any) => p.fp === fp) ||
+          mock._proxyProviders?.[0];
+        const key = provider?.keys?.find((k: any) => k.id === id);
+        const threshold = Number(mock.settings?.proxy_fail_threshold || 3);
+
+        const masked = key?.masked || "";
+        // Designate failing keys: key 2 (bbbb) and key 4 (dddd) fail.
+        // Key 3 (cccc) is an invalid key that succeeds & recovers upon testing.
+        const isFailing = masked.includes("bbb") || masked.includes("ddd");
+
+        if (isFailing) {
+          const prevFail = Number(key?.fail_count || 0);
+          const nextFail = Math.min(threshold, prevFail + 1);
+          const nextDisabled = nextFail >= threshold;
+          if (!deferWrite && key) {
+            key.fail_count = nextFail;
+            key.disabled = nextDisabled;
+            key.last_failed_at = Date.now();
+            key.last_error = `Incorrect API key provided: ${masked}`;
+          }
+          if (model && provider) {
+            provider.test_model = model;
+          }
+          return {
+            ok: false,
+            status: 401,
+            ms: 210,
+            latency_ms: 210,
+            model: model || provider?.test_model || "qwen-max",
+            error: `Incorrect API key provided: ${masked || "sk-***"}. (request id: req-mock-fail)`,
+            fail_count: nextFail,
+            disabled: nextDisabled,
+            ...(deferWrite ? { deferred: true } : {}),
+          } as any;
+        } else {
+          const latency = masked.includes("ccc") ? 1450 : 123;
+          if (!deferWrite && key) {
+            key.fail_count = 0;
+            key.disabled = false;
+            key.last_error = null;
+          }
+          if (model && provider) {
+            provider.test_model = model;
+          }
+          return {
+            ok: true,
+            status: 200,
+            ms: latency,
+            latency_ms: latency,
+            model: model || provider?.test_model || "qwen-max",
+            fail_count: 0,
+            disabled: false,
+            ...(deferWrite ? { deferred: true } : {}),
+          } as any;
+        }
+      }
+      if (path.startsWith("/api/proxy/recover")) {
+        let body: any = {};
+        if (options.body) {
+          try {
+            body = JSON.parse(options.body as string);
+          } catch {}
+        }
+        const { fp, alias, id, all } = body;
         if (mock._proxyProviders) {
           for (const prov of mock._proxyProviders) {
-            if (!alias || prov.alias === alias) {
+            if ((!fp && !alias) || prov.fp === fp || prov.alias === alias) {
               for (const k of prov.keys) {
-                k.disabled = false;
-                k.fail_count = 0;
-                k.last_error = null;
+                if (all || k.id === id) {
+                  k.disabled = false;
+                  k.fail_count = 0;
+                  k.last_error = null;
+                }
               }
             }
           }
@@ -173,10 +281,12 @@ export async function apiRequest<T = any>(
       if (path.startsWith("/api/proxy/disable")) {
         if (options.body && mock._proxyProviders) {
           try {
-            const { alias, id, key_id, disabled } = JSON.parse(options.body as string);
+            const { fp, alias, id, key_id, disabled } = JSON.parse(
+              options.body as string,
+            );
             const targetId = id ?? key_id;
             for (const prov of mock._proxyProviders) {
-              if (!alias || prov.alias === alias) {
+              if ((!fp && !alias) || prov.fp === fp || prov.alias === alias) {
                 const k = prov.keys.find((key: any) => key.id === targetId);
                 if (k) {
                   k.disabled = disabled !== false;
@@ -239,10 +349,15 @@ export const api = {
     apiRequest(
       sinceSeq ? `/api/proxy/state?since_seq=${sinceSeq}` : "/api/proxy/state",
     ),
-  testProxyKey: (fp: string, id: number, model?: string) =>
+  testProxyKey: (
+    fp: string,
+    id: number,
+    model?: string,
+    defer_write?: boolean,
+  ) =>
     apiRequest("/api/proxy/test", {
       method: "POST",
-      body: JSON.stringify({ fp, id, model, defer_write: true }),
+      body: JSON.stringify({ fp, id, model, defer_write: !!defer_write }),
     }),
   commitProxyTests: (fp: string, records: any[]) =>
     apiRequest("/api/proxy/test-commit", {

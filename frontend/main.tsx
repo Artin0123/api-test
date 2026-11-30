@@ -499,8 +499,8 @@ export function App() {
               providers={proxyProviders}
               onToast={showToast}
               onDismissToast={dismissToast}
-              onTestKey={async (fp, id, model) => {
-                const res = await api.testProxyKey(fp, id, model);
+              onTestKey={async (fp, id, model, deferWrite) => {
+                const res = await api.testProxyKey(fp, id, model, deferWrite);
                 loadTabData("proxy");
                 return res;
               }}

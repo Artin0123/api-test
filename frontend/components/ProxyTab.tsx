@@ -204,8 +204,9 @@ export function ProxyTab({
     });
     try {
       const res = await onTestKey(p.fp, id, selectedModel, false);
+      const ms = res?.ms ?? res?.latency_ms ?? 0;
       if (res && res.ok) {
-        triggerToast(`测试成功 ${formatProxyTestDuration(res.ms)}`, {
+        triggerToast(`测试成功 ${formatProxyTestDuration(ms)}`, {
           type: "ok",
           duration: PROXY_TOAST_OK_MS,
         });
@@ -316,6 +317,15 @@ export function ProxyTab({
 
   const handleRecover = async () => {
     if (isBusy) return;
+    const disabledCount = (activeProvider?.keys || []).filter((k) => k.disabled).length;
+    if (disabledCount === 0) return;
+    if (
+      !confirm(
+        `确定恢复当前供应商下的全部 ${disabledCount} 把失效密钥？恢复后会重新参与轮用。`,
+      )
+    ) {
+      return;
+    }
     setIsBusy(true);
     try {
       if (onRecoverKey) {
