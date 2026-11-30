@@ -923,6 +923,12 @@ test("ScrollToTop component and ProxyTab in-place card position stability", () =
   // Verify CSS contains .btn-scroll-top rules and .proxy-key-grid min-height
   const styleCss = read("style.css");
   const formsCss = read("style-forms.css");
+  const scrollToTopSrc = readFrontend("components/ScrollToTop.tsx");
+  assert.match(scrollToTopSrc, /cur\s*>\s*80/);
+  assert.match(
+    styleCss,
+    /#dk-table-wrap::-webkit-scrollbar-track:vertical,\s*#logs-table-wrap::-webkit-scrollbar-track:vertical\s*\{[^}]*margin-top:\s*2\.75rem;/,
+  );
   assert.match(styleCss, /\.btn-scroll-top\s*\{[^}]*position:\s*fixed;/);
   assert.match(styleCss, /\.btn-scroll-top\.is-visible\s*\{[^}]*opacity:\s*1;/);
   assert.match(formsCss, /\.proxy-key-grid\s*\{[^}]*min-height:\s*480px;/);

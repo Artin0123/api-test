@@ -16,7 +16,7 @@ export function ScrollToTop() {
           ? window.scrollY || document.documentElement?.scrollTop || 0
           : 0;
       const cur = Math.max(wrapScroll, winScroll);
-      setVisible(cur > 200);
+      setVisible(cur > 80);
     };
 
     const wrap =
