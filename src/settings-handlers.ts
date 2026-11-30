@@ -24,7 +24,6 @@ import {
   validateProviderMaxConcurrency,
   normalizeProxyTestModels,
 } from "./settings";
-import { DEAD_KEYS_KEY, pruneDeadKeysForSettings } from "./dead-keys";
 import { buildKeyStateSyncStmts, nowMs, invalidateSnapshot } from "./proxy-state";
 
 export async function handleGetSettings(request: Request, env: any): Promise<Response> {
@@ -272,11 +271,6 @@ export async function handlePostSettings(request: Request, env: any): Promise<Re
   const staleFps = [...new Set(oldEntries.map((e) => e.fp))].filter(
     (fp) => !liveFps.has(fp),
   );
-  const rawDeadKeys = await kv.get(DEAD_KEYS_KEY);
-  const keptDeadKeys = await pruneDeadKeysForSettings(
-    rawDeadKeys,
-    next.providers || [],
-  );
 
   const rawTestModels = await kv.get(PROXY_TEST_MODELS_KEY);
   const mergedTestModels = {
@@ -324,16 +318,6 @@ export async function handlePostSettings(request: Request, env: any): Promise<Re
         db.prepare("DELETE FROM store WHERE k = ?").bind(`results:${staleFp}`),
       );
     }
-    if (keptDeadKeys !== null) {
-      stmts.push(
-        db
-          .prepare(
-            "INSERT INTO store (k, v) VALUES (?, ?) " +
-              "ON CONFLICT(k) DO UPDATE SET v = excluded.v",
-          )
-          .bind(DEAD_KEYS_KEY, JSON.stringify(keptDeadKeys)),
-      );
-    }
     stmts.push(
       ...buildKeyStateSyncStmts(
         db,
@@ -353,9 +337,6 @@ export async function handlePostSettings(request: Request, env: any): Promise<Re
       await Promise.all(
         staleFps.map((staleFp) => kv.delete(`results:${staleFp}`)),
       );
-    }
-    if (keptDeadKeys !== null) {
-      await kv.put(DEAD_KEYS_KEY, JSON.stringify(keptDeadKeys));
     }
   }
 

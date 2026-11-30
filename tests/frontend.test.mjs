@@ -158,7 +158,13 @@ test("dead keys filter panel is always visible without manual add row or toggle"
     assert.ok(!frontendAll.includes(`id="${removedId}"`), `frontend still has #${removedId}`);
     assert.ok(!bundle.includes(`id="${removedId}"`), `bundle still has #${removedId}`);
   }
-  assert.match(deadKeysSrc, /btn-danger-solid/, "bulk delete button must use btn-danger-solid");
+  // Dead keys is a read-only projection: no delete controls, dialog, or callbacks.
+  for (const gone of ["dk-bulk-del-btn", "dkconfirm", "Dialog", "onDelete", "onBulkDelete", "selectMode", "selectedIds"]) {
+    assert.ok(!deadKeysSrc.includes(gone), `DeadKeysTab still references ${gone}`);
+  }
+  assert.ok(!bundle.includes("dkconfirm-overlay") && !bundle.includes("dk-bulk-del-btn"), "bundle still has dead-key delete DOM");
+  assert.ok(!readFrontend("api.ts").includes("deleteDeadKey"), "api.ts still has deleteDeadKey");
+  assert.ok(!css.includes("dk-check") && !css.includes("dk-confirm"), "dead-key delete CSS should stay removed");
 });
 
 test("proxy toolbar keeps an outer frame with inner spacing", () => {
@@ -646,8 +652,6 @@ test("DeadKeysTab displays expired_at/created_at timestamp without defaulting to
   render(
     h(components.DeadKeysTab, {
       deadKeys,
-      onDelete: () => {},
-      onBulkDelete: () => {},
     }),
     root,
   );
@@ -656,6 +660,7 @@ test("DeadKeysTab displays expired_at/created_at timestamp without defaulting to
   assert.ok(text.includes("api.anthropic.com"));
   assert.ok(text.includes("401"));
   assert.ok(text.includes("2026/11/29 12:34:56"));
+  assert.ok(!text.includes("确认删除") && !text.includes("删除密钥"), "no delete UI in read-only tab");
 });
 
 test("ResultsTab renders valid keys and invalid_groups correctly", () => {

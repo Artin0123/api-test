@@ -501,16 +501,6 @@ export function App() {
             <DeadKeysTab
               deadKeys={deadKeys}
               providers={settings?.providers || []}
-              onDelete={async (id) => {
-                const res = await api.deleteDeadKey(id);
-                if (res?.dead_keys) setDeadKeys(res.dead_keys);
-                else loadTabData("deadkeys");
-              }}
-              onBulkDelete={async (ids) => {
-                const res = await api.deleteDeadKey(ids);
-                if (res?.dead_keys) setDeadKeys(res.dead_keys);
-                else loadTabData("deadkeys");
-              }}
             />
           )}
 

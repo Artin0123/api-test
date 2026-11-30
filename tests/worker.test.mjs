@@ -7,7 +7,7 @@
  * local http server. Run with `npm test`.
  */
 
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
@@ -1211,12 +1211,12 @@ test("duplicate (provider_type, api_base) is rejected at save time", async () =>
   assert.equal(diffType.status, 200);
 });
 
-test("removing a key or deleting a provider prunes results and dead_keys with detail rebalance", async () => {
+test("dead keys view follows 来源管理: removed key or deleted provider disappears with no stored copy", async () => {
   const env = makeEnv();
   const base = `${upstreamBase()}/prune/v1`;
   const p = provider({ api_base: base, keys: "sk-dead1\nsk-dead2\nsk-good1" });
   await postSettings(env, [p]);
-  const fp = await fingerprintOf(env, p);
+  const fp = await fingerprintOfEntry(p);
 
   await request(env, "/api/results", {
     method: "POST",
@@ -1238,7 +1238,17 @@ test("removing a key or deleting a provider prunes results and dead_keys with de
     }),
   });
 
-  // Remove sk-dead1 in 来源管理 -> dead_keys drops sk-dead1 and hands error_detail to sk-dead2.
+  // Every derived record carries its own full error_detail (no dedup holder).
+  const dkBefore = await asJson(
+    await request(env, "/api/dead-keys", { headers: adminHeaders() }),
+  );
+  assert.equal(dkBefore.data.dead_keys.length, 2);
+  for (const r of dkBefore.data.dead_keys) {
+    assert.deepEqual(r.error_detail, { message: "bad key" });
+    assert.equal(r.id, `${fp}:${r.api_key}`);
+  }
+
+  // Remove sk-dead1 in 来源管理 -> the view hides it immediately; sk-dead2 keeps its detail.
   const editRes = await postSettings(env, [{ ...p, keys: "sk-dead2\nsk-good1" }]);
   assert.equal(editRes.status, 200);
   const dkAfterEdit = await asJson(
@@ -1248,7 +1258,7 @@ test("removing a key or deleting a provider prunes results and dead_keys with de
   assert.equal(dkAfterEdit.data.dead_keys[0].api_key, "sk-dead2");
   assert.deepEqual(dkAfterEdit.data.dead_keys[0].error_detail, { message: "bad key" });
 
-  // Delete the entire provider -> results:{fp} and dead_keys for fp are purged too.
+  // Delete the entire provider -> results:{fp} is purged, so the view is empty too.
   const delRes = await postSettings(env, []);
   assert.equal(delRes.status, 200);
   const resAfterDel = await asJson(
@@ -1302,6 +1312,117 @@ test("dead_keys is scoped by fp so same-host different-format cards stay indepen
   assert.ok(oaRec && anRec);
   assert.deepEqual(oaRec.error_detail, { message: "oa err" });
   assert.deepEqual(anRec.error_detail, { message: "an err" });
+});
+
+test("dead keys view re-derives on every upload: recovery, code change, and unconfigured keys", async () => {
+  const env = makeEnv();
+  const base = `${upstreamBase()}/derive/v1`;
+  const p = provider({ api_base: base, keys: "sk-a\nsk-b\nsk-c" });
+  await postSettings(env, [p]);
+  const upload = (valid, groups) =>
+    request(env, "/api/results", {
+      method: "POST",
+      headers: { ...adminHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider_type: "openai",
+        api_base: base,
+        valid_keys: valid,
+        invalid_groups: groups,
+        proven_working_models: ["m1"],
+        failed_models: [],
+      }),
+    });
+  const list = async () =>
+    (await asJson(await request(env, "/api/dead-keys", { headers: adminHeaders() }))).data.dead_keys;
+
+  // No upload yet -> empty view.
+  assert.deepEqual(await list(), []);
+
+  // sk-ghost is in the report but not configured on the card -> never shown.
+  await upload(["sk-c"], [
+    { error_code: 401, error_reason: "bad", error_detail: { message: "bad" }, api_keys: ["sk-a", "sk-b", "sk-ghost"] },
+  ]);
+  let rows = await list();
+  assert.deepEqual(rows.map((r) => r.api_key).sort(), ["sk-a", "sk-b"]);
+  assert.ok(rows.every((r) => r.expired_at && r.expired_at === r.created_at));
+  assert.ok(rows.every((r) => /T00:00:00\.000Z$/.test(r.expired_at)));
+
+  // Next run: sk-a recovered, sk-b now fails with another code -> view follows the latest report only.
+  await upload(["sk-a", "sk-c"], [
+    { error_code: 429, error_reason: "slow down", error_detail: null, api_keys: ["sk-b"] },
+  ]);
+  rows = await list();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].api_key, "sk-b");
+  assert.equal(rows[0].error_code, 429);
+  assert.equal(rows[0].error_message, "slow down");
+  assert.equal(rows[0].error_detail, null);
+
+  // Unauthenticated callers get 401.
+  const noAuth = await request(env, "/api/dead-keys");
+  assert.equal(noAuth.status, 401);
+});
+
+test("dead key 失效时间 is the first day the key was recorded dead, not the latest upload", async () => {
+  const env = makeEnv();
+  const base = `${upstreamBase()}/since/v1`;
+  const p = provider({ api_base: base, keys: "sk-a\nsk-b\nsk-c" });
+  await postSettings(env, [p]);
+  const upload = (valid, groups, extra = {}) =>
+    request(env, "/api/results", {
+      method: "POST",
+      headers: { ...adminHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider_type: "openai",
+        api_base: base,
+        valid_keys: valid,
+        invalid_groups: groups,
+        proven_working_models: ["m1"],
+        failed_models: [],
+        ...extra,
+      }),
+    });
+  const since = async () =>
+    Object.fromEntries(
+      (await asJson(await request(env, "/api/dead-keys", { headers: adminHeaders() }))).data.dead_keys.map(
+        (r) => [r.api_key, r.expired_at],
+      ),
+    );
+  const grp = (code, keys) => ({ error_code: code, error_reason: "e", error_detail: null, api_keys: keys });
+
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-01T10:00:00Z") });
+  try {
+    // Day 1: a and b die. A forged invalid_since in the payload must be ignored.
+    await upload(["sk-c"], [grp(401, ["sk-a", "sk-b"])], { invalid_since: { "sk-a": "1999-01-01T00:00:00.000Z" } });
+    assert.deepEqual(await since(), {
+      "sk-a": "2026-11-01T00:00:00.000Z",
+      "sk-b": "2026-11-01T00:00:00.000Z",
+    });
+
+    // Day 3: both still dead (b changes code, c newly dies) -> a, b keep day 1; c is day 3.
+    mock.timers.setTime(Date.parse("2026-11-03T10:00:00Z"));
+    await upload([], [grp(401, ["sk-a"]), grp(429, ["sk-b", "sk-c"])]);
+    assert.deepEqual(await since(), {
+      "sk-a": "2026-11-01T00:00:00.000Z",
+      "sk-b": "2026-11-01T00:00:00.000Z",
+      "sk-c": "2026-11-03T00:00:00.000Z",
+    });
+
+    // Day 5: a recovers (drops out); b still dead.
+    mock.timers.setTime(Date.parse("2026-11-05T10:00:00Z"));
+    await upload(["sk-a"], [grp(429, ["sk-b", "sk-c"])]);
+    assert.deepEqual(Object.keys(await since()).sort(), ["sk-b", "sk-c"]);
+
+    // Day 7: a dies again -> counted from day 7, b keeps day 1.
+    mock.timers.setTime(Date.parse("2026-11-07T10:00:00Z"));
+    await upload([], [grp(401, ["sk-a"]), grp(429, ["sk-b", "sk-c"])]);
+    const final = await since();
+    assert.equal(final["sk-a"], "2026-11-07T00:00:00.000Z");
+    assert.equal(final["sk-b"], "2026-11-01T00:00:00.000Z");
+    assert.equal(final["sk-c"], "2026-11-03T00:00:00.000Z");
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 // ── Direct upstream forwarding & rollback field preservation ───────────────
@@ -1482,7 +1603,7 @@ test("settings validate proxy config and probes connect directly without Gateway
   }
 });
 
-test("POST and PUT /api/dead-keys are removed while GET/DELETE remain active", async () => {
+test("only GET /api/dead-keys remains; POST, PUT and DELETE are removed", async () => {
   const env = makeEnv();
   const postRes = await request(env, "/api/dead-keys", {
     method: "POST",
@@ -1511,11 +1632,13 @@ test("POST and PUT /api/dead-keys are removed while GET/DELETE remain active", a
   );
   assert.equal(list.status, 200);
   assert.equal(list.data.dead_keys.length, 1);
-  const id = list.data.dead_keys[0].id;
-  assert.ok(list.data.dead_keys[0].fp);
+  const rec = list.data.dead_keys[0];
+  assert.ok(rec.fp);
+  assert.equal(rec.id, `${rec.fp}:sk-dead1`);
+  assert.equal(rec.error_message, "invalid");
 
   const putRes = await asJson(
-    await request(env, `/api/dead-keys?id=${encodeURIComponent(id)}`, {
+    await request(env, `/api/dead-keys?id=${encodeURIComponent(rec.id)}`, {
       method: "PUT",
       headers: { ...adminHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ error_code: 403 }),
@@ -1523,15 +1646,17 @@ test("POST and PUT /api/dead-keys are removed while GET/DELETE remain active", a
   );
   assert.equal(putRes.status, 404);
 
-  const delRes = await asJson(
-    await request(env, "/api/dead-keys", {
-      method: "DELETE",
-      headers: { ...adminHeaders(), "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: [id] }),
-    }),
+  const delRes = await request(env, "/api/dead-keys", {
+    method: "DELETE",
+    headers: { ...adminHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify({ ids: [rec.id] }),
+  });
+  assert.equal(delRes.status, 404);
+
+  const after = await asJson(
+    await request(env, "/api/dead-keys", { headers: adminHeaders() }),
   );
-  assert.equal(delRes.status, 200);
-  assert.equal(delRes.data.dead_keys.length, 0);
+  assert.equal(after.data.dead_keys.length, 1);
 });
 
 test("POST /api/proxy/recover with all:true recovers only disabled keys of the target provider", async () => {
@@ -3165,7 +3290,7 @@ test("proxy_logs unwraps data-enveloped SSE chunks (e.g. Cline)", async () => {
   assert.equal(parsedBody.finish_reason, "stop");
 });
 
-test("POST /api/results stores invalid_groups, syncs dead_keys, and rejects payloads without invalid_groups", async () => {
+test("POST /api/results stores invalid_groups, derives dead keys, and rejects payloads without invalid_groups", async () => {
   const env = makeEnv();
   const base = `${upstreamBase()}/grouped/v1`;
   const p = provider({
@@ -3194,7 +3319,7 @@ test("POST /api/results stores invalid_groups, syncs dead_keys, and rejects payl
   );
   assert.equal(badRes.status, 400);
 
-  // New invalid_groups format stores pre-grouped payload and syncs all dead_keys
+  // New invalid_groups format stores pre-grouped payload; dead keys are derived from it
   const postRes = await asJson(
     await request(env, "/api/results", {
       method: "POST",
@@ -3223,7 +3348,7 @@ test("POST /api/results stores invalid_groups, syncs dead_keys, and rejects payl
     }),
   );
   assert.equal(postRes.status, 200);
-  assert.equal(postRes.data.dead_keys_added, 3);
+  assert.equal("dead_keys_added" in postRes.data, false);
 
   const got = await asJson(
     await request(env, `/api/results?fp=${fp}`, { headers: adminHeaders() }),
@@ -3238,9 +3363,5 @@ test("POST /api/results stores invalid_groups, syncs dead_keys, and rejects payl
   assert.equal(dk.data.dead_keys.length, 3);
   const code402 = dk.data.dead_keys.filter((r) => r.error_code === 402);
   assert.equal(code402.length, 2);
-  assert.equal(code402.filter((r) => r.error_detail).length, 1);
-  assert.deepEqual(
-    code402.find((r) => r.error_detail).error_detail,
-    { message: "test (123)" },
-  );
+  for (const r of code402) assert.deepEqual(r.error_detail, { message: "test (123)" });
 });

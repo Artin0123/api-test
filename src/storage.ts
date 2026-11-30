@@ -170,7 +170,7 @@ export function kvStore(env: any): StorageAdapter {
   return env.KV_STORE;
 }
 
-/** The one entry point every handler uses for settings / results / run-status / dead_keys. */
+/** The one entry point every handler uses for settings / results / run-status. */
 export function store(env: any): StorageAdapter {
   return storageBackendName(env) === "d1" ? d1Store(env) : kvStore(env);
 }

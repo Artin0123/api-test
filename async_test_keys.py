@@ -785,22 +785,8 @@ async def run_provider(
     if PAGES_URL and ADMIN_TOKEN:
         print(f"[Pages] 上传结果到 {PAGES_URL}/api/results ...")
         try:
-            resp = _pages_request("POST", "/api/results", final_report)
-            # 这三个字段由 handlePostResults 回传
-            added = (resp or {}).get("dead_keys_added") or 0
-            removed = (resp or {}).get("dead_keys_removed") or 0
-            updated = (resp or {}).get("dead_keys_updated") or 0
-            if added or removed or updated:
-                parts = []
-                if added:
-                    parts.append(f"新增 {added} 支")
-                if removed:
-                    parts.append(f"移除 {removed} 支（本轮已恢复）")
-                if updated:
-                    parts.append(f"更新状态 {updated} 笔")
-                print(f"[Pages] 上传成功。失效 Key 清单：{'、'.join(parts)}。")
-            else:
-                print("[Pages] 上传成功。")
+            _pages_request("POST", "/api/results", final_report)
+            print("[Pages] 上传成功。")
         except Exception as e:
             print(f"[Pages] 上传失败（本地文件仍保留）: {e}")
 

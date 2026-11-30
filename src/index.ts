@@ -9,7 +9,7 @@ import {
   handlePostRunStatus,
   handleDeleteRunStatus,
 } from "./run-status";
-import { handleGetDeadKeys, handleDeleteDeadKey } from "./dead-keys";
+import { handleGetDeadKeys } from "./dead-keys";
 import {
   handleGetProxyState,
   handleProxyTest,
@@ -99,9 +99,6 @@ app.delete("/api/run-status", (c) => handleDeleteRunStatus(c.req.raw, c.env));
 
 // Dead keys endpoints
 app.get("/api/dead-keys", (c) => handleGetDeadKeys(c.req.raw, c.env));
-app.delete("/api/dead-keys", (c) =>
-  handleDeleteDeadKey(c.req.raw, c.env, new URL(c.req.url)),
-);
 
 // Proxy state & control endpoints
 app.get("/api/proxy/state", (c) =>

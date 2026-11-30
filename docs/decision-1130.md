@@ -1,4 +1,4 @@
-# 決策說明（最後更新 2026-11-26）
+# 決策說明（最後更新 2026-11-30）
 
 **本文件持續維護**，記錄「失效密鑰分頁」、「錯誤訊息改造」、「單一 Key 連跑兩輪」、「API 認證」、「KV → D1 與輪詢轉發」以及「直連上游轉發、記憶體快照與 D1 請求記錄」中各項設計的**取捨理由、實作陷阱與承受代價**。修改上述行為時請同步更新本文件，並將檔名日期改為當次更新日。
 
@@ -30,7 +30,7 @@
 **決策**：`async_test_keys.py` 直接輸出預先整合好的 `invalid_groups: [{ error_code, error_reason, error_detail, api_keys: [...] }]`：
 - **同規則組內去重**：落入相同 `(error_code, normalize_message(error_reason))` 的第 2 把以後 Key（例如 `test (123)` 與 `test (456)`），僅加入該組 `api_keys`，不再重複保存各自的 `error_reason` 與 `error_detail`（若首筆 Key 無結構化 `error_detail` 而同組後續 Key 有，則自動補上）。
 - **不同原因各自獨立保留**：不同狀態碼或正規化後不同的錯誤各自成為獨立群組，完整保留各自的 `error_reason`、`error_detail` 與 `api_keys`。
-- **單一真相來源**：移除前端 `public/js/common.js` 的 `normalizeMessage()`；Worker `POST /api/results` 與前端皆直接採用 `invalid_groups`，不保留舊版扁平 `invalid_records` 的相容路徑（對帳 `dead_keys` 前於 Worker 記憶體展開 `invalid_groups`）。
+- **單一真相來源**：移除前端 `public/js/common.js` 的 `normalizeMessage()`；Worker `POST /api/results` 與前端皆直接採用 `invalid_groups`，不保留舊版扁平 `invalid_records` 的相容路徑。
 - **承受代價**：若日後調整 `normalize_message()` 規則，已儲存的舊 `invalid_groups` 須待下次重跑才會依新規則重新分組；同組內第 2 把以後 Key 各自的括號附註（如個別 `request_id`）不再留存。
 
 ### 1.5 顯示截斷與 `error_code` 來源對齊
@@ -39,28 +39,29 @@
 
 ---
 
-## 二、失效密鑰分頁（`dead_keys`）
+## 二、失效密鑰分頁（由 `results:{fp}` 衍生的唯讀檢視）
 
-### 2.1 儲存結構：單一 `dead_keys` 陣列
+### 2.1 不存、不刪：單一事實來源
 
-將清單存為單一 KV 鍵，避免拆成多鍵後每次列表讀取都得執行 `list()` ＋ N 次 `get()`。代價是每次 CRUD 皆為「讀取—修改—寫入」（無並發寫入鎖、受同一鍵每秒 1 次寫入限制），在單一管理員情境下接受。
+**決策**：不再保存獨立的 `dead_keys` 鍵，也沒有 `DELETE /api/dead-keys`。`GET /api/dead-keys` 每次讀取 `app_settings` 與各卡片（以 `fp` 去重）的 `results:{fp}`，把 `invalid_groups` 攤平成清單；僅保留仍存在於該卡片 Key 清單內的 Key。
 
-### 2.2 雙重去重（依 `fp` 隔離）與結構交棒（再平衡）
+- **舊作法的代價**：每次巡檢上傳都要在 `results:{fp}` 之外再讀改寫一包 `dead_keys`（每筆帶 UUID `id`、同組只有一筆持有 `error_detail`、離組時靠 `rebalanceErrorDetail()` 交棒），設定存檔還要再修剪一次；兩份資料可能脫節，單一鍵讀改寫也有 lost update 風險。
+- **手動刪除被移除的原因**：使用頻率極低，且刪了之後只要「来源管理」沒有同步移除該 Key，下一輪巡檢就會讓它「復活」，操作與結果矛盾。要丟棄一把 Key 唯一正確的做法是到「来源管理」刪除，此後巡檢不再探測它，檢視自然不再列出。
+- **連動清理不需任何程式碼**：刪卡時 `POST /api/settings` 本來就刪 `results:{fp}`；刪 Key 則由讀取時的「仍已設定」過濾處理。
+- **欄位**：`id` 為 `${fp}:${api_key}`（僅供前端 React key）；`error_message` 取群組 `error_reason`；`expired_at`／`created_at` 皆取自 `results.invalid_since[api_key]`（見下）；每筆都帶完整 `error_detail`（不再有 `null` 假去重）。
+- **「失效时间」＝首次記錄為失效的日期（`invalid_since`）**：若失效時間隨每日巡檢刷新，「时间早于」永遠只剩一天、失去意義，因此把每把 Key 的首次失效日存進**同一份** `results:{fp}` 的 `invalid_since: { [api_key]: ISO }`，不另建第二份 JSON、寫入次數不變。`POST /api/results` 在覆寫前多讀同一鍵一次（讀取量 +1，寫入不變），由伺服器重算：上一輪已在失效清單的 Key 沿用舊日期；新失效的 Key 記當天 00:00 UTC；已恢復的 Key 因 map 每次只依本次報告重建而自動移除，之後再死則重新計算。上傳內容中的 `invalid_since` 一律被覆寫。部署後第一輪巡檢沒有舊 map，所有現存失效 Key 會從該日起算（不做歷史相容，舊 `dead_keys` 的日期不遷移）。
+- **邊界行為**：尚未巡檢的卡片不出現；`valid_keys` 恢復的 Key 在下一次上傳後即消失；上傳報告中不在卡片清單的 Key 不顯示；多張卡片共用同一 `fp` 時僅取一份結果、Key 取聯集（實務上設定已禁止重複 `(provider_type, api_base)`）。
+- **代價**：讀取從 1 次變成 1 次設定加 N 次結果（N 為服務商數）。寫入端則從每次上傳 2 次降為 1 次，且 `POST /api/settings` 不再寫 `dead_keys`，對 KV 每日 1,000 次寫入上限較友善。
+- **部署與一次性遷移**（保留舊失效日期，用完可刪 `scripts/migrate-dead-keys-since.mjs` 與其測試）：部署新版後、**刪除舊 `dead_keys` 之前**，在沒有巡檢執行的時段依序執行：
+  1. `node scripts/migrate-dead-keys-since.mjs --d1 <DB名称>`（KV 模式改 `--kv <KV_ID>`）：預設乾跑，只列出每家服務商將從舊 `dead_keys` 帶入幾個日期、幾個因無歷史而退回上傳日。
+  2. 加上 `--apply` 寫入：先把將被改動的列與 `dead_keys` 備份到 `backups/dead-keys-since-backup-*.json`；D1 以 `json_set`／`json_patch` 只修補 `$.invalid_since`（不經 SQL 字面量傳整份結果），KV 則整份改寫。僅處理目前仍在 `invalid_groups` 的 Key，已恢復或已刪除的舊紀錄不會帶入。
+  3. 重複執行安全：對每把 Key 取「舊 `dead_keys` 日期」與「已存的 `invalid_since`」中較早者，所以即使新版已跑過一輪巡檢再遷移也不會讓日期變晚。
+  4. 在前端確認「失效时间」正確後，再執行 `--apply --drop-dead-keys` 刪掉舊 `dead_keys`（備份已在 `backups/`）；之後不需要特別重跑巡檢，下一次排程自然沿用 `invalid_since`。
+- **嚴禁重複服務商**：前端 `saveEditor()` 與後端 `POST /api/settings` 皆拒絕相同 `(provider_type, api_base)` 的重複卡片（`400`），以保證 `fp` 與卡片一一對應。
 
-`api_key` 在同一個服務商作用域（`fp`）下不重複；`error_detail` 依 `(fp, error_code)` 僅於同組第一筆保留（不同 `provider_type` 即便同主機域名也不互相覆蓋或繼承詳情）。刪除或換碼離組時，若原本持有 `error_detail` 的列離開該組，必須透過 `rebalanceErrorDetail()` 將 `error_detail` 轉移給同組下一筆列，否則同組剩餘列會因 `error_detail: null` 而集體遺失詳情資料。
+### 2.2 前端：純唯讀診斷清單
 
-### 2.3 自動對帳與「來源管理」連動清理
-
-`POST /api/results` 上傳時透過 `syncDeadKeysFromResults()` 以該服務商的 **`fp`** 為作用域自動對帳：來源管理該卡片內仍存在且失敗的 Key 自動寫入（附帶 `fp` 與 `provider_host`），已恢復（`valid_keys`）的 Key 自動刪除。**新增與刪除必須成對實作**：有了自動恢復刪除，系統才敢於紀錄 429／500 等暫時性失敗，而不會將正常 Key 永久釘在清單上。
-
-- **嚴禁重複服務商與取消手動編輯**：前端 `saveEditor()` 與後端 `POST /api/settings` 皆拒絕相同 `(provider_type, api_base)` 的重複卡片（`400`），徹底移除早年為容忍重複卡片而存在的 `_uiKey`（`fp#0`）與同主機聯集（`collectConfiguredKeysForHost()`）；同步移除「`失效密钥`」單筆編輯彈窗與 `PUT /api/dead-keys` 端點，將清單嚴格收斂為來源對帳與批次刪除。
-- **刪卡／刪 Key 連動清理**：於「`来源管理`」刪除卡片、更改 `api_base`/`provider_type` 或從編輯區刪除部分金鑰時，`POST /api/settings` 會一併刪除已消失卡片的 `results:{fp}`，並從 `dead_keys` 移除已不在該卡片清單內的紀錄（同時執行 `rebalanceErrorDetail()`），免去以往刪卡後殘留幽靈死鑰的問題。
-- **兩階段狀態碼同步**：因 Python 上傳與現存的 `error_detail` 持有者可能不同，先於換碼階段對變更 `error_code` 的列執行舊組交棒與清空自身 detail，再於 `(fp, error_code)` 群組刷新階段比對本次非空 detail 決定是否更新 KV（空本文不覆寫既有詳情）。
-
-### 2.4 批次刪除與前端實作注意細節
-
-- **批次刪除**：`DELETE /api/dead-keys` 支援 `ids: string[]`，讀一次、執行一次 `rebalanceErrorDetail()`、寫回一次並直接回傳更新後陣列，避免 N 筆逐一刪除。
-- **常駐篩選、右上角紅底白字刪除鈕與響應式金鑰遮罩**：將「`删除密钥`」按鈕移至「`失效密钥`」右上角 `.panel-head-actions` 並採用紅底白字 `.btn-danger-solid`（與其他頁面右上角主按鈕風格一致）；移除「`清除筛选`」按鈕（刷新或切頁即重置）與「`失效时间（起）`」，僅保留「`供应商`」、「`状态码`」、「`Key 搜寻`」與「`时间早于`」四項常駐篩選（固定欄寬 `table-layout: fixed`）。由於 `dead_keys` 100% 源自每日檢測腳本 `async_test_keys.py`（每筆皆必帶整數狀態碼：上游 HTTP 狀態碼、超時 `499` 或連線異常 `500`），不再存在早期手動新增時代的 `null`（無狀態碼），故同步移除前端 `DK_CODE_NONE` 與 `null` 置底排序分支。桌機採用 `maskKey()`（左 6 ＋ 1～3 `*` ＋ 後 3），手機端採用 `maskKeyMobile()`（左 6 ＋ 1～3 `*` ＋ 後 1）；篩選下拉選單統一與輪詢轉發相同格式，依 `fp` 以 `providerFormatLabel()` 呈現「`名稱 - 格式`」，表格欄位則維持單卡顯示 `providerDisplayName()`（`別名 || host`）、同主機多卡加註 `名稱 - 格式`。
+- **常駐篩選與響應式金鑰遮罩**：僅保留「`供应商`」、「`状态码`」、「`Key 搜寻`」與「`时间早于`」四項常駐篩選（固定欄寬 `table-layout: fixed`）；第一欄固定為序號「`编号`」，無勾選、無刪除鈕、無確認彈窗。每筆皆必帶整數狀態碼（上游 HTTP 狀態碼、超時 `499` 或連線異常 `500`）。桌機採用 `maskKey()`（左 6 ＋ 1～3 `*` ＋ 後 3），手機端採用 `maskKeyMobile()`（左 6 ＋ 1～3 `*` ＋ 後 1）；篩選下拉選單依 `fp` 以 `providerFormatLabel()` 呈現「`名稱 - 格式`」，表格欄位維持單卡顯示 `providerDisplayName()`（`別名 || host`）、同主機多卡加註 `名稱 - 格式`。
 - **桌機乾淨平面下拉選單增強（手機保留原生）**：`enhanceSelect()` 於桌機漸進強化為 `.custom-select-trigger` 搭配依實測寬度鎖定的 `.custom-select-menu`，手機與觸控端退回原生 `<select>`（樣式比較預覽頁已於 2026-11 移除）。
 
 ---
@@ -82,7 +83,7 @@
 - **保留頭尾各 1024 字元**：推理模型結論常落在結尾，只留前段會將最終答案裁切掉。
 - **為何不放寬 `MAX_OUTPUT_TOKENS`**：放寬會讓長輸出模型轉為觸發 `TOTAL_TIMEOUT = 20s`，由內容被截斷惡化為整筆超時失敗。
 - **驗證與冪等順序**：`answer_verified` 必須於截斷前以完整回應判斷；帶 `CLIP_MARK` 字串直接原樣返回，防止舊 checkpoint 恢復匯總時被二次截斷。
-- **本機斷點 `401` 續跑保真**：從 `checkpoint.json` 恢復時同步保留該服務商 `dead_keys` 的 `401` 錯誤紀錄，並僅清除吻合當前服務商的暫存檔，避免續跑後遺失錯誤碼或誤刪其他服務商中斷檔。
+- **本機斷點 `401` 續跑保真**：從 `checkpoint.json` 恢復時同步保留該服務商本機記錄的 `401` 死 Key 集合，並僅清除吻合當前服務商的暫存檔，避免續跑後遺失錯誤碼或誤刪其他服務商中斷檔。
 
 ---
 
@@ -90,7 +91,6 @@
 
 - **寫入量（免費上限 1,000／日）**：單一服務商 600 任務約 5～6 次寫入，10 個服務商每日排程約 60 次（穩定無異動時約 50 次）。
 - **讀取量（免費上限 100,000／日）**：KV 模式下無任何背景自動輪詢（無 `setInterval`／`visibilitychange` 刷新），僅使用者主動切換／重讀與排程對帳時讀取，10 個服務商每次瀏覽結果頁約 20 次讀取。
-- **已知限制**：`dead_keys` 為單一鍵讀改寫，理論受限於每秒 1 次寫入，目前因每日排程依序執行各服務商且耗時數分鐘而不會衝突；若日後改為多服務商並行上傳結果，須重新評估鎖定機制。
 
 ---
 
@@ -137,7 +137,7 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 ### 7.3 設定並發控制與不設登入限流
 
 - **`app_settings` 樂觀鎖**：以 `version` 欄位將跨分頁同時存檔的靜默覆蓋轉為看得見的 `409 Conflict`（前端收到後重拉最新設定）；刻意放行不帶 `version` 的請求以利 `curl` 手動搶修；「`设定`」彈窗僅回傳自身管理的全域／轉發設定欄位避免夾帶過時 `providers[]`。此外，`canonicalProviderForCompare()` 已納入 `test_path` 並移除廢棄的 `gateway_provider`，確保單獨修改 `test_path` 時不會被誤判為 `unchanged: true`。
-- **`dead_keys` 規模**：因同一把 Key 不重複新增，清單上限僅等於來源管理不重複 Key 總數，不會隨天數膨脹，故不做筆數截斷。
+- **失效清單規模**：由 `results:{fp}` 即時衍生，上限等於來源管理不重複 Key 總數，不會隨天數膨脹，也不需截斷。
 - **登入不設速率限制**：WAF 免費版只有 1 條 10 秒窗規則效果極弱，而 KV 計數反而會讓攻擊者用幾百次錯誤登入耗盡每日 1,000 次寫入額度（把認證問題變為可用性故障），故依賴高熵密碼防護。
 
 ---
@@ -163,7 +163,7 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 | 瀏覽器認證與儲存            | HttpOnly Cookie（無狀態 HMAC）                                                         | 依賴 `SameSite=Strict` 防 CSRF；無法撤銷單一 cookie；更換 `ADMIN_PASSWORD` 會使所有已登入瀏覽器失效         |
 | 安全標頭位置                | Worker 出口統一附加                                                                    | 多一層包裝（因 `_headers` 對 `_worker.js` 無效）                                                            |
 | `app_settings` 並發         | 樂觀鎖 `version` ＋ 409；`proxy_test_models` 獨立拆鍵                                  | 仍存在毫秒級競爭窗，但不再靜默覆蓋；切換測試模型不再誤遞增 `version`                                        |
-| `dead_keys` 並發與生命週期  | 單一 KV 陣列、每日結果依 `fp` 對帳 ＋ 刪卡清理                                         | 不保留已恢復歷史；刪卡與刪除金鑰時由 `POST /api/settings` 同步掃除並交棒 `error_detail`                     |
+| 失效密鑰生命週期 | 不儲存，由 `results:{fp}` 即時衍生唯讀檢視 | 不保留已恢復歷史；刪卡時 `results:{fp}` 一併刪除，刪 Key 由讀取時過濾 |
 | 錯誤分組與樣本裁切          | Python 寫入期依正規化訊息整合為 `invalid_groups`；樣本各限 2048 字元掐頭留尾           | 僅括號附註或數字不同的原因會合併並僅保留首筆代表訊息；改規則須待下次重跑生效；超長回應中段省略               |
 | 單一 Key 測試次數           | 純非串流連跑兩輪；`Ctrl+C` 本機斷點＋全局 `run-status`                                 | 單 Key 服務商請求數加倍；正常跑完不寫進度檔，改靠全局執行狀態指示與 90 分鐘過期保底                         |
 | 儲存後端預設值              | 未填 `STORAGE_BACKEND` ＝ `d1`                                                         | KV 模式隱藏並停用「轮询转发」與「请求记录」（回 `503 PROXY_DISABLED`）                                      |
@@ -176,7 +176,7 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 
 ## 十一、KV → D1 與輪詢轉發基礎演進（2026-11-09 至 2026-11-22）
 
-- **預設採用 D1 ＋ `db.batch()` 原子設定同步**：設定儲存（`app_settings`）、過時 `results:{fp}`／`dead_keys` 清除與 `key_state` 增刪透過單一 `env.DB.batch([...])` 原子交易一次完成，失敗直接回滾。
+- **預設採用 D1 ＋ `db.batch()` 原子設定同步**：設定儲存（`app_settings`）、過時 `results:{fp}` 清除與 `key_state` 增刪透過單一 `env.DB.batch([...])` 原子交易一次完成，失敗直接回滾。
 - **非 2xx 單一失敗規則與手動探測（「`only reply 1.`」、成功立即恢復）**：不同供應商對無效金鑰回傳碼不一（Google 常回 400），轉發重試維持非 2xx 即換鑰。手動「`测试`」採用最小非串流探測（提示詞 `"only reply 1."`、`max_tokens: 8`／`maxOutputTokens: 8`，淺合併 `extra_body`），收到 2xx 即將 `fail_count = 0, disabled = 0`。
 - **移除 `ollama` 與統一 `google` 格式命名**：`PROVIDER_TYPES` 與前後端／Python 腳本統一採用 `openai`、`google`、`anthropic`；`google` 自動補全 `/v1beta/models/{model}:generateContent`，`openai` 與 `anthropic` 必填相對路徑 `test_path`。
 - **「`轮询转发`」只看 `alias`（`enabled: false` 僅跳過每日排程）**：未設定 `alias` 的服務商不進入轉發清單；已設 `alias` 者即使 `enabled: false` 仍可正常轉發與手動測試。金鑰上限每家 999 支（`MAX_PROVIDER_KEYS = 999`），統計以獨立綠／紅膠囊呈現，每頁 9 張小卡搭配支援滾輪與跳頁的 `.proxy-pagination` 控件。

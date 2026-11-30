@@ -82,25 +82,6 @@ export async function apiRequest<T = any>(
         return { ok: true, ...(item || { exists: false }) } as any;
       }
       if (path.startsWith("/api/dead-keys")) {
-        if (options.method === "DELETE") {
-          let toDelete: string[] = [];
-          if (options.body) {
-            try {
-              const b = JSON.parse(options.body as string);
-              if (Array.isArray(b.ids)) toDelete = b.ids.map(String);
-              else if (b.id != null) toDelete = [String(b.id)];
-            } catch {}
-          } else {
-            const url = new URL(path, "http://localhost");
-            toDelete = url.searchParams.getAll("id").map(String);
-          }
-          if (mock.dead_keys && toDelete.length) {
-            mock.dead_keys = mock.dead_keys.filter(
-              (dk: any) => !toDelete.includes(String(dk.id)),
-            );
-          }
-          return { ok: true, deleted: toDelete.length, dead_keys: mock.dead_keys || [] } as any;
-        }
         return { ok: true, dead_keys: mock.dead_keys || [] } as any;
       }
       if (!mock._proxyProviders) {
@@ -338,17 +319,6 @@ export const api = {
   getResults: (fp: string) => apiRequest(`/api/results?fp=${encodeURIComponent(fp)}`),
   getRunStatus: () => apiRequest<{ running: boolean; started_at?: number }>("/api/run-status"),
   getDeadKeys: () => apiRequest<{ dead_keys: DeadKeyRecord[] }>("/api/dead-keys"),
-  deleteDeadKey: (idOrIds: string | number | (string | number)[]) => {
-    if (Array.isArray(idOrIds)) {
-      return apiRequest("/api/dead-keys", {
-        method: "DELETE",
-        body: JSON.stringify({ ids: idOrIds }),
-      });
-    }
-    return apiRequest(`/api/dead-keys?id=${encodeURIComponent(idOrIds)}`, {
-      method: "DELETE",
-    });
-  },
   getProxyState: (sinceSeq?: number) =>
     apiRequest(
       sinceSeq ? `/api/proxy/state?since_seq=${sinceSeq}` : "/api/proxy/state",

@@ -250,8 +250,8 @@
         min-width: 49.25rem;
     }
 
-    .data-table th.dk-check-col,
-    .data-table td.dk-check-col {
+    .data-table th.dk-num-col,
+    .data-table td.dk-num-col {
         width: 5rem;
         padding: 0.5rem 0.5rem 0.5rem 1rem;
     }

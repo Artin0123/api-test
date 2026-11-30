@@ -108,7 +108,7 @@ flowchart TD
 
     subgraph S3["三、後台結果檢視與失效密鑰維護"]
         N21["测试结果分頁：全局執行中提示、立即执行外連、模型耗時排序、樣本與分組錯誤詳情"]
-        N22["失效密钥分頁：四條件常駐篩選（供应商／状态码／Key 搜寻／时间早于）、排序與右上角批次刪除寫回後端"]
+        N22["失效密钥分頁：四條件常駐篩選（供应商／状态码／Key 搜寻／时间早于）（唯讀，由測試結果即時衍生）"]
     end
 
     subgraph S4["四、對外直連輪詢轉發、即時帳本與請求記錄"]
@@ -146,7 +146,7 @@ flowchart TD
     N12 -->|呈現全局「⏳ 执行中」徽章| N21
     N19 -->|提供最新報告與恢復狀態| N21
     N20 -->|清除「⏳ 执行中」徽章| N21
-    N19 -->|依指紋自動增刪與交棒詳情| N22
+    N19 -->|即時衍生（不另存）| N22
     N19 -->|自動解除轉發禁用狀態| N32
     N25 -.->|透過狀態序號即時連動最近使用秒數| N32
     N28 -.->|寫入並自動裁切保留最新紀錄| N36
@@ -177,7 +177,7 @@ flowchart TD
 | 二、批量檢測 | 任務佇列、單鑰兩輪、非串流 `2xx` 判定與 `401` 熔斷 | 展開金鑰乘以模型任務… ／ 並發非串流探測… ／ 若單機手動 Ctrl+C 中斷則即時存進本機暫存進度檔 | [async_test_keys.py](../async_test_keys.py)（純非串流＋`Ctrl+C` 本機 `checkpoint.json`） |
 | 二、批量檢測 | 交叉驗證、錯誤詳情去重與依指紋對帳恢復 | 交叉驗證… ／ 輸出本機報告並逐家上傳… ／ 儲存報告、依服務商指紋雙向對帳…並恢復有效金鑰 | [async_test_keys.py](../async_test_keys.py) ⇄ [src/results.ts](../src/results.ts)（`POST /api/results` 觸發連動） |
 | 三、結果與維護 | 「`测试结果`」展示、「`立即执行 ↗`」、耗時排序與錯誤分組 | `测试结果`分頁：全局執行中提示、`立即执行`外連、模型耗時排序、樣本與分組錯誤詳情 | [frontend/components/ResultsTab.tsx](../frontend/components/ResultsTab.tsx)（正規化邏輯與 [shared/utils.ts](../shared/utils.ts) 同步） |
-| 三、結果與維護 | 「`失效密钥`」篩選、排序與批次刪除 | `失效密钥`分頁：四條件常駐篩選（供应商／状态码／Key 搜寻／时间早于）、排序與右上角批次刪除寫回後端 | [frontend/components/DeadKeysTab.tsx](../frontend/components/DeadKeysTab.tsx) ⇄ [src/dead-keys.ts](../src/dead-keys.ts) |
+| 三、結果與維護 | 「`失效密钥`」篩選（唯讀） | `失效密钥`分頁：四條件常駐篩選（供应商／状态码／Key 搜寻／时间早于），純唯讀診斷清單，由後端即時衍生 | [frontend/components/DeadKeysTab.tsx](../frontend/components/DeadKeysTab.tsx) ⇄ [src/dead-keys.ts](../src/dead-keys.ts) |
 | 四、輪詢轉發 | 外部呼叫軟體請求進入與記憶體快照驗證 | 外部呼叫軟體攜帶獨立轉發密碼發送請求 ／ 確認專責資料庫、從記憶體快照驗證轉發密碼並依別名查找服務商 | 外部軟體 ⇄ [src/proxy.ts](../src/proxy.ts) ＋ [src/proxy-state.ts](../src/proxy-state.ts) |
 | 四、輪詢轉發 | 記憶體游標選鑰、標頭淨化、`redirect: "manual"` 直連上游 | 於記憶體快照依游標挑選未禁用金鑰… ／ 淨化標頭…並阻擋重定向 ／ 直接連線至服務商上游網址 | [src/proxy-state.ts](../src/proxy-state.ts) ＋ [src/proxy.js](../src/proxy.ts) |
 | 四、輪詢轉發 | `tee()` 串流重組、非 2xx 換鑰重試與背景批次寫入 | 上游成功回應…背景重組串流並批次寫入帳本與請求記錄 ／ 上游非成功回應… ／ 回傳最後一次上游錯誤… | [src/proxy.ts](../src/proxy.ts) ＋ [src/proxy-logs.ts](../src/proxy-logs.ts) |
@@ -204,7 +204,7 @@ flowchart TD
   2. 只保留 `api_base` 與 `provider_type` 兩個欄位，且**鍵名順序固定為 `api_base` 在前、`provider_type` 在後**。
   3. 轉成**無空白緊湊 JSON 字串**（Python 端必須明確指定 `separators=(",", ":")`，才能和 JavaScript 的 `JSON.stringify()` 產出完全一致的位元組）。
   4. 對該 UTF-8 字串做 **SHA-256**，輸出 64 字元小寫十六進位雜湊值，即為 `fp`。
-- **刻意排除 `keys` 與 `models` 的原因**：增減金鑰、增減模型、修改 `alias` 或 `extra_body` 都**不會改變 `fp`**，因此歷史測試結果（`results:{fp}`）與轉發累計狀態（`key_state.fp`）能無縫延續。只有修改 `api_base` 或 `provider_type`（或刪除該服務商）才會產生新 `fp`，舊 `fp` 殘留的測試結果（`results:{fp}`）、`dead_keys` 紀錄、`proxy_test_models[fp]` 與 `key_state` 列會在 `POST /api/settings` 存檔時連同被原子清除。
+- **刻意排除 `keys` 與 `models` 的原因**：增減金鑰、增減模型、修改 `alias` 或 `extra_body` 都**不會改變 `fp`**，因此歷史測試結果（`results:{fp}`）與轉發累計狀態（`key_state.fp`）能無縫延續。只有修改 `api_base` 或 `provider_type`（或刪除該服務商）才會產生新 `fp`，舊 `fp` 殘留的測試結果（`results:{fp}`）、`proxy_test_models[fp]` 與 `key_state` 列會在 `POST /api/settings` 存檔時連同被原子清除。
 - **不允許重複 `(provider_type, api_base)`**：前後端存檔皆直接拒絕相同 `(provider_type, api_base)` 的重複卡片（`400`），確保每張卡片的 `fp` 在全站嚴格 1 對 1 唯一對應，不再使用早期 `_uiKey`（`fp#0`）或「同主機聯集」變通。
 
 ---
@@ -213,7 +213,7 @@ flowchart TD
 
 環境變數 `STORAGE_BACKEND`（未設定預設為 `d1`，只接受 `d1` 或 `kv`）決定後端儲存方式：
 
-- **KV 模式（`KV_STORE`）**：直接存放 `app_settings`、`test_run_status`、`results:{fp}`、`dead_keys` 這 4 種 JSON 鍵；由於 KV 具最終一致性且免費上限每日僅 1,000 次寫入，不建轉發帳本與日誌（`/proxy/*` 與 `/api/proxy/*` 回 `503`）。
+- **KV 模式（`KV_STORE`）**：直接存放 `app_settings`、`test_run_status`、`results:{fp}` 這 3 種 JSON 鍵；由於 KV 具最終一致性且免費上限每日僅 1,000 次寫入，不建轉發帳本與日誌（`/proxy/*` 與 `/api/proxy/*` 回 `503`）。
 - **D1 模式（`DB`）**：第一次請求時以單一 `db.batch()` 自動建出**三張資料表**：
   1. **`store` 表**（`k TEXT PRIMARY KEY, v TEXT NOT NULL`）：存放上述 4 種 JSON 鍵，並額外以獨立鍵 `proxy_test_models` 存放轉發測試模型對應表（避免改測試模型時遞增 `app_settings.version` 觸發設定樂觀鎖衝突）。
   2. **`key_state` 關聯表**：專門存放每把轉發金鑰的狀態列（見 4.2 節）。
@@ -224,19 +224,17 @@ flowchart TD
 | `app_settings`（JSON） | **寫**：前端「`来源管理`」「`设定`」<br>**讀**：前端、Python 腳本、GHA 通知、轉發快照、失效密鑰對帳 | `{ providers: [...], github_url, discord_webhook_url, proxy_password, proxy_fail_threshold, proxy_max_retries, proxy_upstream_timeout_ms, version: <遞增整數> }`（舊版 `ai_gateway_*` 若存在則原樣保留於底層供回滾，不對外輸出）。每個 `provider` 含 `enabled`、`provider_type`、`api_base`（限 `https://` 或本機 loopback）、`test_path`（`openai`/`anthropic` 必填）、`keys`（`\n` 分隔）、`models`（`\n` 分隔）、`extra_body`、`custom_headers`（`[{key, value}]`）、`max_concurrency`，及選填 `alias`。 |
 | `proxy_test_models`（JSON） | **寫**：前端「`轮询转发`」按下測試時平行呼叫 `/api/proxy/test-model`（或 `/api/proxy/test` 帶新 `model`）<br>**讀**：轉發快照 | `{ [fp]: model }`（獨立於 `app_settings`，不影響 `app_settings.version`）。 |
 | `test_run_status`（JSON） | **寫**：`async_test_keys.py` 啟動時（`POST /api/run-status`）<br>**刪**：腳本 `finally`、GHA `if: always()` 或 `GET` 超過 90 分鐘惰性刪除<br>**讀**：前端「`测试结果`」 | `{ started_at }`（單一全域執行中旗標）。本機單獨中斷才另外在工作目錄產出 `checkpoint.json`。 |
-| `results:{fp}`（JSON） | **寫**：`async_test_keys.py` 上傳（後端補 `uploaded_at`）<br>**讀**：前端「`测试结果`」 | `{ provider_type, api_base, uploaded_at, valid_keys: [...], invalid_groups: [{ error_code, error_reason, error_detail, api_keys: [...] }], proven_working_models: [...], failed_models: [...], model_performance: { [model]: { sample_count, content_ever_seen, has_thinking_ratio, avg_total, timeout_count, total_tested, timeout_rate, answer_verified, sample } } }`。 |
-| `dead_keys`（JSON 陣列） | **自動寫**：`POST /api/results` 依 `fp` 對帳 ＋ `POST /api/settings` 刪卡／刪鑰清理<br>**人工刪**：前端「`失效密钥`」批次刪除<br>**讀**：前端「`失效密钥`」 | `[{ id, fp, provider_host, api_key, expired_at, error_code, error_detail, created_at }]`。依服務商作用域 `fp` ＋ `error_code` 只由同組第一筆持有 `error_detail`，離組時透過交棒轉給同組下一筆。 |
+| `results:{fp}`（JSON） | **寫**：`async_test_keys.py` 上傳（後端補 `uploaded_at`）<br>**讀**：前端「`测试结果`」與「`失效密钥`」（`GET /api/dead-keys` 由 `invalid_groups` 即時衍生，不另存） | `{ provider_type, api_base, uploaded_at, invalid_since: { [api_key]: 首次失效日 ISO }（伺服器依上一份 results 沿用或補當天）, valid_keys: [...], invalid_groups: [{ error_code, error_reason, error_detail, api_keys: [...] }], proven_working_models: [...], failed_models: [...], model_performance: { [model]: { sample_count, content_ever_seen, has_thinking_ratio, avg_total, timeout_count, total_tested, timeout_rate, answer_verified, sample } } }`。 |
 | `key_state`（僅 D1 SQL 表） | **寫**：設定同步、轉發背景批次寫入、每日有效恢復、手動測試／批次提交／禁用／恢復<br>**讀**：快照載入與增量刷新、「`轮询转发`」頁面 | `id`（主鍵）、`fp`、`api_key`、`last_used_at`（毫秒時間戳，60 秒節流寫庫）、`fail_count`（預設 0）、`disabled`（0/1）、`updated_at`；建有 `UNIQUE (fp, api_key)`。 |
 | `proxy_logs`（僅 D1 SQL 表） | **寫**：`/proxy/{alias}/...` 背景 `ctx.waitUntil` 寫入（每筆嘗試獨立寫入一列，每滿 50 筆順帶清理超出 `999` 筆之舊紀錄）<br>**讀**：「`请求记录`」頁面（`GET /api/proxy/logs`） | `id`（`INTEGER PRIMARY KEY` 無次要索引，零索引寫入放大）、`ts`、`alias`、`provider_type`、`method`、`path`、`model`、`stream`、`status`、`ttfb_ms`、`duration_ms`、`key_id`、`api_key`、`colo`、`user_agent`、`error`、`req_body`、`res_body`。 |
 
 **為什麼「除了轉發 `key_state` 以外」目前都用整包 JSON，而不是全面改成 SQL 欄位或只更新單一選項？**
 
-| 比較面向 | 現況：設定／結果／失效清單用整包 JSON ＋ 轉發用 SQL 表 | 若全面改為正規化 SQL 多張關聯表 ＋ 單欄位局部更新 |
+| 比較面向 | 現況：設定／結果用整包 JSON ＋ 轉發用 SQL 表 | 若全面改為正規化 SQL 多張關聯表 ＋ 單欄位局部更新 |
 |---|---|---|
-| **KV ⇄ D1 雙後端相容** | **優點**：`store` 模擬 KV 四個操作，讓 `kv` 與 `d1` 模式共用 100% 設定／結果／失效密鑰邏輯，可隨時靠環境變數切換回 KV。 | **缺點**：一旦寫死多表 JOIN／局部 SQL UPDATE，KV 模式就必須重寫或放棄，失去退回 KV 的彈性。 |
+| **KV ⇄ D1 雙後端相容** | **優點**：`store` 模擬 KV 四個操作，讓 `kv` 與 `d1` 模式共用 100% 設定／結果邏輯，可隨時靠環境變數切換回 KV。 | **缺點**：一旦寫死多表 JOIN／局部 SQL UPDATE，KV 模式就必須重寫或放棄，失去退回 KV 的彈性。 |
 | **寫入一致與併發控制** | **優點**：整包 `app_settings` 靠單一 `version` 欄位做樂觀鎖（`409 Conflict`）即可擋掉跨分頁靜默覆蓋；資料量僅數 KB～數十 KB，整包讀寫極單純。 | **缺點**：雖然可以讓「改兩張不同服務商卡片不衝突」，但需設計欄位級鎖定與關聯清理（例如刪服務商要連動清 header 與 model 關聯表），複雜度倍增。 |
-| **單筆改刪與查詢效率** | **缺點**：修改或刪除 `dead_keys` 裡的一筆紀錄時必須讀出整包陣列、重組再整包寫回；無法在資料庫端直接用 SQL `WHERE` 過濾 `dead_keys` 或查詢單一服務商設定。 | **優點**：局部更新單筆紀錄不需要整包重寫，資料上萬筆時查詢與篩選延遲更低。 |
-| **現況務實判斷** | 對於個人／小團隊管理（幾十家服務商、數百把金鑰，`dead_keys` 上限等於來源不重複金鑰數不會無限膨脹）**現況穩定度與維護成本最划算**；唯有轉發的 `key_state` 需要高頻原子計數，才獨立抽成 SQL 表。 | 僅在未來需要多管理員同時高頻編輯不同服務商、或單站金鑰破萬筆導致 JSON 解析超過 CPU 10ms 上限時才值得重構。 |
+| **現況務實判斷** | 對於個人／小團隊管理（幾十家服務商、數百把金鑰）**現況穩定度與維護成本最划算**；唯有轉發的 `key_state` 需要高頻原子計數，才獨立抽成 SQL 表。 | 僅在未來需要多管理員同時高頻編輯不同服務商、或單站金鑰破萬筆導致 JSON 解析超過 CPU 10ms 上限時才值得重構。 |
 
 ---
 
@@ -249,14 +247,13 @@ flowchart TD
 | `POST /api/login` | 瀏覽器登入遮罩按「`登入`」 | 明文 `ADMIN_PASSWORD`（Body） | 驗證密碼並簽發 30 天 `atk_session` HttpOnly Cookie（`SameSite=Strict; Path=/api`）。 |
 | `POST /api/logout` | 瀏覽器點頂部「`登出`」 | 無（清除 Cookie） | 回傳 `Max-Age=0` 的 `Set-Cookie` 讓瀏覽器清除憑證。 |
 | `GET /api/settings` | ① 網頁載入啟動驗證、切換「`来源管理`」與其他分頁初始化<br>② `async_test_keys.py` 啟動巡檢<br>③ GHA 通知步驟 | 管理認證 | 讀取 `app_settings`（包含 `providers`、`github_url`、`discord_webhook_url`、轉發設定、`version`，並主動剝除底層保留之舊 `ai_gateway_*`）。 |
-| `POST /api/settings` | **僅前端介面 4 種操作會呼叫**：<br>①「`设定`」彈窗按「`储存`」<br>② 編輯器新增／編輯服務商按「`储存`」<br>③ 卡片按「`删除`」確認<br>④ 勾選多張卡片按「`启用选中`」／「`停用选中`」 | 管理認證（＋選填 `version` 樂觀鎖） | 驗證 `provider_type`、`api_base`（限 `https://` 或本機 loopback，禁內網 IP 與路徑穿越）、別名、测试路径、每家 1～999 把 Key、1～999 個模型、無重複 `(provider_type, api_base)` 與代理密碼不撞 `ADMIN_PASSWORD`；以 D1 `db.batch()` 原子寫入 `app_settings`、刪除已移除卡片的 `results:{fp}` 與 `proxy_test_models[fp]`、掃除並交棒 `dead_keys` 並精準同步 `key_state` 列。 |
+| `POST /api/settings` | **僅前端介面 4 種操作會呼叫**：<br>①「`设定`」彈窗按「`储存`」<br>② 編輯器新增／編輯服務商按「`储存`」<br>③ 卡片按「`删除`」確認<br>④ 勾選多張卡片按「`启用选中`」／「`停用选中`」 | 管理認證（＋選填 `version` 樂觀鎖） | 驗證 `provider_type`、`api_base`（限 `https://` 或本機 loopback，禁內網 IP 與路徑穿越）、別名、测试路径、每家 1～999 把 Key、1～999 個模型、無重複 `(provider_type, api_base)` 與代理密碼不撞 `ADMIN_PASSWORD`；以 D1 `db.batch()` 原子寫入 `app_settings`、刪除已移除卡片的 `results:{fp}` 與 `proxy_test_models[fp]`、並精準同步 `key_state` 列。 |
 | `GET /api/results?fp=...` | 前端「`测试结果`」分頁為每家服務商平行拉取 | 管理認證 | 讀取 `results:{fp}` 回傳最新報告（含明文 Key 供複製）。 |
-| `POST /api/results` | `async_test_keys.py` 測完單一服務商時上傳 | 管理認證 | **一次做三件事**：① 寫入 `results:{fp}`（加 `uploaded_at`）、② 以 `fp` 觸發 `dead_keys` 雙向對帳、③ D1 模式下把 `valid_keys` 在 `key_state` 解除禁用與歸零失敗次數。 |
+| `POST /api/results` | `async_test_keys.py` 測完單一服務商時上傳 | 管理認證 | **一次做兩件事**：① 寫入 `results:{fp}`（加 `uploaded_at`；失效密鑰清單即由此衍生，無第二份寫入）、② D1 模式下把 `valid_keys` 在 `key_state` 解除禁用與歸零失敗次數。 |
 | `GET /api/run-status` | 前端「`测试结果`」分頁與 `GET /api/results` 平行查詢 | 管理認證 | 讀取全域 `test_run_status`；若距 `started_at` 超過 **90 分鐘** 則當場惰性刪除並回傳 `{ running: false, expired: true }`。 |
 | `POST /api/run-status` | `async_test_keys.py` 開始執行排程時 | 管理認證 | 寫入 `{ started_at }` 標記全局「`⏳ 执行中`」。 |
 | `DELETE /api/run-status` | `async_test_keys.py` `finally` ＋ GHA workflow `if: always()` | 管理認證 | 清除全局 `test_run_status`。 |
-| `GET /api/dead-keys` | 切換至「`失效密钥`」分頁 | 管理認證 | 讀取單一陣列鍵 `dead_keys`。 |
-| `DELETE /api/dead-keys` | 「`失效密钥`」進入多選模式確認批次刪除（支援 `?id=` 或 Body `{ ids: [...] }`） | 管理認證 | 單次讀改寫批次移除勾選列，並依 `(fp, error_code)` 將被刪列持有的 `error_detail` 交棒給同組留存兄弟。（註：`POST` 與 `PUT` 均已移除） |
+| `GET /api/dead-keys` | 切換至「`失效密钥`」分頁 | 管理認證 | 讀 `app_settings` 與各卡片 `results:{fp}`，把仍在設定內的失敗 Key 即時攤平成唯讀清單（`id` 為 `fp:api_key`）；不存任何資料。 |
 | `GET /api/proxy/state` | 切換至「`轮询转发`」分頁，以及分頁停留期間每 2 秒帶 `?since_seq=` 輕量同步 | 管理認證（限 D1 模式） | 從記憶體快照回傳 `state_seq` 與已設 `alias` 服務商的遮罩金鑰帳本；若 `?since_seq=` 等於目前 `state_seq` 則零 D1 查詢直接回傳 `{ ok: true, unchanged: true, state_seq }`。 |
 | `POST /api/proxy/test-model` | 「`轮询转发`」按下測試且模型變更時平行呼叫 | 管理認證（限 D1 模式） | 獨立寫入 `store('proxy_test_models')[fp]` 並同步記憶體快照，不遞增 `app_settings.version`。 |
 | `POST /api/proxy/test` | 「`轮询转发`」單張金鑰點「`测试`」或批量並發探測（帶 `defer_write: true`） | 管理認證（限 D1 模式） | 直接向服務商 `api_base` 發一筆非串流探測（`"only reply 1."` / 上限 `8` token ＋ `extra_body`，`redirect: "manual"`）；單卡模式當場更新帳本（成功立即歸零解禁），批量 `defer_write: true` 模式不寫 D1 留待 `test-commit` 單次提交；皆不寫入 `proxy_logs` 與 `last_used_at`。 |
@@ -415,5 +412,5 @@ flowchart TD
   - 取消 `429`/`408` 重試與串流降級：嚴格要求 **HTTP `200..299`（且含正文或思考內容）為成功**，其餘非 `2xx` 或異常皆為失敗（本地超時主動切斷統一記為 **`499`**，連線例外記為 **`500`**）；熔斷跳過僅限 **`HTTP 401`**（移除 `403`／`balance`／`quota` 判死），結果頁同步移除 `avg TTFT` 欄。
   - 先對完整文字檢核 `"323"` 決定 `answer_verified`，再各自對 `content` 與 `thinking` 做頭尾各 `1024` 字元（上限 `2048`）裁切；本機執行僅在 **`Ctrl+C` 中斷**時將未完進度寫入 `checkpoint.json` 供手動續跑。
   - Python `normalize_message()`（忽略 ASCII 括號附註並將 `[0-9]+` 換為 `<n>`）於寫入期直接將失敗金鑰整合為 `invalid_groups`，每組僅保存一份代表 `error_reason` 與 `error_detail`，前端直接渲染。
-- **失效密鑰對帳、交棒與介面統一**（`_worker.js` ＋ `app.js`）：`POST /api/results` 依 **`fp`** 觸發雙向對帳，`POST /api/settings` 在刪卡或移除部分金鑰時亦同步掃除並透過 `rebalanceErrorDetail()` 交棒 `error_detail`；前端統一以 `別名 || host`（同主機多格式卡片時以 `名稱 - 格式` 區分）顯示「供应商」，表格採桌機 6+`***`+3／手機 6+`***`+1 響應式遮罩，桌機下拉選單漸進強化為固定寬度平面彈窗。
+- **失效密鑰衍生檢視與介面統一**（`_worker.js` ＋ `app.js`）：失效清單不另存，`GET /api/dead-keys` 由各卡片 `results:{fp}` 的 `invalid_groups` 即時衍生；前端統一以 `別名 || host`（同主機多格式卡片時以 `名稱 - 格式` 區分）顯示「供应商」，表格採桌機 6+`***`+3／手機 6+`***`+1 響應式遮罩，桌機下拉選單漸進強化為固定寬度平面彈窗。
 - **離線品質保障**（`scripts/` ＋ `tests/`）：開發品質由 `npm run check`（34 個 JS 檔語法把關）、`npm test`（75 項全離線回歸與前端不變量測試）與 `tests/test_async_engine.py`（Python 離線測試引擎回歸檢查）共同把關。

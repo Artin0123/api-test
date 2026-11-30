@@ -27,7 +27,7 @@ GitHub Actions 定时或手动触发
       ├─ POST /api/run-status → 标记全局执行中（结束或 if: always() 清除，90 分钟自动过期）
       ├─ GET  /api/settings   → 读取所有启用中 providers
       └─ async_test_keys.py 逐一非流式并发测试每个 provider
-            └─ POST /api/results → 按 fingerprint 保存报告、fp 对账 dead_keys 并恢复有效密钥
+            └─ POST /api/results → 按 fingerprint 保存报告并恢复有效密钥
 前端展示各 provider 测试结果（GET /api/results?fp=... ＋ GET /api/run-status）
 
 调用方软件
@@ -50,7 +50,7 @@ frontend/
 src/
   index.ts              Cloudflare Pages Worker 入口（Hono 路由、安全標頭、ASSETS 回退）
   auth.ts               Cookie / Bearer 認證與管理員驗證
-  dead-keys.ts          失效金鑰對帳與生命週期管理
+  dead-keys.ts          失效金鑰唯讀檢視（由 results:{fp} 即時衍生）
   proxy.ts              直連輪詢轉發核心、重試與標頭處理
   proxy-handlers.ts     轉發管理端點（狀態查詢、測試探測、恢復、禁用、模型保存）
   proxy-logs.ts         基於 eventsource-parser 之 SSE 重組與請求紀錄

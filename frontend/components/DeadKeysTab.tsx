@@ -8,7 +8,6 @@ import {
   extractHost,
   providerFormatLabel,
 } from "../../shared/utils";
-import { Dialog } from "./Dialog";
 import { CustomSelect } from "./CustomSelect";
 import { CopyButton } from "./CopyButton";
 import { DateFilterInput } from "./DateFilterInput";
@@ -17,23 +16,16 @@ import type { DeadKeyRecord, ProviderConfig } from "../../shared/types";
 export interface DeadKeysTabProps {
   deadKeys: DeadKeyRecord[];
   providers?: ProviderConfig[];
-  onDelete: (id: string | number) => void;
-  onBulkDelete: (ids: (string | number)[]) => void;
 }
 
 export function DeadKeysTab({
   deadKeys,
   providers = [],
-  onDelete,
-  onBulkDelete,
 }: DeadKeysTabProps) {
-  const [selectMode, setSelectMode] = useState(false);
   const [filterHost, setFilterHost] = useState("");
   const [filterCode, setFilterCode] = useState("");
   const [filterKey, setFilterKey] = useState("");
   const [filterTo, setFilterTo] = useState("");
-  const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set());
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
   const hosts = Array.from(
     new Set(deadKeys.map((dk) => dk.provider_host).filter(Boolean)),
@@ -58,44 +50,6 @@ export function DeadKeysTab({
     return true;
   });
 
-  const toggleSelect = (id: string | number) => {
-    const next = new Set(selectedIds);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setSelectedIds(next);
-  };
-
-  const allFilteredSelected =
-    filtered.length > 0 && filtered.every((dk) => selectedIds.has(dk.id));
-
-  const toggleSelectAll = () => {
-    if (allFilteredSelected) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(filtered.map((dk) => dk.id)));
-    }
-  };
-
-  const handleHeaderBtnClick = () => {
-    if (!selectMode) {
-      setSelectMode(true);
-      return;
-    }
-    if (selectedIds.size === 0) {
-      setSelectMode(false);
-      return;
-    }
-    setIsConfirmOpen(true);
-  };
-
-  const handleConfirmDelete = () => {
-    if (!selectedIds.size) return;
-    onBulkDelete(Array.from(selectedIds));
-    setSelectedIds(new Set());
-    setIsConfirmOpen(false);
-    setSelectMode(false);
-  };
-
   const errorMessageOf = (dk: DeadKeyRecord) => {
     if (dk.error_message) return dk.error_message;
     if (typeof dk.error_detail === "string") return dk.error_detail;
@@ -108,13 +62,6 @@ export function DeadKeysTab({
     }
     return "";
   };
-
-  const selectedRecords = deadKeys.filter((dk) => selectedIds.has(dk.id));
-
-  let bulkBtnText = "删除密钥";
-  if (selectMode) {
-    bulkBtnText = selectedIds.size > 0 ? "确认删除" : "取消删除";
-  }
 
   const hostLabelMap = new Map<string, string>();
   for (const dk of deadKeys) {
@@ -151,18 +98,6 @@ export function DeadKeysTab({
           <p class="muted">
             自动记录已失效的 Key、失效时间与供应商回传的错误讯息。
           </p>
-        </div>
-        <div class="panel-head-actions">
-          <button
-            id="dk-bulk-del-btn"
-            type="button"
-            class="btn btn-danger-solid"
-            aria-pressed={selectMode}
-            disabled={filtered.length === 0 && !selectMode}
-            onClick={handleHeaderBtnClick}
-          >
-            {bulkBtnText}
-          </button>
         </div>
       </div>
 
@@ -215,19 +150,8 @@ export function DeadKeysTab({
           <table class="data-table dk-table">
             <thead>
               <tr>
-                <th class="dk-check-col" scope="col">
-                  {selectMode ? (
-                    <label class="dk-check-label">
-                      <input
-                        type="checkbox"
-                        class="dk-check"
-                        checked={allFilteredSelected}
-                        onChange={toggleSelectAll}
-                      />
-                    </label>
-                  ) : (
-                    "编号"
-                  )}
+                <th class="dk-num-col" scope="col">
+                  编号
                 </th>
                 <th class="dk-host-col" scope="col">
                   供应商
@@ -251,19 +175,8 @@ export function DeadKeysTab({
                 const errMsg = errorMessageOf(dk);
                 return (
                   <tr key={dk.id}>
-                    <td class="dk-check-col">
-                      {selectMode ? (
-                        <label class="dk-check-label">
-                          <input
-                            type="checkbox"
-                            class="dk-check"
-                            checked={selectedIds.has(dk.id)}
-                            onChange={() => toggleSelect(dk.id)}
-                          />
-                        </label>
-                      ) : (
-                        <span class="dk-num-cell">{idx + 1}</span>
-                      )}
+                    <td class="dk-num-col">
+                      <span class="dk-num-cell">{idx + 1}</span>
                     </td>
                     <td class="dk-host-col">
                       <span class="dk-host-cell" title={dk.provider_host}>
@@ -305,47 +218,6 @@ export function DeadKeysTab({
             </tbody>
           </table>
         </div>
-      )}
-
-      {isConfirmOpen && (
-        <Dialog
-          id="dkconfirm-overlay"
-          isOpen={true}
-          onClose={() => setIsConfirmOpen(false)}
-          title="确认删除"
-          footer={
-            <>
-              <button
-                type="button"
-                id="dkconfirm-ok-btn"
-                class="btn btn-danger-solid"
-                onClick={handleConfirmDelete}
-              >
-                确认删除
-              </button>
-              <button
-                type="button"
-                id="dkconfirm-cancel-btn"
-                class="btn btn-ghost"
-                onClick={() => setIsConfirmOpen(false)}
-              >
-                取消
-              </button>
-            </>
-          }
-        >
-          <p id="dkconfirm-msg" class="dk-confirm-msg">
-            确定删除以下 {selectedIds.size} 笔失效密钥？此操作无法复原。
-          </p>
-          <ul id="dkconfirm-list" class="dk-confirm-list">
-            {selectedRecords.map((r) => (
-              <li key={r.id}>
-                <span class="dk-confirm-key">{maskKey(r.api_key)}</span>
-                <span class="dk-confirm-host">{r.provider_host}</span>
-              </li>
-            ))}
-          </ul>
-        </Dialog>
       )}
     </section>
   );
