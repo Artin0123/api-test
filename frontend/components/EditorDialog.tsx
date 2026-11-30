@@ -301,9 +301,27 @@ export function EditorDialog({
       setError("请填写 API Base URL");
       return;
     }
-    if (providerType !== "google" && !testPath.trim()) {
-      setError("请填写测试路径");
+    if (alias.trim() && !/^[a-z0-9][a-z0-9-]{0,63}$/.test(alias.trim())) {
+      setError("转发别名只能使用小写英文、数字与连字号，且不超过 64 个字元");
       return;
+    }
+
+    if (providerType !== "google") {
+      const tp = testPath.trim();
+      if (!tp) {
+        setError("请填写测试路径");
+        return;
+      }
+      if (
+        /\s/.test(tp) ||
+        tp.includes("://") ||
+        tp.includes("?") ||
+        tp.includes("#") ||
+        /(?:^|[\\/])\.\.(?:[\\/]|$)|%(?:25)*2e|%(?:25)*5c/i.test(tp)
+      ) {
+        setError("测试路径只能填写不含查询参数或 .. 的相对路径（如 /v1/chat/completions）");
+        return;
+      }
     }
 
     const normKeys = normalizeKeys(keysText);
@@ -337,6 +355,24 @@ export function EditorDialog({
       }
     }
 
+    const invalidHeader = customHeaders.find(
+      (h) => h.key.trim() && !/^[a-zA-Z0-9!#$%&'*+-.^_`|~]+$/.test(h.key.trim()),
+    );
+    if (invalidHeader) {
+      setError(`请求头名称不合法: ${invalidHeader.key.trim()}`);
+      return;
+    }
+
+    let parsedConcurrency: number | undefined;
+    if (maxConcurrency.trim()) {
+      const num = parseInt(maxConcurrency.trim(), 10);
+      if (!Number.isInteger(num) || num < 1 || num > 200) {
+        setError("最大并发必须是 1 到 200 之间的整数");
+        return;
+      }
+      parsedConcurrency = num;
+    }
+
     const removed = diffKeyLines(originKeysText, normKeys);
     if (removed.length > 0) {
       const isAlreadyConfirmed =
@@ -353,14 +389,6 @@ export function EditorDialog({
     const validHeaders = customHeaders
       .map((h) => ({ key: h.key.trim(), value: h.value.trim() }))
       .filter((h) => h.key && h.value);
-
-    let parsedConcurrency: number | undefined;
-    if (maxConcurrency.trim()) {
-      const num = parseInt(maxConcurrency.trim(), 10);
-      if (Number.isInteger(num) && num >= 1 && num <= 200) {
-        parsedConcurrency = num;
-      }
-    }
 
     try {
       await onSave({

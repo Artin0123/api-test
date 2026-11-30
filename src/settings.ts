@@ -222,6 +222,19 @@ export function normalizeProviderForStorage(p: any): any {
   if (typeof p.models === "string") {
     out.models = normalizeModelsString(p.models);
   }
+  if (p.max_concurrency !== undefined && p.max_concurrency !== null && p.max_concurrency !== "") {
+    out.max_concurrency = p.max_concurrency;
+  } else {
+    delete out.max_concurrency;
+  }
+  if (typeof p.extra_body === "string") {
+    const eb = p.extra_body.trim();
+    if (eb) out.extra_body = eb;
+    else delete out.extra_body;
+  }
+  if (p.custom_headers !== undefined && p.custom_headers !== null) {
+    out.custom_headers = p.custom_headers;
+  }
   return out;
 }
 
@@ -366,6 +379,61 @@ export function validateProviderTestPaths(providers: any[]): string | null {
       hasPathTraversalSegment(tp)
     ) {
       return "providers[" + i + "].test_path 格式不正确：只能填不含查询参数或 .. 的相对路径";
+    }
+  }
+  return null;
+}
+
+export const HEADER_NAME_RE = /^[a-zA-Z0-9!#$%&'*+-.^_`|~]+$/;
+
+export function validateProviderExtraBody(providers: any[]): string | null {
+  for (let i = 0; i < providers.length; i++) {
+    const p = providers[i];
+    if (!p || typeof p !== "object") continue;
+    const raw = typeof p.extra_body === "string" ? p.extra_body.trim() : "";
+    if (!raw) continue;
+    try {
+      JSON.parse(raw);
+    } catch {
+      return `providers[${i}].extra_body 不是有效的 JSON`;
+    }
+  }
+  return null;
+}
+
+export function validateProviderHeaders(providers: any[]): string | null {
+  for (let i = 0; i < providers.length; i++) {
+    const p = providers[i];
+    if (!p || typeof p !== "object") continue;
+    const headers = p.custom_headers;
+    if (headers === undefined || headers === null) continue;
+    if (!Array.isArray(headers)) {
+      return `providers[${i}].custom_headers 必须是数组`;
+    }
+    for (let j = 0; j < headers.length; j++) {
+      const h = headers[j];
+      if (!h || typeof h !== "object") {
+        return `providers[${i}].custom_headers[${j}] 必须是对象`;
+      }
+      const key = typeof h.key === "string" ? h.key.trim() : "";
+      if (!key) continue;
+      if (!HEADER_NAME_RE.test(key)) {
+        return `providers[${i}].custom_headers[${j}].key "${key}" 请求头名称不合法`;
+      }
+    }
+  }
+  return null;
+}
+
+export function validateProviderMaxConcurrency(providers: any[]): string | null {
+  for (let i = 0; i < providers.length; i++) {
+    const p = providers[i];
+    if (!p || typeof p !== "object") continue;
+    const mc = p.max_concurrency;
+    if (mc === undefined || mc === null || mc === "") continue;
+    const n = Number(mc);
+    if (!Number.isInteger(n) || n < 1 || n > 200) {
+      return `providers[${i}].max_concurrency 必须是 1 到 200 之间的正整数`;
     }
   }
   return null;

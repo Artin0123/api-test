@@ -36,6 +36,35 @@ export async function apiRequest<T = any>(
     const mock = await getMockData();
     if (mock) {
       if (path.startsWith("/api/settings")) {
+        if (options.method === "POST") {
+          let body: any = {};
+          try {
+            body = JSON.parse(options.body as string);
+          } catch {
+            return { ok: false, error: "Invalid JSON" } as any;
+          }
+          const providers = body.providers || [];
+          for (let i = 0; i < providers.length; i++) {
+            const p = providers[i];
+            const keys = (p.keys || "").split("\n").map((k: string) => k.trim()).filter(Boolean);
+            if (keys.length > 999) {
+              return { ok: false, error: `providers[${i}] 最多只能保存 999 个 API Key（当前 ${keys.length} 个）` } as any;
+            }
+            if (!keys.length) {
+              return { ok: false, error: `providers[${i}] 没有任何 API Key；至少要保留一把` } as any;
+            }
+            const models = (p.models || "").split(/[\n,]+/).map((m: string) => m.trim()).filter(Boolean);
+            if (models.length > 999) {
+              return { ok: false, error: `providers[${i}] 最多只能保存 999 个模型（当前 ${models.length} 个）` } as any;
+            }
+            if (!models.length) {
+              return { ok: false, error: `providers[${i}] 没有任何模型；至少要保留一个模型` } as any;
+            }
+          }
+          mock.settings = { ...mock.settings, ...body, version: (mock.settings?.version || 0) + 1 };
+          mock._proxyProviders = null;
+          return { ok: true, version: mock.settings.version, storage_backend: "d1" } as any;
+        }
         return { ok: true, settings: mock.settings, storage_backend: "d1" } as any;
       }
       if (path.startsWith("/api/results")) {

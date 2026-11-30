@@ -19,6 +19,9 @@ import {
   validateProviderKeys,
   validateProviderModels,
   validateProviderDuplicates,
+  validateProviderExtraBody,
+  validateProviderHeaders,
+  validateProviderMaxConcurrency,
   normalizeProxyTestModels,
 } from "./settings";
 import { DEAD_KEYS_KEY, pruneDeadKeysForSettings } from "./dead-keys";
@@ -243,6 +246,15 @@ export async function handlePostSettings(request: Request, env: any): Promise<Re
 
   const dupError = validateProviderDuplicates(next.providers || []);
   if (dupError) return json({ error: dupError }, 400);
+
+  const extraBodyError = validateProviderExtraBody(next.providers || []);
+  if (extraBodyError) return json({ error: extraBodyError }, 400);
+
+  const headersError = validateProviderHeaders(next.providers || []);
+  if (headersError) return json({ error: headersError }, 400);
+
+  const concurrencyError = validateProviderMaxConcurrency(next.providers || []);
+  if (concurrencyError) return json({ error: concurrencyError }, 400);
 
   const nextEntries = await providerFpEntries(next.providers || []);
   const liveFps = new Set(nextEntries.map((e) => e.fp));

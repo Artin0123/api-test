@@ -1840,6 +1840,45 @@ test("settings enforce at most 999 unique models per provider", async () => {
   assert.match(tooManyRes.data.error, /999/);
 });
 
+test("settings enforce extra_body valid JSON, valid headers, and max_concurrency range", async () => {
+  const env = makeEnv();
+
+  // Invalid extra_body JSON
+  const badJsonRes = await postSettings(env, [
+    provider({ alias: "bad-json", extra_body: "{ invalid json }" }),
+  ]);
+  assert.equal(badJsonRes.status, 400);
+  assert.match(badJsonRes.data.error, /extra_body 不是有效的 JSON/);
+
+  // Invalid custom header
+  const badHeaderRes = await postSettings(env, [
+    provider({
+      alias: "bad-header",
+      custom_headers: [{ key: "Invalid Header Name@", value: "val" }],
+    }),
+  ]);
+  assert.equal(badHeaderRes.status, 400);
+  assert.match(badHeaderRes.data.error, /请求头名称不合法/);
+
+  // Invalid max_concurrency (< 1 or > 200 or not integer)
+  const badConcurrencyRes = await postSettings(env, [
+    provider({ alias: "bad-concurrency", max_concurrency: 250 }),
+  ]);
+  assert.equal(badConcurrencyRes.status, 400);
+  assert.match(badConcurrencyRes.data.error, /max_concurrency 必须是 1 到 200 之间的正整数/);
+
+  // Valid settings with extra_body, headers, and max_concurrency
+  const okRes = await postSettings(env, [
+    provider({
+      alias: "valid-full",
+      extra_body: JSON.stringify({ temperature: 0.7 }),
+      custom_headers: [{ key: "X-Custom-Auth", value: "secret" }],
+      max_concurrency: 5,
+    }),
+  ]);
+  assert.equal(okRes.status, 200);
+});
+
 test("POST /api/proxy/disable disables a single key without touching fail_count", async () => {
   const env = makeEnv();
   const p = provider({ alias: "disable-test", keys: "sk-one\nsk-two" });
