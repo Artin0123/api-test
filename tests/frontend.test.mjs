@@ -927,7 +927,11 @@ test("ScrollToTop component and ProxyTab in-place card position stability", () =
   assert.match(scrollToTopSrc, /cur\s*>\s*80/);
   assert.match(
     styleCss,
-    /#dk-table-wrap::-webkit-scrollbar-track:vertical,\s*#logs-table-wrap::-webkit-scrollbar-track:vertical\s*\{[^}]*margin-top:\s*2\.75rem;/,
+    /#dk-table-wrap tbody,\s*#logs-table-wrap tbody\s*\{[^}]*max-height:\s*calc\(20\s*\*\s*2\.65rem\);[\s\S]*?overflow-y:\s*auto;/,
+  );
+  assert.match(
+    styleCss,
+    /#dk-table-wrap thead,\s*#logs-table-wrap thead\s*\{[^}]*overflow-y:\s*hidden;[\s\S]*?scrollbar-gutter:\s*stable;/,
   );
   assert.match(styleCss, /\.btn-scroll-top\s*\{[^}]*position:\s*fixed;/);
   assert.match(styleCss, /\.btn-scroll-top\.is-visible\s*\{[^}]*opacity:\s*1;/);

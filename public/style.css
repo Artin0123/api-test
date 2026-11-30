@@ -535,12 +535,34 @@ a:focus-visible,
 
 #dk-table-wrap,
 #logs-table-wrap {
-    max-height: calc(20 * 2.65rem + 2.75rem);
+    overflow-x: auto;
+    overflow-y: visible;
 }
 
-#dk-table-wrap::-webkit-scrollbar-track:vertical,
-#logs-table-wrap::-webkit-scrollbar-track:vertical {
-    margin-top: 2.75rem;
+#dk-table-wrap thead,
+#logs-table-wrap thead {
+    display: block;
+    overflow-y: hidden;
+    scrollbar-gutter: stable;
+    background: var(--bg-3);
+}
+
+#dk-table-wrap tbody,
+#logs-table-wrap tbody {
+    display: block;
+    max-height: calc(20 * 2.65rem);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
+}
+
+#dk-table-wrap thead tr,
+#logs-table-wrap thead tr,
+#dk-table-wrap tbody tr,
+#logs-table-wrap tbody tr {
+    display: table;
+    width: 100%;
+    table-layout: fixed;
 }
 
 .data-table {
