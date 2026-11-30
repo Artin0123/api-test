@@ -298,7 +298,10 @@ a:focus-visible,
     padding: 0.65rem 1.25rem;
     font-size: var(--text-sm);
     font-family: var(--font);
-    font-weight: 500;
+    /* 常驻粗体：雅黑 Regular 的「效」等字形墨迹天生略高于相邻字，
+     * 在 125%/150% 缩放的分数像素下会现形 1px 跳升；Bold 轮廓等高
+     * 不会。未选／选中改以颜色与背景区分。 */
+    font-weight: 600;
     cursor: pointer;
     border-radius: var(--radius-sm);
     transition:
@@ -315,7 +318,6 @@ a:focus-visible,
 .tab-btn.active {
     color: var(--accent-h);
     background: rgba(99, 102, 241, 0.1);
-    font-weight: 600;
 }
 
 /* ── Workspace ─────────────────────────────────────────────────────────── */
@@ -532,36 +534,23 @@ a:focus-visible,
     background: var(--bg-3);
 }
 
+/* 失效密钥／请求记录不再用内部滚动轴：换页钮位于筛选面板与表格中间
+ * （靠左对齐，每页最多 10 笔），容器只在窄屏时保留横向滑动。 */
+.table-pager {
+    display: flex;
+    justify-content: flex-start;
+    margin-bottom: 1rem;
+}
+
+.table-pager .proxy-pagination {
+    margin-top: 0;
+    justify-content: flex-start;
+}
+
 #dk-table-wrap,
 #logs-table-wrap {
     overflow-x: auto;
     overflow-y: visible;
-}
-
-#dk-table-wrap thead,
-#logs-table-wrap thead {
-    display: block;
-    overflow-y: hidden;
-    scrollbar-gutter: stable;
-    background: var(--bg-3);
-}
-
-#dk-table-wrap tbody,
-#logs-table-wrap tbody {
-    display: block;
-    max-height: calc(20 * 2.65rem);
-    overflow-y: auto;
-    overflow-x: hidden;
-    scrollbar-gutter: stable;
-}
-
-#dk-table-wrap thead tr,
-#logs-table-wrap thead tr,
-#dk-table-wrap tbody tr,
-#logs-table-wrap tbody tr {
-    display: table;
-    width: 100%;
-    table-layout: fixed;
 }
 
 .data-table {

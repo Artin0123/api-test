@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useState, useEffect } from "preact/hooks";
 import {
   maskKey,
   maskKeyMobile,
@@ -11,12 +11,15 @@ import {
 import { CustomSelect } from "./CustomSelect";
 import { CopyButton } from "./CopyButton";
 import { DateFilterInput } from "./DateFilterInput";
+import { StepperPagination } from "./StepperPagination";
 import type { DeadKeyRecord, ProviderConfig } from "../../shared/types";
 
 export interface DeadKeysTabProps {
   deadKeys: DeadKeyRecord[];
   providers?: ProviderConfig[];
 }
+
+const DEAD_KEYS_PAGE_SIZE = 10;
 
 export function DeadKeysTab({
   deadKeys,
@@ -26,6 +29,12 @@ export function DeadKeysTab({
   const [filterCode, setFilterCode] = useState("");
   const [filterKey, setFilterKey] = useState("");
   const [filterTo, setFilterTo] = useState("");
+  const [page, setPage] = useState(1);
+
+  // 篩選條件一變就回到第一頁，避免停留在超出總頁數的頁碼。
+  useEffect(() => {
+    setPage(1);
+  }, [filterHost, filterCode, filterKey, filterTo]);
 
   const hosts = Array.from(
     new Set(deadKeys.map((dk) => dk.provider_host).filter(Boolean)),
@@ -49,6 +58,13 @@ export function DeadKeysTab({
     }
     return true;
   });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / DEAD_KEYS_PAGE_SIZE));
+  const currentPage = Math.min(Math.max(1, page), totalPages);
+  const pagedDeadKeys = filtered.slice(
+    (currentPage - 1) * DEAD_KEYS_PAGE_SIZE,
+    currentPage * DEAD_KEYS_PAGE_SIZE,
+  );
 
   const errorMessageOf = (dk: DeadKeyRecord) => {
     if (dk.error_message) return dk.error_message;
@@ -141,6 +157,17 @@ export function DeadKeysTab({
         />
       </div>
 
+      {totalPages > 1 && (
+        <div class="table-pager" id="dk-pagination-wrap">
+          <StepperPagination
+            id="dk-pagination"
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onGoPage={setPage}
+          />
+        </div>
+      )}
+
       {filtered.length === 0 ? (
         <div id="dk-empty" class="state-card">
           尚无失效的密钥记录。
@@ -171,12 +198,14 @@ export function DeadKeysTab({
               </tr>
             </thead>
             <tbody>
-              {filtered.map((dk, idx) => {
+              {pagedDeadKeys.map((dk, idx) => {
                 const errMsg = errorMessageOf(dk);
                 return (
                   <tr key={dk.id}>
                     <td class="dk-num-col">
-                      <span class="dk-num-cell">{idx + 1}</span>
+                      <span class="dk-num-cell">
+                        {(currentPage - 1) * DEAD_KEYS_PAGE_SIZE + idx + 1}
+                      </span>
                     </td>
                     <td class="dk-host-col">
                       <span class="dk-host-cell" title={dk.provider_host}>

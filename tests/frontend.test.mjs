@@ -663,6 +663,90 @@ test("DeadKeysTab displays expired_at/created_at timestamp without defaulting to
   assert.ok(!text.includes("确认删除") && !text.includes("删除密钥"), "no delete UI in read-only tab");
 });
 
+test("dead keys and logs tables paginate at 10 rows per page between the filter panel and the table", () => {
+  const mock = JSON.parse(read("mock.json"));
+  assert.ok(mock.dead_keys.length >= 31 && mock.proxy_logs.length >= 31, "mock needs 3 pages (31+ rows at 10 per page) to exercise paging");
+
+  function findNodes(node, predicate) {
+    const matched = [];
+    if (!node) return matched;
+    if (predicate(node)) matched.push(node);
+    for (const child of node.childNodes || []) {
+      matched.push(...findNodes(child, predicate));
+    }
+    return matched;
+  }
+
+  // Dead keys: first page shows rows 1-10 only, with the pager between the filter panel and the table
+  const dkRoot = createMockElement("div");
+  render(h(components.DeadKeysTab, { deadKeys: mock.dead_keys }), dkRoot);
+  const dkRows = findNodes(dkRoot, (n) => (n.attributes?.class || "").includes("dk-num-cell"));
+  assert.equal(dkRows.length, 10, `dead-keys page 1 must show exactly 10 rows, got ${dkRows.length}`);
+  assert.ok(
+    findNodes(dkRoot, (n) => n.attributes?.id === "dk-pagination")[0],
+    "#dk-pagination must render below the filter panel",
+  );
+  const dkTotal = findNodes(dkRoot, (n) => (n.attributes?.class || "").includes("proxy-page-total"))[0];
+  assert.ok(dkTotal, "dead-keys pager must show the total page count");
+
+  // Logs: same 10-row contract
+  const logsRoot = createMockElement("div");
+  render(h(components.LogsTab, { logs: mock.proxy_logs, total: mock.proxy_logs.length }), logsRoot);
+  const logRows = findNodes(logsRoot, (n) => (n.attributes?.class || "").includes("logs-time-col") && n.nodeName === "TD");
+  assert.equal(logRows.length, 10, `logs page 1 must show exactly 10 rows, got ${logRows.length}`);
+  assert.ok(
+    findNodes(logsRoot, (n) => n.attributes?.id === "logs-pagination")[0],
+    "#logs-pagination must render below the filter panel",
+  );
+  const logsTotal = findNodes(logsRoot, (n) => (n.attributes?.class || "").includes("proxy-page-total"))[0];
+  assert.ok(logsTotal, "logs pager must show the total page count");
+
+  // The pager sits between the filter panel and the table, left-aligned
+  const styleCss = read("style.css");
+  const dkSrc = readFrontend("components/DeadKeysTab.tsx");
+  const logsSrc = readFrontend("components/LogsTab.tsx");
+  for (const [src, wrapId] of [
+    [dkSrc, "dk-pagination-wrap"],
+    [logsSrc, "logs-pagination-wrap"],
+  ]) {
+    assert.match(src, new RegExp(`id="${wrapId}"[\\s\\S]*?class="table-pager"|class="table-pager"[\\s\\S]*?id="${wrapId}"`));
+    assert.match(src, /table-pager[\s\S]*?StepperPagination/);
+    assert.doesNotMatch(src, /panel-head-actions[\s\S]*?StepperPagination/, "pager must not sit in the panel head");
+    // The pager renders after the filter panel and before the table wrapper
+    const filterIdx = src.indexOf("filter-panel");
+    const pagerIdx = src.indexOf("table-pager");
+    const tableIdx = src.indexOf("table-wrap");
+    assert.ok(filterIdx >= 0 && pagerIdx > filterIdx && tableIdx > pagerIdx, `${wrapId} must sit between the filter panel and the table`);
+  }
+  assert.match(
+    styleCss,
+    /\.table-pager\s+\.proxy-pagination\s*\{[^}]*justify-content:\s*flex-start;/,
+    ".table-pager must left-align the pager",
+  );
+  assert.match(
+    styleCss,
+    /\.table-pager\s+\.proxy-pagination\s*\{[^}]*margin-top:\s*0;/,
+    ".table-pager must reset the pager's grid margin",
+  );
+});
+
+test("internal page changes rely on the browser's natural scroll; only tab switches pull to top", () => {
+  // 換頁重繪不干预工作区滚动：等高满页浏览器自然保持位置，短末页自然 clamp；
+  // 之前观察到的跳变是程式化点击画面外按钮触发 focus 卷动的假象，真实
+  // 用户点击时换页钮必在可视区内，不会发生。任何 scrollTop 写入只允许出现在
+  // 顶部分页切换（main.tsx handleTabChange）与回到顶部按钮。
+  for (const name of ["DeadKeysTab", "LogsTab", "ProxyTab"]) {
+    const src = readFrontend(`components/${name}.tsx`);
+    assert.ok(!src.includes("useWorkspaceScroll"), `${name} must not manipulate scroll on page change`);
+    assert.ok(!/\.workspace-wrap/.test(src), `${name} must not touch the workspace scroll container`);
+    assert.doesNotMatch(src, /onGoPage=\{setPage\((?!\))/, `${name} pager wiring stays a plain setPage`);
+  }
+  const mainSrc = readFrontend("main.tsx");
+  assert.match(mainSrc, /handleTabChange\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*?wrap\.scrollTop\s*=\s*0/, "switching top tabs must scroll the workspace back to top");
+  const scrollSrc = readFrontend("components/ScrollToTop.tsx");
+  assert.match(scrollSrc, /scrollTo\(\{\s*top:\s*0/, "the back-to-top button stays the only other scroll control");
+});
+
 test("ResultsTab renders valid keys and invalid_groups correctly", () => {
   const root = createMockElement("div");
   const resultsData = {
@@ -809,9 +893,9 @@ test("CSS scrollbar stability, status code typography, proxy action styles, and 
   assert.match(editorSrc, /btn-danger-solid/);
   assert.match(mainSrc, /确定删除 \${host} \(\${p\.provider_type}\) ？/);
 
-  // 5. Mock records count >= 21
-  assert.ok(mockJson.dead_keys.length >= 21, `dead_keys must have >= 21 rows, got ${mockJson.dead_keys.length}`);
-  assert.ok(mockJson.proxy_logs.length >= 21, `proxy_logs must have >= 21 rows, got ${mockJson.proxy_logs.length}`);
+  // 5. Mock records cover 3+ pages (10 rows/page)
+  assert.ok(mockJson.dead_keys.length >= 31, `dead_keys must have >= 31 rows (3 pages of 10), got ${mockJson.dead_keys.length}`);
+  assert.ok(mockJson.proxy_logs.length >= 31, `proxy_logs must have >= 31 rows (3 pages of 10), got ${mockJson.proxy_logs.length}`);
 
   // 6. Editor footer layout & alignment
   const modalsCss = read("style-modals.css");
@@ -930,19 +1014,16 @@ test("ScrollToTop component and ProxyTab in-place card position stability", () =
   assert.equal(scrollBtn.attributes?.["aria-label"], "回到顶部");
   assert.ok(scrollBtn.attributes?.class?.includes("btn-scroll-top"));
 
-  // Verify CSS contains .btn-scroll-top rules and .proxy-key-grid min-height
+  // Verify CSS no longer scroll-caps the dead-keys/logs tables (pagination replaces the inner scrollbar)
   const styleCss = read("style.css");
   const formsCss = read("style-forms.css");
   const scrollToTopSrc = readFrontend("components/ScrollToTop.tsx");
   assert.match(scrollToTopSrc, /cur\s*>\s*80/);
-  assert.match(
-    styleCss,
-    /#dk-table-wrap tbody,\s*#logs-table-wrap tbody\s*\{[^}]*max-height:\s*calc\(20\s*\*\s*2\.65rem\);[\s\S]*?overflow-y:\s*auto;[\s\S]*?scrollbar-gutter:\s*stable;/,
-  );
-  assert.match(
-    styleCss,
-    /#dk-table-wrap thead,\s*#logs-table-wrap thead\s*\{[^}]*display:\s*block;[\s\S]*?overflow-y:\s*hidden;[\s\S]*?scrollbar-gutter:\s*stable;/,
-  );
+  assert.doesNotMatch(styleCss, /#dk-table-wrap tbody[\s\S]*?max-height/, "dead-keys tbody must not scroll-cap rows");
+  assert.doesNotMatch(styleCss, /#logs-table-wrap tbody[\s\S]*?max-height/, "logs tbody must not scroll-cap rows");
+  assert.doesNotMatch(styleCss, /#dk-table-wrap thead[\s\S]*?display:\s*block/, "dead-keys thead must render as a normal table head");
+  assert.match(readFrontend("components/DeadKeysTab.tsx"), /DEAD_KEYS_PAGE_SIZE\s*=\s*10/);
+  assert.match(readFrontend("components/LogsTab.tsx"), /LOGS_PAGE_SIZE\s*=\s*10/);
   assert.match(styleCss, /\.btn-scroll-top\s*\{[^}]*position:\s*fixed;/);
   assert.match(styleCss, /\.btn-scroll-top\.is-visible\s*\{[^}]*opacity:\s*1;/);
   assert.match(formsCss, /\.proxy-key-grid\s*\{[^}]*min-height:\s*480px;/);

@@ -14,7 +14,7 @@
 這是一個架構在 **Cloudflare Pages** 與 **GitHub Actions** 上的**多服務商 API 金鑰檢測、直連輪詢轉發與完整請求日誌平台**：
 
 - **日常巡檢**：在網頁後台維護各家 API 服務商的金鑰與模型清單，由每日自動排程（或「`测试结果`」頁手動觸發／本機執行）直接向各服務商 `api_base` 發送純非串流請求並發測試「每把金鑰 × 每個模型」，彙整可用金鑰、可用模型、總耗時、思考能力與失敗原因，並依服務商指紋自動對帳失效清單與發送 Discord 通知。
-- **對外直連轉發與請求記錄**：同一份服務商設定只要填上轉發別名，外部軟體與「`轮询转发`」手動測試即可直接向服務商 `api_base` 發送請求（不再依賴 Cloudflare AI Gateway）。Worker 以單一執行體記憶體快照搭配游標輪流挑選未禁用金鑰、秒級即時刷新「最近使用」，並透過 `response.body.tee()` 與背景 `ctx.waitUntil` 零首字節阻塞重組 SSE 串流與寫入 D1 `proxy_logs`（保留最新 1,980 筆，供第五分頁「`请求记录`」檢索與排錯）。轉發期間遇錯會自動累計失敗次數、達門檻禁用並換下一把重試；待手動測試成功、人工按恢復或下次每日巡檢證實恢復後重新投入輪用。
+- **對外直連轉發與請求記錄**：同一份服務商設定只要填上轉發別名，外部軟體與「`轮询转发`」手動測試即可直接向服務商 `api_base` 發送請求（不再依賴 Cloudflare AI Gateway）。Worker 以單一執行體記憶體快照搭配游標輪流挑選未禁用金鑰、秒級即時刷新「最近使用」，並透過 `response.body.tee()` 與背景 `ctx.waitUntil` 零首字節阻塞重組 SSE 串流與寫入 D1 `proxy_logs`（保留最新 999 筆，供第五分頁「`请求记录`」檢索與排錯）。轉發期間遇錯會自動累計失敗次數、達門檻禁用並換下一把重試；待手動測試成功、人工按恢復或下次每日巡檢證實恢復後重新投入輪用。
 
 ---
 
@@ -260,8 +260,8 @@ flowchart TD
 | `POST /api/proxy/test-commit` | 「`轮询转发`」批量測試全部探測完成後呼叫一次 | 管理認證（限 D1 模式） | 以單一 `db.batch()`（按 90 參數分塊 `IN (...)`）一次提交整批金鑰的成功解禁與失敗累加，並同步記憶體快照與 `state_seq`。 |
 | `POST /api/proxy/recover` | 「`轮询转发`」單把點「`恢复`」（傳 `{ fp, id }`）或工具列點「`恢复所有密钥`」（傳 `{ fp, all: true }`） | 管理認證（限 D1 模式） | 將指定列（或該服務商所有 `disabled = 1` 列）清為 `disabled = 0, fail_count = 0`，並即時同步記憶體快照。 |
 | `POST /api/proxy/disable` | 「`轮询转发`」單把點「`禁用`」（傳 `{ fp, id }`） | 管理認證（限 D1 模式） | 將指定列設為 `disabled = 1`（保留既有 `fail_count`），並即時同步記憶體快照。 |
-| `GET /api/proxy/logs` | 切換／篩選／翻頁「`请求记录`」分頁，或點擊單筆開啟詳情彈窗／按需複製歷史舊鑰（`?id=`） | 管理認證（限 D1 模式） | 列表模式**僅回傳遮罩 `key_masked`**（絕不暴露明文 `api_key`）：無篩選時直接依主鍵倒序讀取當頁 20 筆並搭配 `headId` 校驗的 `logFacets` 快取，有篩選時掃描最新 1,980 筆視窗（省略大欄位）完成 `alias`、`status`（`ok`／`fail`／指定狀態碼）、`key`（明文或遮罩）、`model`、`to_ts`（時間早於）過濾；`?id=` 模式主鍵直查完整去敏內容、上游網址 `upstream_url`、`user_agent` 與明文 `api_key`（供詳情彈窗及已刪除舊鑰按需複製）。 |
-| `* /proxy/{alias}/...` | 外部呼叫軟體送出 AI 請求 | `app_settings.proxy_password`（`Bearer` / `x-api-key` / `x-goog-api-key`） | 記憶體快照驗密與游標挑鑰 → 標頭淨化（剝除 `Location`/IP/Cookie）與 `redirect: "manual"` 直連上游 → 非 2xx 換鑰重試（最多 3 次，每次嘗試獨立寫入一筆紀錄） → `tee()` 串流直通並於 `ctx.waitUntil` 單次 `db.batch()` 寫入帳本與 `proxy_logs`（超過 1,980 筆自動清除）。 |
+| `GET /api/proxy/logs` | 切換／篩選「`请求记录`」分頁，或點擊單筆開啟詳情彈窗／按需複製歷史舊鑰（`?id=`）；換頁為前端每頁 10 筆純客戶端操作，不打 API | 管理認證（限 D1 模式） | 列表模式**僅回傳遮罩 `key_masked`**（絕不暴露明文 `api_key`）：無篩選時直接依主鍵倒序一次讀取全部最新 999 筆（`PROXY_LOGS_PAGE_SIZE = 999`、單頁）並搭配 `headId` 校驗的 `logFacets` 快取，有篩選時掃描最新 999 筆視窗（省略大欄位）完成 `alias`、`status`（`ok`／`fail`／指定狀態碼）、`key`（明文或遮罩）、`model`、`to_ts`（時間早於）過濾；`?id=` 模式主鍵直查完整去敏內容、上游網址 `upstream_url`、`user_agent` 與明文 `api_key`（供詳情彈窗及已刪除舊鑰按需複製）。 |
+| `* /proxy/{alias}/...` | 外部呼叫軟體送出 AI 請求 | `app_settings.proxy_password`（`Bearer` / `x-api-key` / `x-goog-api-key`） | 記憶體快照驗密與游標挑鑰 → 標頭淨化（剝除 `Location`/IP/Cookie）與 `redirect: "manual"` 直連上游 → 非 2xx 換鑰重試（最多 3 次，每次嘗試獨立寫入一筆紀錄） → `tee()` 串流直通並於 `ctx.waitUntil` 單次 `db.batch()` 寫入帳本與 `proxy_logs`（超過 999 筆自動清除）。 |
 
 ---
 

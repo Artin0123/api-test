@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useState, useEffect } from "preact/hooks";
 import {
   maskKey,
   formatLogClock,
@@ -12,6 +12,7 @@ import { Dialog } from "./Dialog";
 import { CustomSelect } from "./CustomSelect";
 import { CopyButton } from "./CopyButton";
 import { DateFilterInput } from "./DateFilterInput";
+import { StepperPagination } from "./StepperPagination";
 import { api } from "../api";
 import type { ProxyLogRecord, ProviderConfig } from "../../shared/types";
 
@@ -23,7 +24,7 @@ export interface LogsTabProps {
   onViewDetail?: (log: ProxyLogRecord) => void;
 }
 
-const LOGS_MAX_CAP = 999;
+const LOGS_PAGE_SIZE = 10;
 
 function resolveLogUpstreamUrl(
   log: ProxyLogRecord,
@@ -80,6 +81,12 @@ export function LogsTab({
   const [filterKey, setFilterKey] = useState("");
   const [filterModel, setFilterModel] = useState("");
   const [filterTo, setFilterTo] = useState("");
+  const [page, setPage] = useState(1);
+
+  // 篩選條件一變就回到第一頁，避免停留在超出總頁數的頁碼。
+  useEffect(() => {
+    setPage(1);
+  }, [filterAlias, filterStatus, filterKey, filterModel, filterTo]);
 
   const [selectedLog, setSelectedLog] = useState<ProxyLogRecord | null>(null);
 
@@ -157,7 +164,15 @@ export function LogsTab({
     }
   };
 
-  const displayLogs = filteredLogs.slice(0, LOGS_MAX_CAP);
+  const totalLogPages = Math.max(
+    1,
+    Math.ceil(filteredLogs.length / LOGS_PAGE_SIZE),
+  );
+  const currentLogPage = Math.min(Math.max(1, page), totalLogPages);
+  const displayLogs = filteredLogs.slice(
+    (currentLogPage - 1) * LOGS_PAGE_SIZE,
+    currentLogPage * LOGS_PAGE_SIZE,
+  );
 
   const getAliasFormatLabel = (rawAlias: string) => {
     if (!rawAlias || rawAlias === "-") return "-";
@@ -250,6 +265,17 @@ export function LogsTab({
           onChange={(val) => setFilterTo(val)}
         />
       </div>
+
+      {totalLogPages > 1 && (
+        <div class="table-pager" id="logs-pagination-wrap">
+          <StepperPagination
+            id="logs-pagination"
+            currentPage={currentLogPage}
+            totalPages={totalLogPages}
+            onGoPage={setPage}
+          />
+        </div>
+      )}
 
       {filteredLogs.length === 0 ? (
         <div id="logs-empty" class="state-card">

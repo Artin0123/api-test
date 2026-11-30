@@ -227,18 +227,19 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 
 ---
 
-## 十四、介面佈局收斂、表格滾動軸與請求記錄 999 筆上限（2026-11-30）
+## 十四、介面佈局收斂、表格換頁與請求記錄 999 筆上限（2026-11-30）
 
-- **表格 20 筆資料高度與無擠壓內部滾動**：
-  - 「失效密鑰」與「請求記錄」表格外層容器（`#dk-table-wrap`, `#logs-table-wrap`）設置最大高度為 20 筆資料之空間（`max-height: calc(20 * 2.65rem + 2.75rem)`），未達 20 筆時隨內容自適應緊湊高度，超過 20 筆時內部自動出現垂直滾動軸。
-  - 樣式全面套用 `scrollbar-gutter: stable` 搭配 `overflow-y: overlay`，無論桌機或行動裝置，滾動軸出現時均不擠壓表格內容或造成版面橫向跳動。
-  - 表頭 `thead th` 設為 `position: sticky; top: 0; z-index: 2; background: var(--bg-3)`，滾動瀏覽長列表時標題固定吸頂。
-- **請求記錄上限收斂為 999 筆與移除換頁按鈕**：
+- **表格改為換頁分頁、每頁最多 10 筆、移除內部滾動軸**：
+  - 「失效密鑰」與「請求記錄」表格不再以容器 `max-height` 配內部垂直滾動軸瀏覽，改由篩選面板與表格中間的換頁鈕（`<StepperPagination>`，包在 `.table-pager`，靠左對齊 `justify-content: flex-start`）分頁，每頁最多 10 筆；篩選條件一變即自動回到第一頁，失效密鑰的「编号」欄以全清單序号遞增（第 2 頁第一列為 11），不因換頁重計。
+  - 換頁鈕僅在超過 10 筆（`totalPages > 1`）時顯示，未滿一頁時隱藏；`.proxy-pagination` 原本為配合卡片網格底部而設的 `margin-top: 1rem` 與靠右對齊，由 `.table-pager .proxy-pagination`（`margin-top: 0; justify-content: flex-start`）歸零並靠左，讓換頁鈕與下方表格左緣切齊。
+  - **內部換頁不干预滾動（以瀏覽器自然行為為準）**：換頁重繪時不做任何 scrollTop 讀寫——等高滿頁瀏覽器本就自然保持位置（實測 scrollTop 243 換頁後仍 243），切到不滿 10 筆的短末頁時內容變短，自然 clamp 到可捲動最大值（實測 118/118），屬物理上無法避免的必然。切換頂部分頁（`handleTabChange`）拉回頂端的既有行為不變。曾短暫引入 `useWorkspaceScroll` 在換頁前後記錄還原 scrollTop，後纻實測發現其唯一可觀察效果只是掩蓋「程式化點擊畫面外按鈕觸發 focus 捲動」的測試假象（真實點擊時換頁鈕必在可視區內，不會發生），故移除，回歸零干预。
+  - 移除 `#dk-table-wrap`／`#logs-table-wrap` 的 `thead`／`tbody` `display: block` 切分、`max-height: calc(20 * 2.65rem)` 與 `scrollbar-gutter: stable` 等滾動軸樣式，表格回復正常 table 佈局；窄屏時僅保留橫向滑動（`overflow-x: auto`）供 `min-width` 表格使用。
+- **請求記錄上限收斂為 999 筆與前端換頁**：
   - 配合系統全站 999 規格，將 D1 `proxy_logs` 總筆數上限由 1,980 筆收斂為 999 筆（`PROXY_LOGS_CAP = 999`），背景清理改為 `DELETE ... OFFSET 999`。
-  - 移除「請求記錄」分頁按鈕（`<StepperPagination>`），單頁直接載入並透過 20 筆高度之滾動軸瀏覽，描述文字同步更新為「最多保留 999 筆」。
-- **輪詢轉發控制列改至面板與卡片中間**：
-  - 將「測試有效密鑰」、「測試無效密鑰」、「恢復所有密鑰」按鈕自上方工具列移出，置於工具列（`.proxy-toolbar`）與卡片網格（`.proxy-key-grid`）中間的獨立控制列（`.proxy-actions-bar`），並維持靠右置齊（`margin-left: auto`）。
-  - 分頁按鈕（`<StepperPagination>`）移入同一排靠左，僅當該服務商之有效／無效金鑰總數達到 10 支以上（`sortedKeys.length >= 10`）時才顯示，未滿 10 支時隱藏且右側操作按鈕依然靠右對齊；卡片網格底部不再重複顯示分頁按鈕。
+  - 「請求記錄」一次載入最新 999 筆後由前端以 `LOGS_PAGE_SIZE = 10` 分頁渲染（描述文字同步為「最多保留 999 筆」），換頁鈕位於篩選面板與表格中間靠左，與「失效密鑰」一致。
+- **輪詢轉發控制列維持在面板與卡片中間**：
+  - 「測試有效密鑰」、「測試無效密鑰」、「恢復所有密鑰」按鈕維持置於工具列（`.proxy-toolbar`）與卡片網格（`.proxy-key-grid`）中間的獨立控制列（`.proxy-actions-bar`），靠右置齊（`margin-left: auto`）。
+  - 分頁按鈕（`<StepperPagination>`）維持在同一排靠左，僅當該服務商之有效／無效金鑰總數達到 10 支以上（`sortedKeys.length >= 10`）時才顯示，未滿 10 支時隱藏且右側操作按鈕依然靠右對齊；卡片網格底部不再重複顯示分頁按鈕。
 - **細節語意與樣式全面同步**：
   - 失效密鑰 KEY 欄位包裝回 `<code class="dk-key-cell">`，空錯誤訊息顯示為語意化 `<span class="na">(none)</span>`。
   - 供應商格式全域統一為 `供应商 (格式)`（如 `dashscope (openai)`），涵蓋失效密鑰與請求記錄之下拉選單及表格。
@@ -246,3 +247,4 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
   - 應用設定與服務商儲存維持原版安靜體驗，移除存檔時多餘的 Toast 提示。
   - 應用設定 Discord Webhook 測試改由按鈕切換文字狀態（「发送中...」／「发送成功！」），錯誤訊息拋至底部 `#settings-error`，徹底移除破壞排版的行內小字。
   - 日期過濾器嚴格過濾非數字字元，自動正規化與補斜線，避免格式錯誤。
+- **頂部分頁按鈕常駐粗體（`font-weight: 600`）**：雅黑 Regular 的「效」字形墨迹天生略高于相邻字，在 125%/150% 显示缩放的分数像素下会现形 1px 跳升（实测 21px 下失效密钥为 5/4/5/5，请求记录落差达 2px）；Bold 轮廓等高（实测分别为 4/4/4/4 与 4/4/5/5，各组落差均不增）。改将 `.tab-btn` 固定为 `font-weight: 600` 并移除 `.tab-btn.active` 的重复声明，未选／选中改以颜色与背景区分；`text-rendering: geometricPrecision` 实测无效，原因是轮廓差异而非网格适配。
