@@ -73,7 +73,6 @@ export function ProxyTab({
   );
   const [currentModel, setCurrentModel] = useState<string>("");
   const [page, setPage] = useState(1);
-  const [pageInput, setPageInput] = useState("1");
   const [isBusy, setIsBusy] = useState(false);
 
   const sectionRef = useRef<HTMLElement>(null);
@@ -104,7 +103,6 @@ export function ProxyTab({
       const defaultM = activeProvider.test_model || models[0] || "";
       setCurrentModel(defaultM);
       setPage(1);
-      setPageInput("1");
     }
   }, [activeProvider?.fp]);
 
@@ -197,17 +195,6 @@ export function ProxyTab({
   const goToPage = (p: number) => {
     const target = Math.max(1, Math.min(p, totalPages));
     setPage(target);
-    setPageInput(String(target));
-  };
-
-
-  const commitPageInput = () => {
-    const num = parseInt(pageInput, 10);
-    if (Number.isFinite(num)) {
-      goToPage(num);
-    } else {
-      setPageInput(String(currentPage));
-    }
   };
 
   const triggerToast = (
@@ -318,20 +305,20 @@ export function ProxyTab({
       if (onBatchTest) {
         await onBatchTest(p.fp, mode, selectedModel);
       } else {
-        for (const k of targetKeys) {
-          try {
-            const res = await onTestKey(p.fp, k.id!, selectedModel, true);
-            if (res && res.ok) {
-              ok++;
-              commitResults.push({ id: Number(k.id), ok: true });
-            } else {
-              fail++;
-              commitResults.push({ id: Number(k.id), ok: false });
+        const probeResults = await Promise.all(
+          targetKeys.map(async (k) => {
+            try {
+              const res = await onTestKey(p.fp, k.id!, selectedModel, true);
+              return { id: Number(k.id), ok: Boolean(res && res.ok) };
+            } catch {
+              return { id: Number(k.id), ok: false };
             }
-          } catch {
-            fail++;
-            commitResults.push({ id: Number(k.id), ok: false });
-          }
+          }),
+        );
+        for (const r of probeResults) {
+          if (r.ok) ok++;
+          else fail++;
+          commitResults.push(r);
         }
         if (onCommitTests && commitResults.length > 0) {
           await onCommitTests(p.fp, commitResults);
@@ -451,7 +438,6 @@ export function ProxyTab({
                     setCurrentModel(p.test_model || m[0] || "");
                   }
                   setPage(1);
-                  setPageInput("1");
                 }}
               />
             </div>

@@ -672,6 +672,12 @@ export function EditorDialog({
                 if (error && error.startsWith("即将删除")) {
                   setError(null);
                 }
+              } else if (
+                currentRemoved.length !== pendingRemovedKeys.length ||
+                !currentRemoved.every((k, i) => k === pendingRemovedKeys[i])
+              ) {
+                setPendingRemovedKeys(currentRemoved);
+                setError(`即将删除 ${currentRemoved.length} 支密钥；确认后才会储存。`);
               }
             }
             if (typeof requestAnimationFrame === "function") {

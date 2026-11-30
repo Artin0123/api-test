@@ -27,6 +27,7 @@ export function ScrollToTop() {
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       window.addEventListener("scroll", handleScroll, { passive: true });
     }
+    handleScroll();
 
     return () => {
       if (wrap) wrap.removeEventListener("scroll", handleScroll);
@@ -41,11 +42,25 @@ export function ScrollToTop() {
       typeof document !== "undefined" && typeof document.querySelector === "function"
         ? document.querySelector(".workspace-wrap")
         : null;
-    if (wrap && typeof wrap.scrollTo === "function") {
-      wrap.scrollTo({ top: 0, behavior: "smooth" });
+    if (wrap) {
+      if (typeof wrap.scrollTo === "function") {
+        try {
+          wrap.scrollTo({ top: 0, behavior: "smooth" });
+        } catch {
+          wrap.scrollTop = 0;
+        }
+      } else {
+        wrap.scrollTop = 0;
+      }
     }
-    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+    if (typeof window !== "undefined") {
+      if (typeof window.scrollTo === "function") {
+        try {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch {
+          window.scroll?.(0, 0);
+        }
+      }
     }
   };
 

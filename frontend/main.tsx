@@ -521,7 +521,7 @@ export function App() {
               onDismissToast={dismissToast}
               onTestKey={async (fp, id, model, deferWrite) => {
                 const res = await api.testProxyKey(fp, id, model, deferWrite);
-                loadTabData("proxy");
+                if (!deferWrite) loadTabData("proxy");
                 return res;
               }}
               onDisableKey={async (fp, id) => {

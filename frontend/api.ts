@@ -158,13 +158,15 @@ export async function apiRequest<T = any>(
         }
         const fp = body.fp;
         const records = body.records || [];
-        const threshold = Number(mock.settings?.proxy_fail_threshold || 3);
+        const threshold = Number(mock.settings?.proxy_fail_threshold) || 3;
         const provider =
           (mock._proxyProviders || []).find((p: any) => p.fp === fp) ||
           mock._proxyProviders?.[0];
         if (provider && Array.isArray(records)) {
           for (const rec of records) {
-            const k = provider.keys?.find((item: any) => item.id === rec.id);
+            const k = provider.keys?.find(
+              (item: any) => Number(item.id) === Number(rec.id),
+            );
             if (k) {
               if (rec.ok) {
                 k.fail_count = 0;
@@ -201,8 +203,8 @@ export async function apiRequest<T = any>(
         const provider =
           (mock._proxyProviders || []).find((p: any) => p.fp === fp) ||
           mock._proxyProviders?.[0];
-        const key = provider?.keys?.find((k: any) => k.id === id);
-        const threshold = Number(mock.settings?.proxy_fail_threshold || 3);
+        const key = provider?.keys?.find((k: any) => Number(k.id) === id);
+        const threshold = Number(mock.settings?.proxy_fail_threshold) || 3;
 
         const masked = key?.masked || "";
         // Designate failing keys: key 2 (bbbb) and key 4 (dddd) fail.
@@ -267,7 +269,7 @@ export async function apiRequest<T = any>(
           for (const prov of mock._proxyProviders) {
             if ((!fp && !alias) || prov.fp === fp || prov.alias === alias) {
               for (const k of prov.keys) {
-                if (all || k.id === id) {
+                if (all || Number(k.id) === Number(id)) {
                   k.disabled = false;
                   k.fail_count = 0;
                   k.last_error = null;
@@ -287,7 +289,9 @@ export async function apiRequest<T = any>(
             const targetId = id ?? key_id;
             for (const prov of mock._proxyProviders) {
               if ((!fp && !alias) || prov.fp === fp || prov.alias === alias) {
-                const k = prov.keys.find((key: any) => key.id === targetId);
+                const k = prov.keys.find(
+                  (key: any) => Number(key.id) === Number(targetId),
+                );
                 if (k) {
                   k.disabled = disabled !== false;
                 }
