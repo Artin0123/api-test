@@ -541,6 +541,8 @@ a:focus-visible,
 #dk-table-wrap thead,
 #logs-table-wrap thead {
     display: block;
+    overflow-y: hidden;
+    scrollbar-gutter: stable;
     background: var(--bg-3);
 }
 
@@ -550,6 +552,7 @@ a:focus-visible,
     max-height: calc(20 * 2.65rem);
     overflow-y: auto;
     overflow-x: hidden;
+    scrollbar-gutter: stable;
 }
 
 #dk-table-wrap thead tr,
