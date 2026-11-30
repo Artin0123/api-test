@@ -197,7 +197,26 @@ export function App() {
     setActiveTab(tab);
     setMobileMenuOpen(false);
     loadTabData(tab);
+    const wrap =
+      typeof document !== "undefined" && typeof document.querySelector === "function"
+        ? document.querySelector(".workspace-wrap")
+        : null;
+    if (wrap) wrap.scrollTop = 0;
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo(0, 0);
+    }
   };
+
+  useEffect(() => {
+    const wrap =
+      typeof document !== "undefined" && typeof document.querySelector === "function"
+        ? document.querySelector(".workspace-wrap")
+        : null;
+    if (wrap) wrap.scrollTop = 0;
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo(0, 0);
+    }
+  }, [activeTab]);
 
   const handleSaveSettings = async (patch: Partial<AppSettings>) => {
     if (!settings) return;

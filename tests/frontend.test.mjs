@@ -992,4 +992,9 @@ test("ScrollToTop component and ProxyTab in-place card position stability", () =
     key2Card.attributes?.class?.includes("proxy-key-card--disabled"),
     "Key 2 card should have disabled styling in-place",
   );
+
+  // 3. Tab switch resets scroll position to top while page change stays in-place
+  const mainSrc = readFrontend("main.tsx");
+  assert.match(mainSrc, /handleTabChange\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*?wrap\.scrollTop\s*=\s*0/);
+  assert.match(mainSrc, /useEffect\(\(\)\s*=>\s*\{[\s\S]*?wrap\.scrollTop\s*=\s*0[\s\S]*?\[activeTab\]\)/);
 });
