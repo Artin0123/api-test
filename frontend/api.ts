@@ -69,8 +69,8 @@ export async function apiRequest<T = any>(
         }
         return { ok: true, dead_keys: mock.dead_keys || [] } as any;
       }
-      if (path.startsWith("/api/proxy/state")) {
-        const providers = (mock.settings?.providers || []).map((p: any, idx: number) => ({
+      if (!mock._proxyProviders) {
+        mock._proxyProviders = (mock.settings?.providers || []).map((p: any, idx: number) => ({
           fp: `mock-fp-${idx}`,
           alias: p.alias || `provider-${idx}`,
           provider_type: p.provider_type,
@@ -78,16 +78,23 @@ export async function apiRequest<T = any>(
           enabled: p.enabled !== false,
           test_model: (p.models || "").split(/[\n,]+/)[0]?.trim(),
           models: (p.models || "").split(/[\n,]+/).map((m: string) => m.trim()).filter(Boolean),
-          keys: (p.keys || "").split("\n").map((k: string, kIdx: number) => ({
-            id: kIdx + 1,
-            masked: k.length > 9 ? `${k.slice(0, 6)}***${k.slice(-3)}` : k,
-            disabled: false,
-            fail_count: 0,
-            last_used_at: Date.now() - 3600000,
-            synced: true,
-          })),
+          keys: (p.keys || "").split("\n").map((k: string, kIdx: number) => {
+            const isFailed = idx === 0 && (kIdx === 2 || kIdx === 3);
+            return {
+              id: kIdx + 1,
+              masked: k.length > 9 ? `${k.slice(0, 6)}***${k.slice(-3)}` : k,
+              disabled: isFailed,
+              fail_count: isFailed ? 3 : 0,
+              last_failed_at: isFailed ? Date.now() - 1800000 : null,
+              last_error: isFailed ? "401 Incorrect API key provided" : null,
+              last_used_at: Date.now() - 3600000,
+              synced: true,
+            };
+          }),
         }));
-        return { ok: true, providers, proxy_enabled: true } as any;
+      }
+      if (path.startsWith("/api/proxy/state")) {
+        return { ok: true, providers: mock._proxyProviders, proxy_enabled: true } as any;
       }
       if (path.startsWith("/api/proxy/logs")) {
         const url = new URL(path, "http://localhost");
@@ -114,7 +121,41 @@ export async function apiRequest<T = any>(
       if (path.startsWith("/api/proxy/test")) {
         return { ok: true, latency_ms: 120, status: 200 } as any;
       }
-      if (path.startsWith("/api/proxy/disable") || path.startsWith("/api/proxy/recover")) {
+      if (path.startsWith("/api/proxy/recover")) {
+        let alias: string | null = null;
+        if (options.body) {
+          try {
+            alias = JSON.parse(options.body as string)?.alias;
+          } catch {}
+        }
+        if (mock._proxyProviders) {
+          for (const prov of mock._proxyProviders) {
+            if (!alias || prov.alias === alias) {
+              for (const k of prov.keys) {
+                k.disabled = false;
+                k.fail_count = 0;
+                k.last_error = null;
+              }
+            }
+          }
+        }
+        return { ok: true } as any;
+      }
+      if (path.startsWith("/api/proxy/disable")) {
+        if (options.body && mock._proxyProviders) {
+          try {
+            const { alias, id, key_id, disabled } = JSON.parse(options.body as string);
+            const targetId = id ?? key_id;
+            for (const prov of mock._proxyProviders) {
+              if (!alias || prov.alias === alias) {
+                const k = prov.keys.find((key: any) => key.id === targetId);
+                if (k) {
+                  k.disabled = disabled !== false;
+                }
+              }
+            }
+          } catch {}
+        }
         return { ok: true } as any;
       }
       if (path.startsWith("/api/login") || path.startsWith("/api/logout")) {

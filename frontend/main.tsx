@@ -8,7 +8,7 @@ import { ProxyTab } from "./components/ProxyTab";
 import { LogsTab } from "./components/LogsTab";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { EditorDialog } from "./components/EditorDialog";
-import { providerFingerprint } from "../shared/utils";
+import { providerFingerprint, extractHost } from "../shared/utils";
 import { showProxyToast, dismissProxyToast } from "./toast";
 import type { AppSettings, ProviderConfig, DeadKeyRecord, ProxyLogRecord } from "../shared/types";
 
@@ -230,7 +230,10 @@ export function App() {
 
   const handleDeleteProvider = async (idx: number) => {
     if (!settings) return;
-    if (!confirm("确认删除此来源配置？")) return;
+    const p = settings.providers[idx];
+    if (!p) return;
+    const host = extractHost(p.api_base);
+    if (!confirm(`确定删除 ${host} (${p.provider_type}) ？`)) return;
     const list = settings.providers.filter((_, i) => i !== idx);
     const next = { ...settings, providers: list };
     const res = await api.saveSettings(next);

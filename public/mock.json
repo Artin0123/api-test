@@ -11,7 +11,10 @@
         "keys": "sk-aaaaaaaaaaaaaaaa\nsk-bbbbbbbbbbbbbbbb\nsk-cccccccccccccccc\nsk-dddddddddddddddd\nsk-eeeeeeeeeeeeeeee\nsk-ffffffffffffffff\nsk-gggggggggggggggg\nsk-hhhhhhhhhhhhhhhh\nsk-iiiiiiiiiiiiiiii\nsk-jjjjjjjjjjjjjjjj\nsk-kkkkkkkkkkkkkkkk",
         "models": "qwen-max\nqwen-plus\nqwen-turbo",
         "custom_headers": [
-          { "key": "HTTP-Referer", "value": "https://example.com" }
+          {
+            "key": "HTTP-Referer",
+            "value": "https://example.com"
+          }
         ]
       },
       {
@@ -45,7 +48,10 @@
         "provider_type": "openai",
         "api_base": "https://dashscope.aliyuncs.com/compatible-mode",
         "uploaded_at": "2026-05-20T02:15:00Z",
-        "valid_keys": ["sk-aaaaaaaaaaaaaaaa", "sk-bbbbbbbbbbbbbbbb"],
+        "valid_keys": [
+          "sk-aaaaaaaaaaaaaaaa",
+          "sk-bbbbbbbbbbbbbbbb"
+        ],
         "invalid_groups": [
           {
             "error_code": 401,
@@ -55,7 +61,10 @@
               "type": "invalid_request_error",
               "code": "invalid_api_key"
             },
-            "api_keys": ["sk-cccccccccccccccc", "sk-dddddddddddddddd"]
+            "api_keys": [
+              "sk-cccccccccccccccc",
+              "sk-dddddddddddddddd"
+            ]
           },
           {
             "error_code": 401,
@@ -65,7 +74,9 @@
               "type": "account_deactivated",
               "code": "account_deactivated"
             },
-            "api_keys": ["sk-ffffffffffffffff"]
+            "api_keys": [
+              "sk-ffffffffffffffff"
+            ]
           },
           {
             "error_code": 402,
@@ -75,24 +86,31 @@
               "type": "insufficient_quota",
               "code": "402"
             },
-            "api_keys": ["sk-eeeeeeeeeeeeeeee"]
+            "api_keys": [
+              "sk-eeeeeeeeeeeeeeee"
+            ]
           }
         ],
-        "proven_working_models": ["qwen-max", "qwen-plus"],
-        "failed_models": ["qwen-turbo"],
+        "proven_working_models": [
+          "qwen-max",
+          "qwen-plus"
+        ],
+        "failed_models": [
+          "qwen-turbo"
+        ],
         "model_performance": {
           "qwen-max": {
             "sample_count": 2,
             "content_ever_seen": true,
-            "has_thinking_ratio": 1.0,
+            "has_thinking_ratio": 1,
             "avg_total": 8.567,
             "timeout_count": 0,
             "total_tested": 2,
-            "timeout_rate": 0.0,
+            "timeout_rate": 0,
             "answer_verified": true,
             "sample": {
               "has_thinking": true,
-              "thinking": "Let me think step by step.\n17 \u00d7 19 = 17 \u00d7 (20 - 1) = 340 - 17 = 323",
+              "thinking": "Let me think step by step.\n17 × 19 = 17 × (20 - 1) = 340 - 17 = 323",
               "content": "The answer is **323**."
             }
           },
@@ -103,12 +121,12 @@
             "avg_total": 5.123,
             "timeout_count": 0,
             "total_tested": 2,
-            "timeout_rate": 0.0,
+            "timeout_rate": 0,
             "answer_verified": true,
             "sample": {
               "has_thinking": false,
               "thinking": "",
-              "content": "17 \u00d7 19 = 323"
+              "content": "17 × 19 = 323"
             }
           }
         }
@@ -208,9 +226,489 @@
         "status": "RESOURCE_EXHAUSTED"
       },
       "created_at": "2026-04-02T09:12:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888808",
+      "fp": "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32",
+      "provider_host": "dashscope.aliyuncs.com",
+      "api_key": "sk-mock-deadkey-08-xxxxxxxxxxxxxxxx",
+      "expired_at": "2026-03-28T00:00:00.000Z",
+      "error_code": 401,
+      "error_detail": {
+        "message": "Invalid API Key"
+      },
+      "created_at": "2026-03-28T10:00:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888809",
+      "fp": "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32",
+      "provider_host": "dashscope.aliyuncs.com",
+      "api_key": "sk-mock-deadkey-09-xxxxxxxxxxxxxxxx",
+      "expired_at": "2026-03-25T00:00:00.000Z",
+      "error_code": 402,
+      "error_detail": {
+        "message": "Out of balance"
+      },
+      "created_at": "2026-03-25T11:30:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888810",
+      "fp": "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32",
+      "provider_host": "dashscope.aliyuncs.com",
+      "api_key": "sk-mock-deadkey-10-xxxxxxxxxxxxxxxx",
+      "expired_at": "2026-03-20T00:00:00.000Z",
+      "error_code": 403,
+      "error_detail": {
+        "message": "Account suspended"
+      },
+      "created_at": "2026-03-20T08:15:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888811",
+      "fp": "81c1a40bc2c7fb6cd6cf324bf5666fb3ba091587d5066692762c721283295d62",
+      "provider_host": "api.anthropic.com",
+      "api_key": "sk-ant-mockkey-dead-111111111111111",
+      "expired_at": "2026-03-15T00:00:00.000Z",
+      "error_code": 429,
+      "error_detail": {
+        "message": "Usage limit reached"
+      },
+      "created_at": "2026-03-15T14:20:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888812",
+      "fp": "81c1a40bc2c7fb6cd6cf324bf5666fb3ba091587d5066692762c721283295d62",
+      "provider_host": "api.anthropic.com",
+      "api_key": "sk-ant-mockkey-dead-222222222222222",
+      "expired_at": "2026-03-10T00:00:00.000Z",
+      "error_code": 401,
+      "error_detail": {
+        "message": "Invalid authentication token"
+      },
+      "created_at": "2026-03-10T09:40:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888813",
+      "fp": "c840b6d7908bd78db2cab38c57e16959890422873884312463fb184656001900",
+      "provider_host": "generativelanguage.googleapis.com",
+      "api_key": "AIza-mockkey-dead-13131313131313131313",
+      "expired_at": "2026-03-05T00:00:00.000Z",
+      "error_code": 400,
+      "error_detail": {
+        "message": "API key not valid. Please pass a valid API key."
+      },
+      "created_at": "2026-03-05T16:00:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888814",
+      "fp": "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32",
+      "provider_host": "dashscope.aliyuncs.com",
+      "api_key": "sk-mock-deadkey-14-xxxxxxxxxxxxxxxx",
+      "expired_at": "2026-02-28T00:00:00.000Z",
+      "error_code": 499,
+      "error_detail": {
+        "message": "Client connection terminated"
+      },
+      "created_at": "2026-02-28T12:00:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888815",
+      "fp": "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32",
+      "provider_host": "dashscope.aliyuncs.com",
+      "api_key": "sk-mock-deadkey-15-xxxxxxxxxxxxxxxx",
+      "expired_at": "2026-02-25T00:00:00.000Z",
+      "error_code": 500,
+      "error_detail": {
+        "message": "Internal upstream error"
+      },
+      "created_at": "2026-02-25T07:22:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888816",
+      "fp": "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32",
+      "provider_host": "dashscope.aliyuncs.com",
+      "api_key": "sk-mock-deadkey-16-xxxxxxxxxxxxxxxx",
+      "expired_at": "2026-02-20T00:00:00.000Z",
+      "error_code": 401,
+      "error_detail": {
+        "message": "Expired API key"
+      },
+      "created_at": "2026-02-20T18:10:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888817",
+      "fp": "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32",
+      "provider_host": "dashscope.aliyuncs.com",
+      "api_key": "sk-mock-deadkey-17-xxxxxxxxxxxxxxxx",
+      "expired_at": "2026-02-15T00:00:00.000Z",
+      "error_code": 402,
+      "error_detail": {
+        "message": "Credit exhausted"
+      },
+      "created_at": "2026-02-15T11:05:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888818",
+      "fp": "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32",
+      "provider_host": "dashscope.aliyuncs.com",
+      "api_key": "sk-mock-deadkey-18-xxxxxxxxxxxxxxxx",
+      "expired_at": "2026-02-10T00:00:00.000Z",
+      "error_code": 403,
+      "error_detail": {
+        "message": "Project permission denied"
+      },
+      "created_at": "2026-02-10T05:30:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888819",
+      "fp": "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32",
+      "provider_host": "dashscope.aliyuncs.com",
+      "api_key": "sk-mock-deadkey-19-xxxxxxxxxxxxxxxx",
+      "expired_at": "2026-02-05T00:00:00.000Z",
+      "error_code": 429,
+      "error_detail": {
+        "message": "Too Many Requests"
+      },
+      "created_at": "2026-02-05T13:45:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888820",
+      "fp": "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32",
+      "provider_host": "dashscope.aliyuncs.com",
+      "api_key": "sk-mock-deadkey-20-xxxxxxxxxxxxxxxx",
+      "expired_at": "2026-02-01T00:00:00.000Z",
+      "error_code": 401,
+      "error_detail": {
+        "message": "Revoked key"
+      },
+      "created_at": "2026-02-01T17:15:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888821",
+      "fp": "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32",
+      "provider_host": "dashscope.aliyuncs.com",
+      "api_key": "sk-mock-deadkey-21-xxxxxxxxxxxxxxxx",
+      "expired_at": "2026-01-25T00:00:00.000Z",
+      "error_code": 401,
+      "error_detail": {
+        "message": "Key has been deleted"
+      },
+      "created_at": "2026-01-25T09:00:00.000Z"
+    },
+    {
+      "id": "88888888-8888-4888-8888-888888888822",
+      "fp": "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32",
+      "provider_host": "dashscope.aliyuncs.com",
+      "api_key": "sk-mock-deadkey-22-xxxxxxxxxxxxxxxx",
+      "expired_at": "2026-01-20T00:00:00.000Z",
+      "error_code": 402,
+      "error_detail": {
+        "message": "Arrears limit exceeded"
+      },
+      "created_at": "2026-01-20T14:30:00.000Z"
     }
   ],
   "proxy_logs": [
+    {
+      "id": 22,
+      "ts": 1779522900000,
+      "alias": "dashscope",
+      "provider_type": "openai",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "model": "qwen-plus",
+      "stream": true,
+      "status": 200,
+      "ttfb_ms": 470,
+      "duration_ms": 1980,
+      "key_id": 3,
+      "api_key": "sk-aaaaaaaaaaaaaaaa",
+      "colo": "TPE",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": null,
+      "req_body": "{\n  \"model\": \"qwen-plus\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 22\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"content\": \"Mock response 22\",\n  \"usage\": {\n    \"prompt_tokens\": 15,\n    \"completion_tokens\": 25,\n    \"total_tokens\": 40\n  }\n}"
+    },
+    {
+      "id": 21,
+      "ts": 1779522840000,
+      "alias": "claude-off",
+      "provider_type": "anthropic",
+      "method": "POST",
+      "path": "/v1/messages",
+      "model": "claude-sonnet-4-20250514",
+      "stream": false,
+      "status": 401,
+      "ttfb_ms": 120,
+      "duration_ms": 180,
+      "key_id": 2,
+      "api_key": "sk-ant-mockkey-1111111111111111",
+      "colo": "LAX",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": "Incorrect API key provided",
+      "req_body": "{\n  \"model\": \"claude-sonnet-4-20250514\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 21\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"error\": {\n    \"message\": \"Incorrect API key provided\",\n    \"code\": \"401\"\n  }\n}"
+    },
+    {
+      "id": 20,
+      "ts": 1779522780000,
+      "alias": "dashscope",
+      "provider_type": "openai",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "model": "qwen-plus",
+      "stream": true,
+      "status": 200,
+      "ttfb_ms": 450,
+      "duration_ms": 1900,
+      "key_id": 1,
+      "api_key": "sk-aaaaaaaaaaaaaaaa",
+      "colo": "TPE",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": null,
+      "req_body": "{\n  \"model\": \"qwen-plus\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 20\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"content\": \"Mock response 20\",\n  \"usage\": {\n    \"prompt_tokens\": 15,\n    \"completion_tokens\": 25,\n    \"total_tokens\": 40\n  }\n}"
+    },
+    {
+      "id": 19,
+      "ts": 1779522720000,
+      "alias": "claude-off",
+      "provider_type": "anthropic",
+      "method": "POST",
+      "path": "/v1/messages",
+      "model": "claude-sonnet-4-20250514",
+      "stream": false,
+      "status": 200,
+      "ttfb_ms": 440,
+      "duration_ms": 1860,
+      "key_id": 5,
+      "api_key": "sk-ant-mockkey-1111111111111111",
+      "colo": "LAX",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": null,
+      "req_body": "{\n  \"model\": \"claude-sonnet-4-20250514\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 19\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"content\": \"Mock response 19\",\n  \"usage\": {\n    \"prompt_tokens\": 15,\n    \"completion_tokens\": 25,\n    \"total_tokens\": 40\n  }\n}"
+    },
+    {
+      "id": 18,
+      "ts": 1779522660000,
+      "alias": "dashscope",
+      "provider_type": "openai",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "model": "qwen-plus",
+      "stream": true,
+      "status": 429,
+      "ttfb_ms": 120,
+      "duration_ms": 180,
+      "key_id": 4,
+      "api_key": "sk-aaaaaaaaaaaaaaaa",
+      "colo": "TPE",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": "Rate limit exceeded",
+      "req_body": "{\n  \"model\": \"qwen-plus\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 18\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"error\": {\n    \"message\": \"Rate limit exceeded\",\n    \"code\": \"429\"\n  }\n}"
+    },
+    {
+      "id": 17,
+      "ts": 1779522600000,
+      "alias": "claude-off",
+      "provider_type": "anthropic",
+      "method": "POST",
+      "path": "/v1/messages",
+      "model": "claude-sonnet-4-20250514",
+      "stream": false,
+      "status": 200,
+      "ttfb_ms": 420,
+      "duration_ms": 1780,
+      "key_id": 3,
+      "api_key": "sk-ant-mockkey-1111111111111111",
+      "colo": "LAX",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": null,
+      "req_body": "{\n  \"model\": \"claude-sonnet-4-20250514\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 17\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"content\": \"Mock response 17\",\n  \"usage\": {\n    \"prompt_tokens\": 15,\n    \"completion_tokens\": 25,\n    \"total_tokens\": 40\n  }\n}"
+    },
+    {
+      "id": 16,
+      "ts": 1779522540000,
+      "alias": "dashscope",
+      "provider_type": "openai",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "model": "qwen-plus",
+      "stream": true,
+      "status": 200,
+      "ttfb_ms": 410,
+      "duration_ms": 1740,
+      "key_id": 2,
+      "api_key": "sk-aaaaaaaaaaaaaaaa",
+      "colo": "TPE",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": null,
+      "req_body": "{\n  \"model\": \"qwen-plus\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 16\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"content\": \"Mock response 16\",\n  \"usage\": {\n    \"prompt_tokens\": 15,\n    \"completion_tokens\": 25,\n    \"total_tokens\": 40\n  }\n}"
+    },
+    {
+      "id": 15,
+      "ts": 1779522480000,
+      "alias": "claude-off",
+      "provider_type": "anthropic",
+      "method": "POST",
+      "path": "/v1/messages",
+      "model": "claude-sonnet-4-20250514",
+      "stream": false,
+      "status": 401,
+      "ttfb_ms": 120,
+      "duration_ms": 180,
+      "key_id": 1,
+      "api_key": "sk-ant-mockkey-1111111111111111",
+      "colo": "LAX",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": "Incorrect API key provided",
+      "req_body": "{\n  \"model\": \"claude-sonnet-4-20250514\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 15\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"error\": {\n    \"message\": \"Incorrect API key provided\",\n    \"code\": \"401\"\n  }\n}"
+    },
+    {
+      "id": 14,
+      "ts": 1779522420000,
+      "alias": "dashscope",
+      "provider_type": "openai",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "model": "qwen-plus",
+      "stream": true,
+      "status": 200,
+      "ttfb_ms": 390,
+      "duration_ms": 1660,
+      "key_id": 5,
+      "api_key": "sk-aaaaaaaaaaaaaaaa",
+      "colo": "TPE",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": null,
+      "req_body": "{\n  \"model\": \"qwen-plus\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 14\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"content\": \"Mock response 14\",\n  \"usage\": {\n    \"prompt_tokens\": 15,\n    \"completion_tokens\": 25,\n    \"total_tokens\": 40\n  }\n}"
+    },
+    {
+      "id": 13,
+      "ts": 1779522360000,
+      "alias": "claude-off",
+      "provider_type": "anthropic",
+      "method": "POST",
+      "path": "/v1/messages",
+      "model": "claude-sonnet-4-20250514",
+      "stream": false,
+      "status": 200,
+      "ttfb_ms": 380,
+      "duration_ms": 1620,
+      "key_id": 4,
+      "api_key": "sk-ant-mockkey-1111111111111111",
+      "colo": "LAX",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": null,
+      "req_body": "{\n  \"model\": \"claude-sonnet-4-20250514\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 13\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"content\": \"Mock response 13\",\n  \"usage\": {\n    \"prompt_tokens\": 15,\n    \"completion_tokens\": 25,\n    \"total_tokens\": 40\n  }\n}"
+    },
+    {
+      "id": 12,
+      "ts": 1779522300000,
+      "alias": "dashscope",
+      "provider_type": "openai",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "model": "qwen-plus",
+      "stream": true,
+      "status": 429,
+      "ttfb_ms": 120,
+      "duration_ms": 180,
+      "key_id": 3,
+      "api_key": "sk-aaaaaaaaaaaaaaaa",
+      "colo": "TPE",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": "Rate limit exceeded",
+      "req_body": "{\n  \"model\": \"qwen-plus\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 12\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"error\": {\n    \"message\": \"Rate limit exceeded\",\n    \"code\": \"429\"\n  }\n}"
+    },
+    {
+      "id": 11,
+      "ts": 1779522240000,
+      "alias": "claude-off",
+      "provider_type": "anthropic",
+      "method": "POST",
+      "path": "/v1/messages",
+      "model": "claude-sonnet-4-20250514",
+      "stream": false,
+      "status": 200,
+      "ttfb_ms": 360,
+      "duration_ms": 1540,
+      "key_id": 2,
+      "api_key": "sk-ant-mockkey-1111111111111111",
+      "colo": "LAX",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": null,
+      "req_body": "{\n  \"model\": \"claude-sonnet-4-20250514\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 11\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"content\": \"Mock response 11\",\n  \"usage\": {\n    \"prompt_tokens\": 15,\n    \"completion_tokens\": 25,\n    \"total_tokens\": 40\n  }\n}"
+    },
+    {
+      "id": 10,
+      "ts": 1779522180000,
+      "alias": "dashscope",
+      "provider_type": "openai",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "model": "qwen-plus",
+      "stream": true,
+      "status": 200,
+      "ttfb_ms": 350,
+      "duration_ms": 1500,
+      "key_id": 1,
+      "api_key": "sk-aaaaaaaaaaaaaaaa",
+      "colo": "TPE",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": null,
+      "req_body": "{\n  \"model\": \"qwen-plus\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 10\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"content\": \"Mock response 10\",\n  \"usage\": {\n    \"prompt_tokens\": 15,\n    \"completion_tokens\": 25,\n    \"total_tokens\": 40\n  }\n}"
+    },
+    {
+      "id": 9,
+      "ts": 1779522120000,
+      "alias": "claude-off",
+      "provider_type": "anthropic",
+      "method": "POST",
+      "path": "/v1/messages",
+      "model": "claude-sonnet-4-20250514",
+      "stream": false,
+      "status": 401,
+      "ttfb_ms": 120,
+      "duration_ms": 180,
+      "key_id": 5,
+      "api_key": "sk-ant-mockkey-1111111111111111",
+      "colo": "LAX",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": "Incorrect API key provided",
+      "req_body": "{\n  \"model\": \"claude-sonnet-4-20250514\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 9\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"error\": {\n    \"message\": \"Incorrect API key provided\",\n    \"code\": \"401\"\n  }\n}"
+    },
+    {
+      "id": 8,
+      "ts": 1779522060000,
+      "alias": "dashscope",
+      "provider_type": "openai",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "model": "qwen-plus",
+      "stream": true,
+      "status": 200,
+      "ttfb_ms": 330,
+      "duration_ms": 1420,
+      "key_id": 4,
+      "api_key": "sk-aaaaaaaaaaaaaaaa",
+      "colo": "TPE",
+      "user_agent": "OpenAI/Python 1.82.0",
+      "error": null,
+      "req_body": "{\n  \"model\": \"qwen-plus\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"test request 8\"\n    }\n  ]\n}",
+      "res_body": "{\n  \"content\": \"Mock response 8\",\n  \"usage\": {\n    \"prompt_tokens\": 15,\n    \"completion_tokens\": 25,\n    \"total_tokens\": 40\n  }\n}"
+    },
     {
       "id": 7,
       "ts": 1779521685000,

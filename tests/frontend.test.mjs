@@ -778,3 +778,33 @@ test("ProxyTab intermediate bar places actions right and pagination left only on
   assert.match(proxyTabSrc, /class="proxy-actions-bar"/);
   assert.match(proxyTabSrc, /sortedKeys\.length\s*>=\s*10/);
 });
+
+test("CSS scrollbar stability, status code typography, proxy action styles, and editor confirmation", () => {
+  const styleCss = read("style.css");
+  const proxyCss = read("style-proxy.css");
+  const editorSrc = readFrontend("components/EditorDialog.tsx");
+  const mainSrc = readFrontend("main.tsx");
+  const mockJson = JSON.parse(read("mock.json"));
+
+  // 1. Status code typography does not use monospace and keeps tabular nums
+  assert.match(styleCss, /\.inv-group-code\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/);
+  assert.doesNotMatch(styleCss, /\.inv-group-code\s*\{[^}]*font-family:\s*var\(--mono\);/);
+
+  // 2. Workspace scrollbar gutter stability
+  assert.match(styleCss, /\.workspace-wrap\s*\{[^}]*scrollbar-gutter:\s*stable\s+both-edges;/);
+
+  // 3. Proxy actions bar keeps control height and resets pagination margin
+  assert.match(proxyCss, /\.proxy-actions-bar\s+\.btn:not\(\.btn-icon\)\s*\{[^}]*height:\s*var\(--control-h\);/);
+  assert.match(proxyCss, /\.proxy-actions-bar\s+\.proxy-pagination\s*\{[^}]*margin-top:\s*0;/);
+
+  // 4. Editor upper limits and deletion confirmation
+  assert.match(editorSrc, /最多只能保存 999 个 API Key/);
+  assert.match(editorSrc, /最多只能保存 999 个模型/);
+  assert.match(editorSrc, /id="editor-confirm"/);
+  assert.match(editorSrc, /btn-danger-solid/);
+  assert.match(mainSrc, /确定删除 \${host} \(\${p\.provider_type}\) ？/);
+
+  // 5. Mock records count >= 21
+  assert.ok(mockJson.dead_keys.length >= 21, `dead_keys must have >= 21 rows, got ${mockJson.dead_keys.length}`);
+  assert.ok(mockJson.proxy_logs.length >= 21, `proxy_logs must have >= 21 rows, got ${mockJson.proxy_logs.length}`);
+});

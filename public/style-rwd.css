@@ -208,10 +208,19 @@
         align-self: flex-start;
     }
 
+    .workspace-wrap {
+        scrollbar-gutter: auto;
+    }
+
     .proxy-actions-bar {
         flex-direction: column;
         align-items: stretch;
         gap: 0.75rem;
+    }
+
+    .proxy-actions-bar .proxy-pagination {
+        justify-content: center;
+        margin-top: 0;
     }
 
     .proxy-actions-bar .proxy-action-group {

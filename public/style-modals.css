@@ -96,6 +96,7 @@ dialog.native-dialog.modal-panel--wide {
 .modal-body {
     flex: 1;
     overflow-y: auto;
+    scrollbar-gutter: stable;
     padding: 1.5rem;
     display: flex;
     flex-direction: column;

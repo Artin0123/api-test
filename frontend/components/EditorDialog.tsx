@@ -4,7 +4,7 @@ import { CustomSelect } from "./CustomSelect";
 import { LinedTextarea } from "./LinedTextarea";
 import { Tooltip } from "./Tooltip";
 import { TRASH_SVG, SEARCH_NEXT_SVG } from "./Icons";
-import { normalizeKeys, normalizeModels, findKeysMatches } from "../../shared/utils";
+import { normalizeKeys, normalizeModels, findKeysMatches, maskKey } from "../../shared/utils";
 import type { ProviderConfig, ProviderType, CustomHeader } from "../../shared/types";
 
 export interface EditorDialogProps {
@@ -19,6 +19,31 @@ const SORT_LABELS = {
   asc: "递增排序",
   desc: "递减排序",
 } as const;
+
+function splitLines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
+
+function diffKeyLines(oldText: string, newText: string): string[] {
+  const count = (text: string) => {
+    const map = new Map<string, number>();
+    for (const key of splitLines(text)) {
+      map.set(key, (map.get(key) || 0) + 1);
+    }
+    return map;
+  };
+  const before = count(oldText);
+  const after = count(newText);
+  const removed: string[] = [];
+  for (const [key, n] of before) {
+    const left = n - (after.get(key) || 0);
+    for (let i = 0; i < left; i++) removed.push(key);
+  }
+  return removed;
+}
 
 export function EditorDialog({
   isOpen,
@@ -39,6 +64,7 @@ export function EditorDialog({
   const [searchMatchIndex, setSearchMatchIndex] = useState(-1);
   const [sortMode, setSortMode] = useState<"none" | "asc" | "desc">("none");
   const [originKeysText, setOriginKeysText] = useState("");
+  const [pendingRemovedKeys, setPendingRemovedKeys] = useState<string[]>([]);
   const [extraBodyStatus, setExtraBodyStatus] = useState<string>("");
   const [extraBodyStatusType, setExtraBodyStatusType] = useState<"ok" | "err">("ok");
   const [error, setError] = useState<string | null>(null);
@@ -127,6 +153,7 @@ export function EditorDialog({
     setKeysSearch("");
     setSearchMatchIndex(-1);
     setExtraBodyStatus("");
+    setPendingRemovedKeys([]);
     setError(null);
   }, [provider, isOpen]);
 
@@ -284,11 +311,43 @@ export function EditorDialog({
       setError("请至少填写一个 API Key");
       return;
     }
+    const keyLines = splitLines(normKeys);
+    if (keyLines.length > 999) {
+      setError(`最多只能保存 999 个 API Key（当前 ${keyLines.length} 个）`);
+      return;
+    }
 
     const normModels = normalizeModels(modelsText);
     if (!normModels) {
       setError("请至少填写一个模型");
       return;
+    }
+    const modelLines = splitLines(normModels);
+    if (modelLines.length > 999) {
+      setError(`最多只能保存 999 个模型（当前 ${modelLines.length} 个）`);
+      return;
+    }
+
+    if (extraBody.trim()) {
+      try {
+        JSON.parse(extraBody.trim());
+      } catch {
+        setError("额外请求体不是有效的 JSON");
+        return;
+      }
+    }
+
+    const removed = diffKeyLines(originKeysText, normKeys);
+    if (removed.length > 0) {
+      const isAlreadyConfirmed =
+        pendingRemovedKeys.length === removed.length &&
+        [...pendingRemovedKeys].sort().every((v, i) => v === [...removed].sort()[i]);
+
+      if (!isAlreadyConfirmed) {
+        setPendingRemovedKeys(removed);
+        setError(`即将删除 ${removed.length} 支密钥；确认后才会储存。`);
+        return;
+      }
     }
 
     const validHeaders = customHeaders
@@ -318,6 +377,7 @@ export function EditorDialog({
         custom_headers: validHeaders.length ? validHeaders : undefined,
         max_concurrency: parsedConcurrency,
       });
+      setPendingRemovedKeys([]);
       onClose();
     } catch (err: any) {
       setError(err?.message || "保存失败");
@@ -374,6 +434,15 @@ export function EditorDialog({
       title={provider ? "编辑服务商" : "新增服务商"}
       footer={
         <div class="modal-footer-stack">
+          {pendingRemovedKeys.length > 0 && (
+            <div id="editor-confirm" class="editor-confirm">
+              <ul id="editor-confirm-list" class="editor-confirm-list">
+                {pendingRemovedKeys.map((k, idx) => (
+                  <li key={idx}>{maskKey(k)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div class="modal-footer-row">
             {error && (
               <span id="editor-error" class="form-error modal-footer-error" role="alert">
@@ -384,7 +453,7 @@ export function EditorDialog({
               <button
                 id="editor-save-btn"
                 type="button"
-                class="btn btn-primary"
+                class={`btn ${pendingRemovedKeys.length > 0 ? "btn-danger-solid" : "btn-primary"}`}
                 onClick={handleSave}
               >
                 储存
@@ -393,7 +462,10 @@ export function EditorDialog({
                 id="editor-cancel-btn"
                 type="button"
                 class="btn btn-ghost"
-                onClick={onClose}
+                onClick={() => {
+                  setPendingRemovedKeys([]);
+                  onClose();
+                }}
               >
                 取消
               </button>
@@ -560,7 +632,17 @@ export function EditorDialog({
           ariaRequired={true}
           value={keysText}
           onInput={(e: any) => {
-            setKeysText((e.target as HTMLTextAreaElement).value);
+            const nextVal = (e.target as HTMLTextAreaElement).value;
+            setKeysText(nextVal);
+            if (pendingRemovedKeys.length > 0) {
+              const currentRemoved = diffKeyLines(originKeysText, nextVal);
+              if (currentRemoved.length === 0) {
+                setPendingRemovedKeys([]);
+                if (error && error.startsWith("即将删除")) {
+                  setError(null);
+                }
+              }
+            }
             if (typeof requestAnimationFrame === "function") {
               requestAnimationFrame(placeKeysHighlight);
             } else {

@@ -152,6 +152,11 @@
     min-height: var(--control-h);
 }
 
+.proxy-actions-bar .proxy-pagination {
+    margin-top: 0;
+    justify-content: flex-start;
+}
+
 .proxy-actions-bar .proxy-pagination-placeholder {
     visibility: hidden;
 }
@@ -162,6 +167,13 @@
     gap: 0.75rem;
     margin-left: auto;
     flex-wrap: wrap;
+}
+
+.proxy-actions-bar .btn:not(.btn-icon) {
+    height: var(--control-h);
+    min-height: var(--control-h);
+    padding-block: 0;
+    font-size: var(--text-sm);
 }
 
 .proxy-model-heading {
