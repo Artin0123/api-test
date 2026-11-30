@@ -8,6 +8,7 @@ export interface DialogProps {
   title: string;
   children: ComponentChildren;
   footer?: ComponentChildren;
+  footerClassName?: string;
   className?: string;
 }
 
@@ -18,6 +19,7 @@ export function Dialog({
   title,
   children,
   footer,
+  footerClassName = "",
   className = "",
 }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -74,7 +76,7 @@ export function Dialog({
         <h3 id={id ? `${id}-title` : undefined}>{title}</h3>
       </div>
       <div class="modal-body">{children}</div>
-      <div class="modal-footer">
+      <div class={`modal-footer ${footerClassName}`.trim()}>
         {footer || (
           <button
             type="button"

@@ -460,8 +460,9 @@ export function EditorDialog({
       isOpen={isOpen}
       onClose={onClose}
       title={provider ? "编辑服务商" : "新增服务商"}
+      footerClassName="modal-footer-stack"
       footer={
-        <div class="modal-footer-stack">
+        <>
           {pendingRemovedKeys.length > 0 && (
             <div id="editor-confirm" class="editor-confirm">
               <ul id="editor-confirm-list" class="editor-confirm-list">
@@ -472,10 +473,12 @@ export function EditorDialog({
             </div>
           )}
           <div class="modal-footer-row">
-            {error && (
+            {error ? (
               <span id="editor-error" class="form-error modal-footer-error" role="alert">
                 {error}
               </span>
+            ) : (
+              <span class="modal-footer-error" aria-hidden="true" />
             )}
             <div class="modal-footer-actions">
               <button
@@ -499,7 +502,7 @@ export function EditorDialog({
               </button>
             </div>
           </div>
-        </div>
+        </>
       }
     >
       <label class="field">

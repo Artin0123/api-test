@@ -807,4 +807,10 @@ test("CSS scrollbar stability, status code typography, proxy action styles, and 
   // 5. Mock records count >= 21
   assert.ok(mockJson.dead_keys.length >= 21, `dead_keys must have >= 21 rows, got ${mockJson.dead_keys.length}`);
   assert.ok(mockJson.proxy_logs.length >= 21, `proxy_logs must have >= 21 rows, got ${mockJson.proxy_logs.length}`);
+
+  // 6. Editor footer layout & alignment
+  const modalsCss = read("style-modals.css");
+  assert.match(modalsCss, /\.modal-footer-stack\s*\{[^}]*width:\s*100%;/);
+  assert.match(modalsCss, /\.modal-footer-row\s*\{[^}]*justify-content:\s*space-between;/);
+  assert.match(editorSrc, /footerClassName="modal-footer-stack"/);
 });
