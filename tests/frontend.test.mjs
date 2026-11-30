@@ -810,9 +810,14 @@ test("CSS scrollbar stability, status code typography, proxy action styles, and 
 
   // 6. Editor footer layout & alignment
   const modalsCss = read("style-modals.css");
+  const logsCss = read("style-logs.css");
   assert.match(modalsCss, /\.modal-footer-stack\s*\{[^}]*width:\s*100%;/);
   assert.match(modalsCss, /\.modal-footer-row\s*\{[^}]*justify-content:\s*space-between;/);
   assert.match(editorSrc, /footerClassName="modal-footer-stack"/);
+  assert.match(
+    logsCss,
+    /\.data-table th\.logs-action-col\s*\{[^}]*width:\s*calc\(5rem\s*\+\s*6px\);[\s\S]*?padding-right:\s*calc\(1rem\s*\+\s*6px\);/,
+  );
 });
 
 test("StepperPagination page sync without button flash and realistic mock proxy tests", async () => {
