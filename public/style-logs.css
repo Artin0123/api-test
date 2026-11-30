@@ -74,15 +74,9 @@
     white-space: nowrap;
 }
 
+.data-table th.logs-action-col,
 .data-table td.logs-action-col {
     width: 5rem;
-    text-align: center;
-    white-space: nowrap;
-}
-
-.data-table th.logs-action-col {
-    width: calc(5rem + 6px);
-    padding-right: calc(1rem + 6px);
     text-align: center;
     white-space: nowrap;
 }

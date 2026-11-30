@@ -816,7 +816,7 @@ test("CSS scrollbar stability, status code typography, proxy action styles, and 
   assert.match(editorSrc, /footerClassName="modal-footer-stack"/);
   assert.match(
     logsCss,
-    /\.data-table th\.logs-action-col\s*\{[^}]*width:\s*calc\(5rem\s*\+\s*6px\);[\s\S]*?padding-right:\s*calc\(1rem\s*\+\s*6px\);/,
+    /\.data-table th\.logs-action-col,\s*\.data-table td\.logs-action-col\s*\{[^}]*width:\s*5rem;[\s\S]*?text-align:\s*center;/,
   );
 });
 
