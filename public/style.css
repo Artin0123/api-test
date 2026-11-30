@@ -521,7 +521,6 @@ a:focus-visible,
 .table-scroll {
     overflow-x: auto;
     overflow-y: auto;
-    scrollbar-gutter: stable;
     border-radius: var(--radius-sm);
     border: 1px solid var(--border);
 }
@@ -542,8 +541,6 @@ a:focus-visible,
 #dk-table-wrap thead,
 #logs-table-wrap thead {
     display: block;
-    overflow-y: hidden;
-    scrollbar-gutter: stable;
     background: var(--bg-3);
 }
 
@@ -553,7 +550,6 @@ a:focus-visible,
     max-height: calc(20 * 2.65rem);
     overflow-y: auto;
     overflow-x: hidden;
-    scrollbar-gutter: stable;
 }
 
 #dk-table-wrap thead tr,
