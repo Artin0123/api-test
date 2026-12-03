@@ -663,7 +663,7 @@ test("DeadKeysTab displays expired_at/created_at timestamp without defaulting to
   assert.ok(!text.includes("确认删除") && !text.includes("删除密钥"), "no delete UI in read-only tab");
 });
 
-test("dead keys and logs tables paginate at 10 rows per page between the filter panel and the table", () => {
+test("dead keys and logs tables paginate at 10 rows per page with the pager below the table", () => {
   const mock = JSON.parse(read("mock.json"));
   assert.ok(mock.dead_keys.length >= 31 && mock.proxy_logs.length >= 31, "mock needs 3 pages (31+ rows at 10 per page) to exercise paging");
 
@@ -684,7 +684,7 @@ test("dead keys and logs tables paginate at 10 rows per page between the filter 
   assert.equal(dkRows.length, 10, `dead-keys page 1 must show exactly 10 rows, got ${dkRows.length}`);
   assert.ok(
     findNodes(dkRoot, (n) => n.attributes?.id === "dk-pagination")[0],
-    "#dk-pagination must render below the filter panel",
+    "#dk-pagination must render below the table",
   );
   const dkTotal = findNodes(dkRoot, (n) => (n.attributes?.class || "").includes("proxy-page-total"))[0];
   assert.ok(dkTotal, "dead-keys pager must show the total page count");
@@ -696,12 +696,12 @@ test("dead keys and logs tables paginate at 10 rows per page between the filter 
   assert.equal(logRows.length, 10, `logs page 1 must show exactly 10 rows, got ${logRows.length}`);
   assert.ok(
     findNodes(logsRoot, (n) => n.attributes?.id === "logs-pagination")[0],
-    "#logs-pagination must render below the filter panel",
+    "#logs-pagination must render below the table",
   );
   const logsTotal = findNodes(logsRoot, (n) => (n.attributes?.class || "").includes("proxy-page-total"))[0];
   assert.ok(logsTotal, "logs pager must show the total page count");
 
-  // The pager sits between the filter panel and the table, left-aligned
+  // The pager sits below the table, right-aligned
   const styleCss = read("style.css");
   const dkSrc = readFrontend("components/DeadKeysTab.tsx");
   const logsSrc = readFrontend("components/LogsTab.tsx");
@@ -712,21 +712,35 @@ test("dead keys and logs tables paginate at 10 rows per page between the filter 
     assert.match(src, new RegExp(`id="${wrapId}"[\\s\\S]*?class="table-pager"|class="table-pager"[\\s\\S]*?id="${wrapId}"`));
     assert.match(src, /table-pager[\s\S]*?StepperPagination/);
     assert.doesNotMatch(src, /panel-head-actions[\s\S]*?StepperPagination/, "pager must not sit in the panel head");
-    // The pager renders after the filter panel and before the table wrapper
-    const filterIdx = src.indexOf("filter-panel");
-    const pagerIdx = src.indexOf("table-pager");
+    // The pager renders after the table wrapper; the partial last page shows
+    // only real rows (no invisible filler rows), and a measured spacer keeps
+    // the pager at the same offset it has on a full page
     const tableIdx = src.indexOf("table-wrap");
-    assert.ok(filterIdx >= 0 && pagerIdx > filterIdx && tableIdx > pagerIdx, `${wrapId} must sit between the filter panel and the table`);
+    const pagerIdx = src.indexOf("table-pager");
+    assert.ok(tableIdx >= 0 && pagerIdx > tableIdx, `${wrapId} must sit below the table`);
+    assert.doesNotMatch(src, /table-row-filler/, `${wrapId} tab must not pad the partial last page with filler rows`);
+    assert.match(src, /table-pager-spacer/, `${wrapId} tab keeps the pager at the full-page offset via a measured spacer`);
+    assert.match(src, /ResizeObserver/, "the spacer must re-measure on resize");
   }
   assert.match(
     styleCss,
-    /\.table-pager\s+\.proxy-pagination\s*\{[^}]*justify-content:\s*flex-start;/,
-    ".table-pager must left-align the pager",
+    /\.table-pager\s*\{[^}]*justify-content:\s*flex-end;/,
+    ".table-pager must right-align the pager",
+  );
+  assert.match(
+    styleCss,
+    /\.table-pager\s+\.proxy-pagination\s*\{[^}]*justify-content:\s*flex-end;/,
+    ".table-pager must right-align the pager",
   );
   assert.match(
     styleCss,
     /\.table-pager\s+\.proxy-pagination\s*\{[^}]*margin-top:\s*0;/,
     ".table-pager must reset the pager's grid margin",
+  );
+  assert.doesNotMatch(
+    styleCss,
+    /table-row-filler/,
+    "the partial last page shows only real rows, no filler row styles",
   );
 });
 
@@ -829,8 +843,19 @@ test("LogsTab renders request records and detail modal", () => {
   assert.ok(!text.includes("每页 20 笔"));
 });
 
-test("ProxyTab intermediate bar places actions right and pagination left only on 10+ keys", () => {
+test("ProxyTab keeps batch actions above the grid and pagination below it only on 10+ keys", () => {
   const root = createMockElement("div");
+
+  function findNodes(node, predicate) {
+    const matched = [];
+    if (!node) return matched;
+    if (predicate(node)) matched.push(node);
+    for (const child of node.childNodes || []) {
+      matched.push(...findNodes(child, predicate));
+    }
+    return matched;
+  }
+
   const tenKeys = Array.from({ length: 10 }, (_, i) => ({
     id: i + 1,
     masked: `sk-key***00${i}`,
@@ -861,11 +886,29 @@ test("ProxyTab intermediate bar places actions right and pagination left only on
   assert.ok(text.includes("测试有效密钥"));
   assert.ok(text.includes("测试无效密钥"));
   assert.ok(text.includes("恢复所有密钥"));
+  assert.ok(
+    findNodes(root, (n) => n.attributes?.id === "proxy-pagination")[0],
+    "10 keys must render the pager below the key grid",
+  );
 
   // StepperPagination exists because 10 >= 10
   const proxyTabSrc = readFrontend("components/ProxyTab.tsx");
   assert.match(proxyTabSrc, /class="proxy-actions-bar"/);
   assert.match(proxyTabSrc, /sortedKeys\.length\s*>=\s*10/);
+  // The pager moved out of the actions bar to below the card grid
+  assert.doesNotMatch(proxyTabSrc, /proxy-pagination-placeholder/, "the in-bar pager placeholder is gone");
+  assert.ok(
+    proxyTabSrc.indexOf("proxy-actions-bar") < proxyTabSrc.indexOf("proxy-key-grid"),
+    "batch actions must stay above the card grid",
+  );
+  const gridJsxIdx = proxyTabSrc.indexOf('class="proxy-key-grid"');
+  const pagerWrapJsxIdx = proxyTabSrc.indexOf('id="proxy-pagination-wrap"');
+  assert.ok(
+    gridJsxIdx >= 0 && pagerWrapJsxIdx > gridJsxIdx,
+    "the pager must render below the card grid",
+  );
+  assert.doesNotMatch(proxyTabSrc, /proxy-key-card--filler|fillerCardCount/, "the grid shows only real cards, no filler slots");
+  assert.match(proxyTabSrc, /table-pager-spacer/, "the grid keeps the pager at the full-page offset via a measured spacer");
 });
 
 test("CSS scrollbar stability, status code typography, proxy action styles, and editor confirmation", () => {
@@ -882,9 +925,9 @@ test("CSS scrollbar stability, status code typography, proxy action styles, and 
   // 2. Workspace scrollbar gutter stability
   assert.match(styleCss, /\.workspace-wrap\s*\{[^}]*scrollbar-gutter:\s*stable\s+both-edges;/);
 
-  // 3. Proxy actions bar keeps control height and resets pagination margin
+  // 3. Proxy actions bar keeps control height; the grid shows only real cards
   assert.match(proxyCss, /\.proxy-actions-bar\s+\.btn:not\(\.btn-icon\)\s*\{[^}]*height:\s*var\(--control-h\);/);
-  assert.match(proxyCss, /\.proxy-actions-bar\s+\.proxy-pagination\s*\{[^}]*margin-top:\s*0;/);
+  assert.doesNotMatch(proxyCss, /proxy-key-card--filler/, "no filler-card styles: the short last page shows only real cards");
 
   // 4. Editor upper limits and deletion confirmation
   assert.match(editorSrc, /最多只能保存 999 个 API Key/);
@@ -1027,6 +1070,7 @@ test("ScrollToTop component and ProxyTab in-place card position stability", () =
   assert.match(styleCss, /\.btn-scroll-top\s*\{[^}]*position:\s*fixed;/);
   assert.match(styleCss, /\.btn-scroll-top\.is-visible\s*\{[^}]*opacity:\s*1;/);
   assert.match(formsCss, /\.proxy-key-grid\s*\{[^}]*min-height:\s*480px;/);
+  assert.match(formsCss, /\.proxy-key-grid\s*\{[^}]*margin-bottom:\s*0;/, "the grid leaves the gap to the pager to the pager's own margin");
 
   // 2. ProxyTab in-place card stability test
   const proxyRoot = createMockElement("div");

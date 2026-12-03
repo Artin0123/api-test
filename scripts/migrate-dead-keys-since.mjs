@@ -2,7 +2,7 @@
 /**
  * One-time migration: carry the old `dead_keys` first-failure dates into
  * `results:{fp}.invalid_since`, so "失效时间" keeps its history after the
- * dead_keys → derived-view refactor (docs/decision-1130.md §2.1).
+ * dead_keys → derived-view refactor (docs/decision-*.md §2.1).
  *
  * Run it AFTER deploying the new version and BEFORE deleting `dead_keys`,
  * while no inspection (async_test_keys.py) is running.

@@ -152,14 +152,9 @@
     min-height: var(--control-h);
 }
 
-.proxy-actions-bar .proxy-pagination {
-    margin-top: 0;
-    justify-content: flex-start;
-}
-
-.proxy-actions-bar .proxy-pagination-placeholder {
-    visibility: hidden;
-}
+/* The pager moved out of the actions bar to below the key grid; the bar now
+   only hosts the batch action group (still pushed right by margin-left:auto).
+   The last page shows only real cards — no filler slots. */
 
 .proxy-actions-bar .proxy-action-group {
     display: flex;

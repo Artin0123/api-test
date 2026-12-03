@@ -1,4 +1,4 @@
-import { useState, useEffect } from "preact/hooks";
+import { useState, useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import {
   maskKey,
   formatLogClock,
@@ -174,6 +174,49 @@ export function LogsTab({
     currentLogPage * LOGS_PAGE_SIZE,
   );
 
+  // 末頁不滿時表格只顯示實際列；表格與換頁鈕之間補一塊「標準列高 × 缺列數」
+  // 的留白，讓換頁鈕在滿頁與短末頁的位置完全一致。標準列高以 ref 快取、
+  // 留白在 render 期同步算出——若等量測後才補，換頁瞬間會先出現「短表格＋
+  // 無留白」的中間佈局，量測的 getBoundingClientRect 強制 reflow 時瀏覽器
+  // 會把捲動位置 clamp 上拉（焦點看起來往上跳）；render 期就帶上正確的
+  // 留白，換頁前後內容等高，捲動自然不動。不塞任何假的空列。
+  const tableWrapRef = useRef<HTMLDivElement>(null);
+  const stdRowHRef = useRef(0);
+  const [rowHTick, setRowHTick] = useState(0);
+
+  const missingRows =
+    totalLogPages > 1 ? LOGS_PAGE_SIZE - displayLogs.length : 0;
+  const pagerSpacerH =
+    missingRows > 0 && stdRowHRef.current > 0
+      ? missingRows * stdRowHRef.current
+      : 0;
+
+  useLayoutEffect(() => {
+    const wrap = tableWrapRef.current;
+    const measure = () => {
+      if (!wrap || totalLogPages <= 1) return;
+      if (typeof wrap.querySelectorAll !== "function") return;
+      const rowEls = wrap.querySelectorAll("tbody tr");
+      // 表格末列沒有下邊框會稍矮；以首列（標準列）實測為準。單列的末頁
+      // 沿用前一頁量到的標準列高（第 1 頁必為滿頁，必先量到）。
+      if (
+        rowEls.length < 2 ||
+        typeof rowEls[0].getBoundingClientRect !== "function"
+      ) {
+        return;
+      }
+      const rowH = rowEls[0].getBoundingClientRect().height;
+      if (rowH <= 0 || Math.abs(rowH - stdRowHRef.current) <= 0.01) return;
+      stdRowHRef.current = rowH;
+      setRowHTick(rowH);
+    };
+    measure();
+    if (!wrap || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(wrap);
+    return () => ro.disconnect();
+  }, [currentLogPage, totalLogPages, displayLogs.length, rowHTick]);
+
   const getAliasFormatLabel = (rawAlias: string) => {
     if (!rawAlias || rawAlias === "-") return "-";
     const p = providers.find(
@@ -266,24 +309,13 @@ export function LogsTab({
         />
       </div>
 
-      {totalLogPages > 1 && (
-        <div class="table-pager" id="logs-pagination-wrap">
-          <StepperPagination
-            id="logs-pagination"
-            currentPage={currentLogPage}
-            totalPages={totalLogPages}
-            onGoPage={setPage}
-          />
-        </div>
-      )}
-
       {filteredLogs.length === 0 ? (
         <div id="logs-empty" class="state-card">
           尚无请求记录。
         </div>
       ) : (
         <>
-          <div id="logs-table-wrap" class="table-scroll">
+          <div id="logs-table-wrap" class="table-scroll" ref={tableWrapRef}>
             <table class="data-table logs-table">
               <thead>
                 <tr>
@@ -400,6 +432,25 @@ export function LogsTab({
             </table>
           </div>
         </>
+      )}
+
+      {pagerSpacerH > 0 && (
+        <div
+          class="table-pager-spacer"
+          style={{ height: `${pagerSpacerH}px` }}
+          aria-hidden="true"
+        />
+      )}
+
+      {totalLogPages > 1 && (
+        <div class="table-pager" id="logs-pagination-wrap">
+          <StepperPagination
+            id="logs-pagination"
+            currentPage={currentLogPage}
+            totalPages={totalLogPages}
+            onGoPage={setPage}
+          />
+        </div>
       )}
 
       {selectedLog && (

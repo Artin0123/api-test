@@ -534,17 +534,19 @@ a:focus-visible,
     background: var(--bg-3);
 }
 
-/* 失效密钥／请求记录不再用内部滚动轴：换页钮位于筛选面板与表格中间
- * （靠左对齐，每页最多 10 笔），容器只在窄屏时保留横向滑动。 */
+/* 失效密钥／请求记录不再用内部滚动轴：换页钮位于表格下方（靠右对齐，
+ * 每页最多 10 笔），容器只在窄屏时保留横向滑动。末页不满时只显示实际
+ * 列，表格与换页钮之间由 .table-pager-spacer（组件内量测高度差）补足
+ * 留白，换页钮位置与满页完全一致。 */
 .table-pager {
     display: flex;
-    justify-content: flex-start;
-    margin-bottom: 1rem;
+    justify-content: flex-end;
+    margin-top: 1rem;
 }
 
 .table-pager .proxy-pagination {
     margin-top: 0;
-    justify-content: flex-start;
+    justify-content: flex-end;
 }
 
 #dk-table-wrap,

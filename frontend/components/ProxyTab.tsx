@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "preact/hooks";
+import { useState, useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import {
   maskKey,
   splitModels,
@@ -106,6 +106,72 @@ export function ProxyTab({
     }
   }, [activeProvider?.fp]);
 
+  // 末頁不滿時卡片網格只顯示實際卡片；網格與換頁鈕之間補一塊量測出的
+  // 高度差留白，讓換頁鈕在滿頁與短末頁的位置完全一致（含 min-height
+  // 撐開網格的情況）。量測值（卡片高、間距、欄數、生效的 min-height）
+  // 以 ref 快取，留白在 render 期同步算出——若等量測後才補，換頁瞬間
+  // 會先出現「短網格＋無留白」的中間佈局，量測的 getBoundingClientRect
+  // 強制 reflow 時瀏覽器會把捲動位置 clamp 上拉（焦點看起來往上跳）；
+  // render 期就帶上正確的留白，換頁前後內容等高，捲動自然不動。不塞假卡。
+  // 量測放在 early return 之前維持 hooks 順序穩定；無論 pager 是否顯示
+  // （<10 支 Key）都持續量測——否則 Key 成長到 10+ 後第一次切到短末頁
+  // 時量測值還是 0，留白會缺席一次。
+  // ResizeObserver 負責換頁、視窗縮放與字型變動後的重測；deps 含
+  // activeProvider?.fp——「有 Key ↔ 無 Key」的分支互換會重建 grid 節點，
+  // 切換供應商時必須重新觀察新節點（舊節點已分離，RO 不會再發報）。
+  const gridMetricsRef = useRef({ cardH: 0, gap: 0, cols: 0, minH: 0 });
+  const [gridMetricsTick, setGridMetricsTick] = useState(0);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const grid = gridRef.current;
+      if (
+        !grid ||
+        typeof grid.querySelectorAll !== "function" ||
+        typeof grid.getBoundingClientRect !== "function" ||
+        typeof getComputedStyle !== "function"
+      ) {
+        return;
+      }
+      const cards = grid.querySelectorAll(".proxy-key-card");
+      if (
+        cards.length === 0 ||
+        typeof cards[0].getBoundingClientRect !== "function"
+      ) {
+        return;
+      }
+      const cs = getComputedStyle(grid);
+      const cols = cs.gridTemplateColumns
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean).length;
+      const gap = parseFloat(cs.rowGap) || 0;
+      const cardH = cards[0].getBoundingClientRect().height;
+      if (!cols || !cardH) return;
+      // 當頁被 min-height 撐開時記下其值；否則 0（自然高度已是較大者，
+      // 滿頁時 min-height 不生效，留白計算用不到它）。
+      const rowsCur = Math.ceil(cards.length / cols);
+      const curNatural = rowsCur * cardH + (rowsCur - 1) * gap;
+      const curBoxH = grid.getBoundingClientRect().height;
+      const minH = curBoxH > curNatural + 0.01 ? curBoxH : 0;
+      const m = gridMetricsRef.current;
+      if (
+        Math.abs(m.cardH - cardH) > 0.01 ||
+        Math.abs(m.gap - gap) > 0.01 ||
+        m.cols !== cols ||
+        Math.abs(m.minH - minH) > 0.01
+      ) {
+        gridMetricsRef.current = { cardH, gap, cols, minH };
+        setGridMetricsTick((t) => t + 1);
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    if (gridRef.current) ro.observe(gridRef.current);
+    return () => ro.disconnect();
+  }, [validProviders.length, activeProvider?.fp, gridMetricsTick]);
+
   if (validProviders.length === 0) {
     return (
       <section class="tab-panel active" id="tab-proxy" ref={sectionRef}>
@@ -196,6 +262,28 @@ export function ProxyTab({
     const target = Math.max(1, Math.min(p, totalPages));
     setPage(target);
   };
+
+  // 留白在 render 期以 ref 快取的量測值同步算出（見前述註解）：
+  // 留白 = 滿頁網格高度 − 當頁網格高度，其中網格高度 = max(生效的
+  // min-height, 自然高度)；換頁前後內容等高，捲動位置自然不動。
+  const gridMetrics = gridMetricsRef.current;
+  let pagerSpacerH = 0;
+  if (
+    sortedKeys.length >= 10 &&
+    pageKeys.length > 0 &&
+    pageKeys.length < PROXY_PAGE_SIZE &&
+    gridMetrics.cardH > 0 &&
+    gridMetrics.cols > 0
+  ) {
+    const rowsFull = Math.ceil(PROXY_PAGE_SIZE / gridMetrics.cols);
+    const rowsCur = Math.ceil(pageKeys.length / gridMetrics.cols);
+    const fullNatural =
+      rowsFull * gridMetrics.cardH + (rowsFull - 1) * gridMetrics.gap;
+    const curNatural =
+      rowsCur * gridMetrics.cardH + (rowsCur - 1) * gridMetrics.gap;
+    const curBoxH = Math.max(gridMetrics.minH, curNatural);
+    pagerSpacerH = Math.max(0, Math.max(curBoxH, fullNatural) - curBoxH);
+  }
 
   const triggerToast = (
     msg: string,
@@ -503,16 +591,6 @@ export function ProxyTab({
       ) : (
         <>
           <div class="proxy-actions-bar" id="proxy-actions-bar">
-            {sortedKeys.length >= 10 ? (
-              <StepperPagination
-                id="proxy-pagination"
-                currentPage={currentPage}
-                totalPages={totalPages}
-                onGoPage={goToPage}
-              />
-            ) : (
-              <div class="proxy-pagination-placeholder" aria-hidden="true" />
-            )}
             <div class="proxy-action-group">
               <button
                 id="proxy-test-active"
@@ -611,6 +689,25 @@ export function ProxyTab({
               );
             })}
           </div>
+
+          {pagerSpacerH > 0 && (
+            <div
+              class="table-pager-spacer"
+              style={{ height: `${pagerSpacerH}px` }}
+              aria-hidden="true"
+            />
+          )}
+
+          {sortedKeys.length >= 10 && (
+            <div class="table-pager" id="proxy-pagination-wrap">
+              <StepperPagination
+                id="proxy-pagination"
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onGoPage={goToPage}
+              />
+            </div>
+          )}
         </>
       )}
     </section>

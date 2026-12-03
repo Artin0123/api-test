@@ -11,6 +11,10 @@
 .proxy-key-grid {
     align-content: start;
     min-height: 480px;
+    /* Margin-bottom: 0 — the gap to the pager below is carried by the pager's
+       own margin-top, so the measured spacer (.table-pager-spacer) reproduces
+       the full-page pager offset exactly on the short last page. */
+    margin-bottom: 0;
 }
 
 @media (max-width: 640px) {

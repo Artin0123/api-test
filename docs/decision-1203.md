@@ -1,4 +1,4 @@
-# 決策說明（最後更新 2026-11-30）
+# 決策說明（最後更新 2026-12-03）
 
 **本文件持續維護**，記錄「失效密鑰分頁」、「錯誤訊息改造」、「單一 Key 連跑兩輪」、「API 認證」、「KV → D1 與輪詢轉發」以及「直連上游轉發、記憶體快照與 D1 請求記錄」中各項設計的**取捨理由、實作陷阱與承受代價**。修改上述行為時請同步更新本文件，並將檔名日期改為當次更新日。
 
@@ -230,16 +230,16 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 ## 十四、介面佈局收斂、表格換頁與請求記錄 9,990 筆上限（2026-11-30）
 
 - **表格改為換頁分頁、每頁最多 10 筆、移除內部滾動軸**：
-  - 「失效密鑰」與「請求記錄」表格不再以容器 `max-height` 配內部垂直滾動軸瀏覽，改由篩選面板與表格中間的換頁鈕（`<StepperPagination>`，包在 `.table-pager`，靠左對齊 `justify-content: flex-start`）分頁，每頁最多 10 筆；篩選條件一變即自動回到第一頁，失效密鑰的「编号」欄以全清單序号遞增（第 2 頁第一列為 11），不因換頁重計。
-  - 換頁鈕僅在超過 10 筆（`totalPages > 1`）時顯示，未滿一頁時隱藏；`.proxy-pagination` 原本為配合卡片網格底部而設的 `margin-top: 1rem` 與靠右對齊，由 `.table-pager .proxy-pagination`（`margin-top: 0; justify-content: flex-start`）歸零並靠左，讓換頁鈕與下方表格左緣切齊。
+  - 「失效密鑰」與「請求記錄」表格不再以容器 `max-height` 配內部垂直滾動軸瀏覽，改由表格下方的換頁鈕（`<StepperPagination>`，包在 `.table-pager`，靠右對齊 `justify-content: flex-end`）分頁，每頁最多 10 筆；篩選條件一變即自動回到第一頁，失效密鑰的「编号」欄以全清單序号遞增（第 2 頁第一列為 11），不因換頁重計。
+  - 換頁鈕僅在超過 10 筆（`totalPages > 1`）時顯示，未滿一頁時隱藏；間距由 `.table-pager` 的 `margin-top: 1rem` 提供，`.table-pager .proxy-pagination`（`margin-top: 0; justify-content: flex-end`）歸零自身 margin 並靠右，與內容區塊右緣切齊。
   - **內部換頁不干预滾動（以瀏覽器自然行為為準）**：換頁重繪時不做任何 scrollTop 讀寫——等高滿頁瀏覽器本就自然保持位置（實測 scrollTop 243 換頁後仍 243），切到不滿 10 筆的短末頁時內容變短，自然 clamp 到可捲動最大值（實測 118/118），屬物理上無法避免的必然。切換頂部分頁（`handleTabChange`）拉回頂端的既有行為不變。曾短暫引入 `useWorkspaceScroll` 在換頁前後記錄還原 scrollTop，後纻實測發現其唯一可觀察效果只是掩蓋「程式化點擊畫面外按鈕觸發 focus 捲動」的測試假象（真實點擊時換頁鈕必在可視區內，不會發生），故移除，回歸零干预。
   - 移除 `#dk-table-wrap`／`#logs-table-wrap` 的 `thead`／`tbody` `display: block` 切分、`max-height: calc(20 * 2.65rem)` 與 `scrollbar-gutter: stable` 等滾動軸樣式，表格回復正常 table 佈局；窄屏時僅保留橫向滑動（`overflow-x: auto`）供 `min-width` 表格使用。
 - **請求記錄上限收斂為 9,990 筆與前端換頁**：
   - 將 D1 `proxy_logs` 總筆數上限由 999 筆擴充至 9,990 筆（`PROXY_LOGS_CAP = 9990`），背景清理改為 `DELETE ... OFFSET 9990`（每滿 50 筆順帶執行）；9,990 刻意對齊前端每頁 10 筆 × 換頁頁碼輸入 3 位數上限的 999 頁，輸入框打字可直達任何一頁，不需按下一頁或滚輪補位。
-  - 列表一次回傳全部最新 9,990 筆（`PROXY_LOGS_PAGE_SIZE = 9990`、單頁），「請求記錄」前端以 `LOGS_PAGE_SIZE = 10` 分頁渲染（描述文字同步為「最多保留 9990 笔」），換頁鈕位於篩選面板與表格中間靠左，與「失效密鑰」一致。
-- **輪詢轉發控制列維持在面板與卡片中間**：
-  - 「測試有效密鑰」、「測試無效密鑰」、「恢復所有密鑰」按鈕維持置於工具列（`.proxy-toolbar`）與卡片網格（`.proxy-key-grid`）中間的獨立控制列（`.proxy-actions-bar`），靠右置齊（`margin-left: auto`）。
-  - 分頁按鈕（`<StepperPagination>`）維持在同一排靠左，僅當該服務商之有效／無效金鑰總數達到 10 支以上（`sortedKeys.length >= 10`）時才顯示，未滿 10 支時隱藏且右側操作按鈕依然靠右對齊；卡片網格底部不再重複顯示分頁按鈕。
+  - 列表一次回傳全部最新 9,990 筆（`PROXY_LOGS_PAGE_SIZE = 9990`、單頁），「請求記錄」前端以 `LOGS_PAGE_SIZE = 10` 分頁渲染（描述文字同步為「最多保留 9990 笔」），換頁鈕位於表格下方靠右，與「失效密鑰」一致。
+- **輪詢轉發控制列與分頁按鈕分家（2026-12-03）**：
+  - 「測試有效密鑰」、「測試無效密鑰」、「恢復所有密鑰」按鈕維持置於工具列（`.proxy-toolbar`）與卡片網格（`.proxy-key-grid`）中間的獨立控制列（`.proxy-actions-bar`），靠右置齊（`margin-left: auto`）；分頁按鈕移出控制列後不再需要 `proxy-pagination-placeholder` 佔位元素。
+  - 分頁按鈕（`<StepperPagination>`）移至卡片網格下方靠右（包在 `.table-pager`，id 為 `proxy-pagination-wrap`），僅當該服務商之有效／無效金鑰總數達到 10 支以上（`sortedKeys.length >= 10`）時才顯示，未滿 10 支時隱藏且右側操作按鈕依然靠右對齊；末頁只顯示實際卡片，不補占位卡。
 - **細節語意與樣式全面同步**：
   - 失效密鑰 KEY 欄位包裝回 `<code class="dk-key-cell">`，空錯誤訊息顯示為語意化 `<span class="na">(none)</span>`。
   - 供應商格式全域統一為 `供应商 (格式)`（如 `dashscope (openai)`），涵蓋失效密鑰與請求記錄之下拉選單及表格。
@@ -248,3 +248,15 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
   - 應用設定 Discord Webhook 測試改由按鈕切換文字狀態（「发送中...」／「发送成功！」），錯誤訊息拋至底部 `#settings-error`，徹底移除破壞排版的行內小字。
   - 日期過濾器嚴格過濾非數字字元，自動正規化與補斜線，避免格式錯誤。
 - **頂部分頁按鈕常駐粗體（`font-weight: 600`）**：雅黑 Regular 的「效」字形墨迹天生略高于相邻字，在 125%/150% 显示缩放的分数像素下会现形 1px 跳升（实测 21px 下失效密钥为 5/4/5/5，请求记录落差达 2px）；Bold 轮廓等高（实测分别为 4/4/4/4 与 4/4/5/5，各组落差均不增）。改将 `.tab-btn` 固定为 `font-weight: 600` 并移除 `.tab-btn.active` 的重复声明，未选／选中改以颜色与背景区分；`text-rendering: geometricPrecision` 实测无效，原因是轮廓差异而非网格适配。
+
+---
+
+## 十五、換頁鈕移至表格／卡片下方靠右，末頁留白補足高度差（2026-12-03）
+
+- **換頁鈕移至內容下方靠右，取代原本「篩選面板與表格中間」與「控制列左側」的位置**：三個分頁（「失效密鑰」、「請求記錄」表格與「輪詢轉發」卡片網格）的換頁鈕統一移到內容區塊下方，靠右對齊（`justify-content: flex-end`；表格側包在 `.table-pager`；卡片側同包在 `.table-pager`、`id="proxy-pagination-wrap"`，與右側批量操作按鈕同一條右緣線）。理由：翻到最後一頁時使用者視線已落在內容底部，操作目標（下一頁／回上一頁）就在剛讀完的內容正下方，比先捲回表格上方的換頁鈕更近；靠右與同頁其他操作（批量按鈕、卡片上的操作鈕）視覺動線一致，也讓三個分頁的操作位置統一。窄屏（≤640px）時沿用既有置中規則（`.table-pager .proxy-pagination { justify-content: center }`）。
+- **末頁只顯示實際內容，以量測留白維持換頁鈕位置**：表格／卡片在末頁只包實際列數／張數，不塞任何假的空列或占位卡；表格（卡片網格）與換頁鈕之間補一塊純留白的 `<div class="table-pager-spacer" aria-hidden="true">`，高度由 DOM 實測，讓換頁鈕在滿頁與短末頁的位置完全一致：
+  - 表格（`DeadKeysTab`／`LogsTab`）：留白 = （`DEAD_KEYS_PAGE_SIZE／LOGS_PAGE_SIZE` − 當頁列數）× 標準列高，列高取首列（非末列）實測——`tr:last-child td` 免下邊框使末列稍矮（實測 0.5px），以平均列高估算會把這個折扣攤進每列而差 0.5px，取標準列高才與滿頁逐像素一致；單列的末頁（如 11 答資料的第 2 頁）沿用前一頁量到的標準列高（第 1 頁必為滿頁，必先量到）；
+  - 卡片（`ProxyTab`）：留白 = 滿頁網格高度 − 當頁網格高度，欄數取 `getComputedStyle(grid).gridTemplateColumns` 實測，列數 = ceil(9／欄數)、ceil(當頁張數／欄數)，滿頁高度 = max(當頁網格框高, 滿頁自然高度)——當頁被 `min-height: 480px` 撐開時兩頁同高、留白為 0，不需另外讀取該常數；
+  - `.proxy-key-grid` 的 `margin-bottom` 歸零，網格與換頁鈕的間距一律由換頁鈕自身的 `margin-top: 1rem` 提供，滿頁／短末頁的間距計算才會完全對稱；
+  - 留白在 render 期以 ref 快取的量測值同步算出，useLayoutEffect 只負責量測與修正，並以 `ResizeObserver` 在視窗縮放、字型變動後重測；環境不支援（Node 測試 mock）時安全歸零。曾把留白寫在 useLayoutEffect 量測後才補：換頁瞬間會先出現「短內容＋無留白」的中間佈局，量測的 getBoundingClientRect 強制 reflow 時瀏覽器把捲動位置 clamp 上拉（實測切到末頁焦點往上跳）；改為 render 期就帶上正確的留白後，換頁前後內容等高，捲動自然不動。
+  - 曾實作「末頁以 `visibility: hidden` 占位列（`.table-row-filler`）／占位卡（`.proxy-key-card--filler`）補滿整頁高度」，因需求「只顯示有紀錄的內容、不塞空欄位」而改為本留白作法：表格外框與卡片網格緊包實際內容，不殘留「看得到框、看不到內容」的空白區域，DOM 也不多出假的列／卡；留白是純粹的背景空白，兼顧換頁鈕位置固定。
