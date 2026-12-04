@@ -53,7 +53,7 @@ export function ResultsTab({
   const toggleInvGroup = (key: string) => {
     setOpenInvGroups((prev) => ({
       ...prev,
-      [key]: prev[key] === undefined ? false : !prev[key],
+      [key]: !prev[key],
     }));
   };
 
@@ -150,7 +150,7 @@ export function ResultsTab({
                     <div class="section-title">API Keys</div>
                     {validKeys.length > 0 && (
                       <div
-                        class={`inv-group ${openInvGroups[`${groupKey}-2xx`] !== false ? "open" : ""}`}
+                        class={`inv-group ${openInvGroups[`${groupKey}-2xx`] ? "open" : ""}`}
                       >
                         <div
                           class="inv-group-header"
@@ -186,7 +186,7 @@ export function ResultsTab({
                         ? grp.api_keys
                         : [];
                       const invKey = `${groupKey}-inv-${gIdx}`;
-                      const isInvOpen = openInvGroups[invKey] !== false;
+                      const isInvOpen = !!openInvGroups[invKey];
                       const reason = grp.error_reason || "未知原因";
                       const errorCode = grp.error_code ?? null;
                       const copyVal =
@@ -243,7 +243,7 @@ export function ResultsTab({
                     <div class="section-title">模型</div>
                     {provenModels.length > 0 && (
                       <div
-                        class={`inv-group ${openInvGroups[`${groupKey}-models-ok`] !== false ? "open" : ""}`}
+                        class={`inv-group ${openInvGroups[`${groupKey}-models-ok`] ? "open" : ""}`}
                       >
                         <div
                           class="inv-group-header"
@@ -270,7 +270,7 @@ export function ResultsTab({
 
                     {failedModels.length > 0 && (
                       <div
-                        class={`inv-group ${openInvGroups[`${groupKey}-models-fail`] !== false ? "open" : ""}`}
+                        class={`inv-group ${openInvGroups[`${groupKey}-models-fail`] ? "open" : ""}`}
                       >
                         <div
                           class="inv-group-header"

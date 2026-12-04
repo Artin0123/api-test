@@ -158,8 +158,6 @@ export function providerDisplayName(p: any, hostFallback = ""): string {
   if (!p) return hostFallback || "";
   const alias = String(p.alias || "").trim();
   if (alias) return alias;
-  const name = String(p.name || "").trim();
-  if (name) return name;
   return hostFallback || extractHost(p.api_base);
 }
 

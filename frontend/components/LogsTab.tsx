@@ -220,10 +220,10 @@ export function LogsTab({
   const getAliasFormatLabel = (rawAlias: string) => {
     if (!rawAlias || rawAlias === "-") return "-";
     const p = providers.find(
-      (item) => item.alias === rawAlias || (item.api_base && item.api_base.includes(rawAlias)),
+      (item) => item.alias && item.alias.trim() === rawAlias,
     );
-    if (p) {
-      return `${p.alias || rawAlias} (${p.provider_type || "openai"})`;
+    if (p && p.provider_type) {
+      return `${p.alias || rawAlias} (${p.provider_type})`;
     }
     const matchingLog = logs.find(
       (l) => (l.alias || l.provider_alias) === rawAlias && (l as any).provider_type,
@@ -231,7 +231,7 @@ export function LogsTab({
     if (matchingLog && (matchingLog as any).provider_type) {
       return `${rawAlias} (${(matchingLog as any).provider_type})`;
     }
-    return `${rawAlias} (openai)`;
+    return rawAlias;
   };
 
   const aliasOptions = [

@@ -162,7 +162,7 @@ export function App() {
               return {
                 provider: p,
                 fp,
-                host: p.alias || (typeof window !== "undefined" ? p.api_base : ""),
+                host: p.alias || extractHost(p.api_base),
                 resultData: rRes || { exists: false },
               };
             }),

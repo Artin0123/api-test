@@ -218,8 +218,8 @@ test("dead keys provider labels, responsive key masking, and flat desktop select
   assert.equal(maskKeyMobile("sk-abcdefghijk"), "sk-abc***k");
 
   assert.equal(typeof providerDisplayName, "function");
-  assert.equal(providerDisplayName({ alias: "my-alias" }), "my-alias");
-  assert.equal(providerDisplayName({ name: "my-name" }), "my-name");
+  assert.equal(providerDisplayName({ alias: "my-alias", api_base: "https://api.example.com" }), "my-alias");
+  assert.equal(providerDisplayName({ name: "openai", api_base: "https://api.example.com/v1" }), "api.example.com");
 
   assert.ok(css.includes(".custom-select-trigger"), "style.css is missing .custom-select-trigger");
   assert.ok(css.includes(".custom-select-menu"), "style.css is missing .custom-select-menu");

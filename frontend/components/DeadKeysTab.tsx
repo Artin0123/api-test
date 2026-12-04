@@ -21,6 +21,9 @@ export interface DeadKeysTabProps {
 
 const DEAD_KEYS_PAGE_SIZE = 10;
 
+type SortKey = "num" | "host" | "date" | "code";
+type SortDir = "asc" | "desc";
+
 export function DeadKeysTab({
   deadKeys,
   providers = [],
@@ -29,12 +32,31 @@ export function DeadKeysTab({
   const [filterCode, setFilterCode] = useState("");
   const [filterKey, setFilterKey] = useState("");
   const [filterTo, setFilterTo] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [page, setPage] = useState(1);
 
-  // 篩選條件一變就回到第一頁，避免停留在超出總頁數的頁碼。
+  // 篩選或排序條件一變就回到第一頁，避免停留在超出總頁數的頁碼。
   useEffect(() => {
     setPage(1);
-  }, [filterHost, filterCode, filterKey, filterTo]);
+  }, [filterHost, filterCode, filterKey, filterTo, sortKey, sortDir]);
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey !== key) {
+      setSortKey(key);
+      setSortDir("asc");
+    } else if (sortDir === "asc") {
+      setSortDir("desc");
+    } else {
+      setSortKey(null);
+      setSortDir("asc");
+    }
+  };
+
+  const sortArrow = (key: SortKey) => {
+    if (sortKey !== key) return "";
+    return sortDir === "asc" ? "▲" : "▼";
+  };
 
   const hosts = Array.from(
     new Set(deadKeys.map((dk) => dk.provider_host).filter(Boolean)),
@@ -59,9 +81,52 @@ export function DeadKeysTab({
     return true;
   });
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / DEAD_KEYS_PAGE_SIZE));
+  const hostLabelMap = new Map<string, string>();
+  for (const dk of deadKeys) {
+    if (!dk.provider_host) continue;
+    if (!hostLabelMap.has(dk.provider_host)) {
+      const p = providers.find(
+        (item: any) =>
+          (dk.fp && item.fp === dk.fp) ||
+          (item.api_base && extractHost(item.api_base) === dk.provider_host) ||
+          (item.alias && item.alias.trim() === dk.provider_host),
+      );
+      hostLabelMap.set(
+        dk.provider_host,
+        p ? providerFormatLabel(p, dk.provider_host) : dk.provider_host,
+      );
+    }
+  }
+
+  const indexedFiltered = filtered.map((dk, i) => ({ dk, rowNum: i + 1 }));
+  const sortedItems = sortKey
+    ? [...indexedFiltered].sort((a, b) => {
+        const dir = sortDir === "asc" ? 1 : -1;
+        if (sortKey === "num") {
+          return (a.rowNum - b.rowNum) * dir;
+        }
+        if (sortKey === "host") {
+          const ha = hostLabelMap.get(a.dk.provider_host) || a.dk.provider_host || "";
+          const hb = hostLabelMap.get(b.dk.provider_host) || b.dk.provider_host || "";
+          return ha.localeCompare(hb) * dir || a.rowNum - b.rowNum;
+        }
+        if (sortKey === "date") {
+          const da = parseDateStr(a.dk.expired_at || a.dk.fail_time || a.dk.created_at);
+          const db = parseDateStr(b.dk.expired_at || b.dk.fail_time || b.dk.created_at);
+          return da.localeCompare(db) * dir || a.rowNum - b.rowNum;
+        }
+        if (sortKey === "code") {
+          const ca = Number(a.dk.error_code) || 0;
+          const cb = Number(b.dk.error_code) || 0;
+          return (ca - cb) * dir || a.rowNum - b.rowNum;
+        }
+        return 0;
+      })
+    : indexedFiltered;
+
+  const totalPages = Math.max(1, Math.ceil(sortedItems.length / DEAD_KEYS_PAGE_SIZE));
   const currentPage = Math.min(Math.max(1, page), totalPages);
-  const pagedDeadKeys = filtered.slice(
+  const pagedItems = sortedItems.slice(
     (currentPage - 1) * DEAD_KEYS_PAGE_SIZE,
     currentPage * DEAD_KEYS_PAGE_SIZE,
   );
@@ -77,7 +142,7 @@ export function DeadKeysTab({
   const [rowHTick, setRowHTick] = useState(0);
 
   const missingRows =
-    totalPages > 1 ? DEAD_KEYS_PAGE_SIZE - pagedDeadKeys.length : 0;
+    totalPages > 1 ? DEAD_KEYS_PAGE_SIZE - pagedItems.length : 0;
   const pagerSpacerH =
     missingRows > 0 && stdRowHRef.current > 0
       ? missingRows * stdRowHRef.current
@@ -107,7 +172,7 @@ export function DeadKeysTab({
     const ro = new ResizeObserver(measure);
     ro.observe(wrap);
     return () => ro.disconnect();
-  }, [currentPage, totalPages, pagedDeadKeys.length, rowHTick]);
+  }, [currentPage, totalPages, pagedItems.length, rowHTick]);
 
   const errorMessageOf = (dk: DeadKeyRecord) => {
     if (dk.error_message) return dk.error_message;
@@ -121,23 +186,6 @@ export function DeadKeysTab({
     }
     return "";
   };
-
-  const hostLabelMap = new Map<string, string>();
-  for (const dk of deadKeys) {
-    if (!dk.provider_host) continue;
-    if (!hostLabelMap.has(dk.provider_host)) {
-      const p = providers.find(
-        (item: any) =>
-          (item.alias && (dk.provider_host === item.alias || dk.provider_host.includes(item.alias))) ||
-          (item.api_base && (extractHost(item.api_base) === dk.provider_host || dk.provider_host === extractHost(item.api_base))) ||
-          (dk.fp && item.fp === dk.fp),
-      );
-      hostLabelMap.set(
-        dk.provider_host,
-        p ? providerFormatLabel(p, dk.provider_host) : dk.provider_host,
-      );
-    }
-  }
 
   const hostOptions = [
     { value: "", label: "全部" },
@@ -209,20 +257,40 @@ export function DeadKeysTab({
           <table class="data-table dk-table">
             <thead>
               <tr>
-                <th class="dk-num-col" scope="col">
-                  编号
+                <th
+                  class="dk-num-col"
+                  scope="col"
+                  data-sort="num"
+                  onClick={() => toggleSort("num")}
+                >
+                  编号<span class="sort-indicator">{sortArrow("num")}</span>
                 </th>
-                <th class="dk-host-col" scope="col">
-                  供应商
+                <th
+                  class="dk-host-col"
+                  scope="col"
+                  data-sort="host"
+                  onClick={() => toggleSort("host")}
+                >
+                  供应商<span class="sort-indicator">{sortArrow("host")}</span>
                 </th>
                 <th class="dk-key-col" scope="col">
                   KEY
                 </th>
-                <th class="dk-date-col" scope="col">
-                  失效时间
+                <th
+                  class="dk-date-col"
+                  scope="col"
+                  data-sort="date"
+                  onClick={() => toggleSort("date")}
+                >
+                  失效时间<span class="sort-indicator">{sortArrow("date")}</span>
                 </th>
-                <th class="dk-code-col" scope="col">
-                  状态码
+                <th
+                  class="dk-code-col"
+                  scope="col"
+                  data-sort="code"
+                  onClick={() => toggleSort("code")}
+                >
+                  状态码<span class="sort-indicator">{sortArrow("code")}</span>
                 </th>
                 <th class="dk-msg-col" scope="col">
                   错误讯息
@@ -230,14 +298,16 @@ export function DeadKeysTab({
               </tr>
             </thead>
             <tbody>
-              {pagedDeadKeys.map((dk, idx) => {
+              {pagedItems.map(({ dk, rowNum }, idx) => {
                 const errMsg = errorMessageOf(dk);
+                const displayNum =
+                  sortKey === "num"
+                    ? rowNum
+                    : (currentPage - 1) * DEAD_KEYS_PAGE_SIZE + idx + 1;
                 return (
                   <tr key={dk.id}>
                     <td class="dk-num-col">
-                      <span class="dk-num-cell">
-                        {(currentPage - 1) * DEAD_KEYS_PAGE_SIZE + idx + 1}
-                      </span>
+                      <span class="dk-num-cell">{displayNum}</span>
                     </td>
                     <td class="dk-host-col">
                       <span class="dk-host-cell" title={dk.provider_host}>

@@ -65,8 +65,6 @@ export function EditorDialog({
   const [sortMode, setSortMode] = useState<"none" | "asc" | "desc">("none");
   const [originKeysText, setOriginKeysText] = useState("");
   const [pendingRemovedKeys, setPendingRemovedKeys] = useState<string[]>([]);
-  const [extraBodyStatus, setExtraBodyStatus] = useState<string>("");
-  const [extraBodyStatusType, setExtraBodyStatusType] = useState<"ok" | "err">("ok");
   const [error, setError] = useState<string | null>(null);
 
   const keysTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -152,7 +150,6 @@ export function EditorDialog({
     setSortMode("none");
     setKeysSearch("");
     setSearchMatchIndex(-1);
-    setExtraBodyStatus("");
     setPendingRemovedKeys([]);
     setError(null);
   }, [provider, isOpen]);
@@ -176,23 +173,6 @@ export function EditorDialog({
         setAlias("openai");
         setModelsText("gpt-4o\ngpt-4.1\ngpt-4.1-mini");
       }
-    }
-  };
-
-  const handleExtraBodyBlur = () => {
-    const trimmed = extraBody.trim();
-    if (!trimmed) {
-      setExtraBodyStatus("");
-      return;
-    }
-    try {
-      const parsed = JSON.parse(trimmed);
-      setExtraBody(JSON.stringify(parsed, null, 2));
-      setExtraBodyStatus("JSON 格式正确");
-      setExtraBodyStatusType("ok");
-    } catch {
-      setExtraBodyStatus("JSON 语法错误");
-      setExtraBodyStatusType("err");
     }
   };
 
@@ -346,9 +326,11 @@ export function EditorDialog({
       return;
     }
 
+    let formattedExtraBody: string | undefined;
     if (extraBody.trim()) {
       try {
-        JSON.parse(extraBody.trim());
+        const parsed = JSON.parse(extraBody.trim());
+        formattedExtraBody = JSON.stringify(parsed, null, 2);
       } catch {
         setError("额外请求体不是有效的 JSON");
         return;
@@ -393,7 +375,6 @@ export function EditorDialog({
     try {
       await onSave({
         ...(provider || {}),
-        name: alias.trim() || providerType,
         provider_type: providerType,
         api_base: apiBase.trim(),
         test_path: testPath.trim(),
@@ -401,7 +382,7 @@ export function EditorDialog({
         models: normModels,
         alias: alias.trim(),
         enabled: provider ? provider.enabled !== false : true,
-        extra_body: extraBody.trim() || undefined,
+        extra_body: formattedExtraBody,
         custom_headers: validHeaders.length ? validHeaders : undefined,
         max_concurrency: parsedConcurrency,
       });
@@ -709,15 +690,23 @@ export function EditorDialog({
       <label class="field">
         <span class="field-label">
           额外请求体
-          <Tooltip content="选填，键直接覆盖请求体同名键" />
-          {extraBodyStatus && (
-            <span
-              id="ed-extra-body-status"
-              class={`json-status ${extraBodyStatusType === "err" ? "json-status--error" : "json-status--ok"}`}
-            >
-              {extraBodyStatus}
-            </span>
-          )}
+          <Tooltip content="选填，键直接覆盖请求体同名键；保存时自动格式化" />
+          {extraBody.trim() && (() => {
+            let valid = true;
+            try {
+              JSON.parse(extraBody.trim());
+            } catch {
+              valid = false;
+            }
+            return (
+              <span
+                id="ed-extra-body-status"
+                class={`json-status ${valid ? "json-status--ok" : "json-status--error"}`}
+              >
+                {valid ? "JSON 格式正确" : "JSON 语法错误"}
+              </span>
+            );
+          })()}
         </span>
         <LinedTextarea
           id="ed-extra-body"
@@ -725,7 +714,6 @@ export function EditorDialog({
           placeholder='{"temperature": 0.7, "enable_thinking": true}'
           value={extraBody}
           onInput={(e: any) => setExtraBody((e.target as HTMLTextAreaElement).value)}
-          onBlur={handleExtraBodyBlur}
         />
       </label>
 
