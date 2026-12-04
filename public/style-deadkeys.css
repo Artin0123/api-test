@@ -211,27 +211,6 @@
     min-width: 0;
 }
 
-/* 全站 box-sizing:border-box，所以 width = 左内距 + 内容 + 右内距。
- * 改 padding 或箭头槽时同步改 width，否则内容区被挤（或多出空白）。
- * 编号：5rem = 1rem + 3.5rem + 0.5rem；3.5rem 要放下「编号」+ .sort-indicator。
- *
- * padding 简写是 上 右 下 左：
- *   左 1rem = 「编号」到表格左边线（改到左边界的间距：改这一个值）
- *   右 0.5rem = 「编号」到本格右缘；到「供应商」文字的间距还要加上
- *              供应商栏的 padding-left（预设见上面 .data-table th/td 的 1rem）
- *              → 文字间距 = 本格右 0.5rem + 下一格左 1rem = 1.5rem
- *   只改这边的右值，或只改 .data-table th/td 的左值，都会改编号↔供应商的空隙。 */
-.data-table th.dk-num-col,
-.data-table td.dk-num-col {
-    width: 5rem;
-    min-width: 5rem;
-    max-width: 5rem;
-    text-align: left;
-    vertical-align: middle;
-    padding: 0.6rem 0.6rem 0.6rem 1.2rem;
-    box-sizing: border-box;
-}
-
 /* 只有失效密钥表用 fixed。
  * 电脑随窗口变宽/变窄：只有没写 width 的那一栏会跟着伸缩（现在是错误讯息）。
  * 其它栏写死 width，改其中一栏不必重算其余。
@@ -240,7 +219,7 @@
 .dk-table {
     table-layout: fixed;
     width: 100%;
-    min-width: 58.5rem;
+    min-width: 53.5rem;
 }
 
 .dk-table th,
@@ -279,17 +258,10 @@
     min-width: 10rem;
 }
 
-.dk-num-cell {
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-}
-
 /* 平板：栏仍横滑（.table-scroll），先把供应商 / KEY 收一档。错误讯息仍是弹性栏。 */
 @media (max-width: 900px) {
     .dk-table {
-        min-width: 58rem;
+        min-width: 53rem;
     }
 
     .data-table th.dk-host-col,

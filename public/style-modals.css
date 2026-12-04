@@ -96,11 +96,19 @@ dialog.native-dialog.modal-panel--wide {
 .modal-body {
     flex: 1;
     overflow-y: auto;
-    scrollbar-gutter: stable;
+    scrollbar-gutter: stable both-edges;
     padding: 1.5rem;
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
+}
+
+.modal-body:focus {
+    outline: none;
+}
+
+.modal-panel--wide .modal-body {
+    padding: 1.5rem 1.75rem;
 }
 
 .modal-footer {

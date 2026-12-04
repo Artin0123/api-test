@@ -21,7 +21,7 @@ export interface DeadKeysTabProps {
 
 const DEAD_KEYS_PAGE_SIZE = 10;
 
-type SortKey = "num" | "host" | "date" | "code";
+type SortKey = "host" | "date" | "code";
 type SortDir = "asc" | "desc";
 
 export function DeadKeysTab({
@@ -124,9 +124,6 @@ export function DeadKeysTab({
   const sortedItems = sortKey
     ? [...indexedFiltered].sort((a, b) => {
         const dir = sortDir === "asc" ? 1 : -1;
-        if (sortKey === "num") {
-          return (a.rowNum - b.rowNum) * dir;
-        }
         if (sortKey === "host") {
           const ha = hostLabelMap.get(a.dk.provider_host) || a.dk.provider_host || "";
           const hb = hostLabelMap.get(b.dk.provider_host) || b.dk.provider_host || "";
@@ -280,14 +277,6 @@ export function DeadKeysTab({
             <thead>
               <tr>
                 <th
-                  class="dk-num-col"
-                  scope="col"
-                  data-sort="num"
-                  onClick={() => toggleSort("num")}
-                >
-                  编号<span class="sort-indicator">{sortArrow("num")}</span>
-                </th>
-                <th
                   class="dk-host-col"
                   scope="col"
                   data-sort="host"
@@ -320,17 +309,10 @@ export function DeadKeysTab({
               </tr>
             </thead>
             <tbody>
-              {pagedItems.map(({ dk, rowNum }, idx) => {
+              {pagedItems.map(({ dk }) => {
                 const errMsg = errorMessageOf(dk);
-                const displayNum =
-                  sortKey === "num"
-                    ? rowNum
-                    : (currentPage - 1) * DEAD_KEYS_PAGE_SIZE + idx + 1;
                 return (
                   <tr key={dk.id}>
-                    <td class="dk-num-col">
-                      <span class="dk-num-cell">{displayNum}</span>
-                    </td>
                     <td class="dk-host-col">
                       <span class="dk-host-cell" title={dk.provider_host}>
                         {hostLabelMap.get(dk.provider_host) || dk.provider_host}

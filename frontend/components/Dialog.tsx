@@ -23,6 +23,7 @@ export function Dialog({
   className = "",
 }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -36,12 +37,53 @@ export function Dialog({
           // Fallback if already open
         }
       }
+      const body = bodyRef.current;
+      if (body && typeof body.querySelector === "function") {
+        const hasEditable = body.querySelector("input, textarea, select");
+        if (!hasEditable && typeof body.focus === "function") {
+          body.focus({ preventScroll: true });
+        }
+      }
     } else {
       if (dialog.open) {
         dialog.close();
       }
     }
   }, [isOpen]);
+
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (
+      e.key !== "PageDown" &&
+      e.key !== "PageUp" &&
+      e.key !== "Home" &&
+      e.key !== "End"
+    ) {
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName;
+    if (
+      tag === "INPUT" ||
+      tag === "TEXTAREA" ||
+      tag === "SELECT" ||
+      target?.isContentEditable
+    ) {
+      return;
+    }
+    const body = bodyRef.current;
+    if (!body || body.scrollHeight <= body.clientHeight) return;
+    e.preventDefault();
+    const step = Math.max(80, Math.round(body.clientHeight * 0.85));
+    if (e.key === "PageDown") {
+      body.scrollTop += step;
+    } else if (e.key === "PageUp") {
+      body.scrollTop -= step;
+    } else if (e.key === "Home") {
+      body.scrollTop = 0;
+    } else if (e.key === "End") {
+      body.scrollTop = body.scrollHeight;
+    }
+  };
 
   const handleCancel = (e: Event) => {
     e.preventDefault();
@@ -70,12 +112,15 @@ export function Dialog({
       class={`native-dialog ${className}`}
       onCancel={handleCancel}
       onClick={handleBackdropClick}
+      onKeyDown={handleKeyDown}
       aria-labelledby={id ? `${id}-title` : undefined}
     >
       <div class="modal-header">
         <h3 id={id ? `${id}-title` : undefined}>{title}</h3>
       </div>
-      <div class="modal-body">{children}</div>
+      <div class="modal-body" ref={bodyRef} tabIndex={-1}>
+        {children}
+      </div>
       <div class={`modal-footer ${footerClassName}`.trim()}>
         {footer || (
           <button

@@ -680,7 +680,7 @@ test("dead keys and logs tables paginate at 10 rows per page with the pager belo
   // Dead keys: first page shows rows 1-10 only, with the pager between the filter panel and the table
   const dkRoot = createMockElement("div");
   render(h(components.DeadKeysTab, { deadKeys: mock.dead_keys }), dkRoot);
-  const dkRows = findNodes(dkRoot, (n) => (n.attributes?.class || "").includes("dk-num-cell"));
+  const dkRows = findNodes(dkRoot, (n) => (n.attributes?.class || "").includes("dk-host-col") && n.nodeName === "TD");
   assert.equal(dkRows.length, 10, `dead-keys page 1 must show exactly 10 rows, got ${dkRows.length}`);
   assert.ok(
     findNodes(dkRoot, (n) => n.attributes?.id === "dk-pagination")[0],
