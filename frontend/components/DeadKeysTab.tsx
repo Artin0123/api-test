@@ -67,7 +67,7 @@ export function DeadKeysTab({
         .map((dk) => (dk.error_code != null ? String(dk.error_code) : ""))
         .filter(Boolean),
     ),
-  );
+  ).sort((a, b) => Number(a) - Number(b));
 
   const filtered = deadKeys.filter((dk) => {
     if (filterHost && dk.provider_host !== filterHost) return false;

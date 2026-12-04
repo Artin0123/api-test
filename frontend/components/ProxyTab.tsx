@@ -33,6 +33,7 @@ export interface ProxyTabProps {
     id: number,
     model: string,
     fromBatch?: boolean,
+    signal?: AbortSignal,
   ) => Promise<any>;
   onDisableKey?: (fp: string, id: number) => Promise<any>;
   onRecoverKey?: (fp: string, id?: number, all?: boolean) => Promise<any>;
@@ -47,7 +48,12 @@ export interface ProxyTabProps {
   onToast?: (
     msg: string,
     options?:
-      | { type?: "ok" | "fail" | "info"; duration?: number; pending?: boolean }
+      | {
+          type?: "ok" | "fail" | "info";
+          duration?: number;
+          pending?: boolean;
+          onClose?: () => void;
+        }
       | "ok"
       | "fail"
       | "info",
@@ -103,14 +109,18 @@ async function runWithConcurrency<T, R>(
   items: T[],
   concurrency: number,
   worker: (item: T) => Promise<R>,
+  signal?: AbortSignal,
 ): Promise<R[]> {
   const limit = Math.max(1, Math.min(concurrency, items.length));
-  const results = new Array<R>(items.length);
+  const results: R[] = [];
   let nextIdx = 0;
   const runners = Array.from({ length: limit }, async () => {
     while (nextIdx < items.length) {
+      if (signal?.aborted) break;
       const idx = nextIdx++;
-      results[idx] = await worker(items[idx]);
+      const res = await worker(items[idx]);
+      if (signal?.aborted) break;
+      results[idx] = res;
     }
   });
   await Promise.all(runners);
@@ -420,7 +430,12 @@ export function ProxyTab({
   const triggerToast = (
     msg: string,
     options?:
-      | { type?: "ok" | "fail" | "info"; duration?: number; pending?: boolean }
+      | {
+          type?: "ok" | "fail" | "info";
+          duration?: number;
+          pending?: boolean;
+          onClose?: () => void;
+        }
       | "ok"
       | "fail"
       | "info",
@@ -449,22 +464,25 @@ export function ProxyTab({
       });
       return;
     }
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     setIsBusy(true);
     const pendingToast = triggerToast("正在测试密钥", {
       type: "info",
       duration: 0,
       pending: true,
+      onClose: () => controller?.abort(),
     });
     try {
-      const res = await onTestKey(p.fp, id, selectedModel, false);
+      const res = await onTestKey(p.fp, id, selectedModel, false, controller?.signal);
+      if (controller?.signal.aborted) return;
       const ms = res?.ms ?? res?.latency_ms ?? 0;
       if (res && res.ok) {
-        triggerToast(`测试成功 ${formatProxyTestDuration(ms)}`, {
+        triggerToast(`成功 ${formatProxyTestDuration(ms)}`, {
           type: "ok",
           duration: PROXY_TOAST_OK_MS,
         });
       } else {
-        triggerToast(`测试失败 ${formatProxyTestError(res)}`, {
+        triggerToast(formatProxyTestError(res), {
           type: "fail",
           duration: PROXY_TOAST_FAIL_MS,
         });
@@ -472,12 +490,13 @@ export function ProxyTab({
       onRefresh?.();
       return res;
     } catch (err: any) {
-      triggerToast(`测试失败 ${err.message || "请求失败"}`, {
+      if (controller?.signal.aborted || err?.name === "AbortError") return;
+      triggerToast(err?.message || "请求失败", {
         type: "fail",
         duration: PROXY_TOAST_FAIL_MS,
       });
     } finally {
-      if (pendingToast) {
+      if (pendingToast && !controller?.signal.aborted) {
         setTimeout(
           () => triggerDismiss(pendingToast),
           PROXY_TOAST_FADE_MS,
@@ -511,10 +530,16 @@ export function ProxyTab({
       return;
     }
 
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     setIsBusy(true);
     const pendingToast = triggerToast(
       mode === "disabled" ? "正在测试无效密钥" : "正在测试有效密钥",
-      { type: "info", duration: 0, pending: true },
+      {
+        type: "info",
+        duration: 0,
+        pending: true,
+        onClose: () => controller?.abort(),
+      },
     );
 
     let ok = 0;
@@ -541,15 +566,22 @@ export function ProxyTab({
           concurrency,
           async (k) => {
             try {
-              const res = await onTestKey(p.fp, k.id!, selectedModel, true);
+              const res = await onTestKey(p.fp, k.id!, selectedModel, true, controller?.signal);
               return { id: Number(k.id), ok: Boolean(res && res.ok) };
-            } catch {
+            } catch (err: any) {
+              if (controller?.signal.aborted || err?.name === "AbortError") {
+                return null;
+              }
               return { id: Number(k.id), ok: false };
             }
           },
+          controller?.signal,
         );
+        if (controller?.signal.aborted) return;
         await saveModelPromise;
+        if (controller?.signal.aborted) return;
         for (const r of probeResults) {
+          if (!r) continue;
           if (r.ok) ok++;
           else fail++;
           commitResults.push(r);
@@ -558,6 +590,7 @@ export function ProxyTab({
           await onCommitTests(p.fp, commitResults);
         }
       }
+      if (controller?.signal.aborted) return;
       onRefresh?.();
       triggerToast(
         `测试完成，${ok} 个成功，${fail} 个失败。`,
@@ -567,12 +600,13 @@ export function ProxyTab({
         },
       );
     } catch (err: any) {
+      if (controller?.signal.aborted || err?.name === "AbortError") return;
       triggerToast(`批量测试失败：${err.message || ""}`, {
         type: "fail",
         duration: PROXY_TOAST_FAIL_MS,
       });
     } finally {
-      if (pendingToast) {
+      if (pendingToast && !controller?.signal.aborted) {
         setTimeout(
           () => triggerDismiss(pendingToast),
           PROXY_TOAST_FADE_MS,

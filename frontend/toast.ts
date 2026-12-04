@@ -51,7 +51,12 @@ export function dismissProxyToast(toast: HTMLElement | null) {
 export function showProxyToast(
   message: string,
   options?:
-    | { type?: "ok" | "fail" | "info"; duration?: number; pending?: boolean }
+    | {
+        type?: "ok" | "fail" | "info";
+        duration?: number;
+        pending?: boolean;
+        onClose?: () => void;
+      }
     | "ok"
     | "fail"
     | "info",
@@ -108,7 +113,10 @@ export function showProxyToast(
   closeBtn.type = "button";
   closeBtn.setAttribute("aria-label", "关闭通知");
   closeBtn.textContent = "×";
-  closeBtn.addEventListener("click", () => dismissProxyToast(toast));
+  closeBtn.addEventListener("click", () => {
+    if (typeof opts.onClose === "function") opts.onClose();
+    dismissProxyToast(toast);
+  });
 
   toast.appendChild(msgSpan);
   toast.appendChild(closeBtn);

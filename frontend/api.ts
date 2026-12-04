@@ -37,6 +37,11 @@ export async function apiRequest<T = any>(
   path: string,
   options: RequestInit = {},
 ): Promise<ApiResponse<T>> {
+  if (options.signal?.aborted) {
+    const err = new Error("Aborted");
+    err.name = "AbortError";
+    throw err;
+  }
   if (isMockMode()) {
     const mock = await getMockData();
     if (mock) {
@@ -358,10 +363,12 @@ export const api = {
     id: number,
     model?: string,
     defer_write?: boolean,
+    signal?: AbortSignal,
   ) =>
     apiRequest("/api/proxy/test", {
       method: "POST",
       body: JSON.stringify({ fp, id, model, defer_write: !!defer_write }),
+      signal,
     }),
   saveProxyTestModel: (fp: string, model: string) =>
     apiRequest("/api/proxy/test-model", {

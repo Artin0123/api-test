@@ -241,8 +241,8 @@ export function LogsTab({
 
   const statusOptions = [
     { value: "", label: "全部" },
-    { value: "ok", label: "2xx 成功" },
-    { value: "fail", label: "非 2xx 失败" },
+    { value: "ok", label: "成功" },
+    { value: "fail", label: "失败" },
     ...statusCodes.map((s) => ({ value: s, label: s })),
   ];
 
