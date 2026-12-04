@@ -31,12 +31,15 @@ export function Tooltip({ content, children, className = "" }: TooltipProps) {
     const tipH = tipRect.height || 80;
 
     const body = icon.closest(".modal-body") as HTMLElement | null;
-    const modalPanel = icon.closest(".modal-panel") as HTMLElement | null;
-    const hBounds = body
-      ? body.getBoundingClientRect()
-      : modalPanel
-        ? modalPanel.getBoundingClientRect()
-        : { left: 0, right: window.innerWidth };
+    const container = (
+      body ||
+      icon.closest(".modal-panel") ||
+      icon.closest("dialog.native-dialog") ||
+      icon.closest(".proxy-toolbar")
+    ) as HTMLElement | null;
+    const hBounds = container
+      ? container.getBoundingClientRect()
+      : { left: 0, right: window.innerWidth };
 
     const minX = Math.max(hBounds.left, 0) + margin;
     const maxX = Math.min(hBounds.right, window.innerWidth) - margin;
