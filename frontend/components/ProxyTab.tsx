@@ -18,12 +18,16 @@ import { CustomSelect } from "./CustomSelect";
 import { Tooltip } from "./Tooltip";
 import { CopyButton } from "./CopyButton";
 import { StepperPagination } from "./StepperPagination";
-import type { ProxyProviderState } from "../../shared/types";
+import type { ProxyProviderState, ProviderConfig } from "../../shared/types";
 
 export interface ProxyTabProps {
   providers: ProxyProviderState[];
+  configuredProviders?: ProviderConfig[];
   proxyEnabled?: boolean;
+  proxyMessage?: string;
   onRefresh?: () => void;
+  onPollState?: () => Promise<any> | void;
+  onSaveTestModel?: (fp: string, model: string) => Promise<any>;
   onTestKey: (
     fp: string,
     id: number,
@@ -32,7 +36,7 @@ export interface ProxyTabProps {
   ) => Promise<any>;
   onDisableKey?: (fp: string, id: number) => Promise<any>;
   onRecoverKey?: (fp: string, id?: number, all?: boolean) => Promise<any>;
-  onCommitTests?: (fp: string, records: any) => Promise<any>;
+  onCommitTests?: (fp: string, results: any) => Promise<any>;
   onBatchTest?: (
     fp: string,
     mode: "active" | "disabled",
@@ -52,11 +56,75 @@ export interface ProxyTabProps {
 }
 
 const PROXY_PAGE_SIZE = 9;
+const DEFAULT_BATCH_CONCURRENCY = 2;
+
+function resolveProxyPlainKey(
+  alias: string,
+  masked: string,
+  configuredProviders: ProviderConfig[],
+): string {
+  if (!masked || !configuredProviders.length) return "";
+  const trimmedAlias = alias.trim();
+  const preferred = trimmedAlias
+    ? configuredProviders.filter(
+        (p) => p && String(p.alias || "").trim() === trimmedAlias,
+      )
+    : [];
+  for (const group of [preferred, configuredProviders]) {
+    for (const p of group) {
+      if (!p || typeof p.keys !== "string") continue;
+      for (const raw of p.keys.split("\n")) {
+        const k = raw.trim();
+        if (k && maskKey(k) === masked) return k;
+      }
+    }
+  }
+  return "";
+}
+
+function resolveBatchConcurrency(
+  alias: string,
+  configuredProviders: ProviderConfig[],
+): number {
+  const trimmedAlias = alias.trim();
+  const matched = trimmedAlias
+    ? configuredProviders.find(
+        (p) => p && String(p.alias || "").trim() === trimmedAlias,
+      )
+    : undefined;
+  const raw = Number(matched?.max_concurrency);
+  if (Number.isInteger(raw) && raw >= 1) {
+    return Math.min(raw, 20);
+  }
+  return DEFAULT_BATCH_CONCURRENCY;
+}
+
+async function runWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  const results = new Array<R>(items.length);
+  let nextIdx = 0;
+  const runners = Array.from({ length: limit }, async () => {
+    while (nextIdx < items.length) {
+      const idx = nextIdx++;
+      results[idx] = await worker(items[idx]);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
 
 export function ProxyTab({
   providers,
+  configuredProviders = [],
   proxyEnabled = true,
+  proxyMessage = "",
   onRefresh,
+  onPollState,
+  onSaveTestModel,
   onTestKey,
   onDisableKey,
   onRecoverKey,
@@ -74,9 +142,70 @@ export function ProxyTab({
   const [currentModel, setCurrentModel] = useState<string>("");
   const [page, setPage] = useState(1);
   const [isBusy, setIsBusy] = useState(false);
+  const [, setTimeTick] = useState(0);
+
+  const isBusyRef = useRef(false);
+  isBusyRef.current = isBusy;
+  const onPollStateRef = useRef(onPollState);
+  onPollStateRef.current = onPollState;
+  const pageLastUsedRef = useRef<number[]>([]);
 
   const sectionRef = useRef<HTMLElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+
+  const hasProviders = validProviders.length > 0;
+
+  // 停留在「轮询转发」且页面可见时：
+  // 1) 本地计时器按需刷新：当前页有 60 秒内时间戳时每秒跳动（1 秒前～59 秒前）；
+  //    全都满 1 分钟后降频为每 60 秒刷新一次；全是「从未」时零重渲染。
+  // 2) 每 5 秒以 ?since_seq= 轻量同步一次外部转发状态（无变动时后端 0 次 D1 查询）。
+  useEffect(() => {
+    if (typeof document === "undefined" || typeof window === "undefined") return;
+    if (!hasProviders) return;
+
+    let idleSeconds = 0;
+    const tickTimer = window.setInterval(() => {
+      if (document.hidden) return;
+      const stamps = pageLastUsedRef.current;
+      if (!stamps.length) return;
+      const now = Date.now();
+      const hasSubMinute = stamps.some((ts) => now - ts < 60_000);
+      if (hasSubMinute) {
+        idleSeconds = 0;
+        setTimeTick((t) => (t + 1) % 1000000);
+      } else {
+        idleSeconds += 1;
+        if (idleSeconds >= 60) {
+          idleSeconds = 0;
+          setTimeTick((t) => (t + 1) % 1000000);
+        }
+      }
+    }, 1000);
+
+    const pollTimer = window.setInterval(() => {
+      if (!document.hidden && !isBusyRef.current && onPollStateRef.current) {
+        onPollStateRef.current();
+      }
+    }, 5000);
+
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        if (pageLastUsedRef.current.length) {
+          setTimeTick((t) => (t + 1) % 1000000);
+        }
+        if (!isBusyRef.current && onPollStateRef.current) {
+          onPollStateRef.current();
+        }
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      window.clearInterval(tickTimer);
+      window.clearInterval(pollTimer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [hasProviders]);
 
   useEffect(() => {
     if (
@@ -183,7 +312,7 @@ export function ProxyTab({
         </div>
         {!proxyEnabled && (
           <div id="proxy-notice" class="alert alert-error">
-            转发功能目前停用
+            {proxyMessage || "转发功能目前停用"}
           </div>
         )}
         <div id="proxy-empty" class="state-card">
@@ -254,6 +383,9 @@ export function ProxyTab({
     (currentPage - 1) * PROXY_PAGE_SIZE,
     currentPage * PROXY_PAGE_SIZE,
   );
+  pageLastUsedRef.current = pageKeys
+    .map((k: any) => Number(k.last_used_at))
+    .filter((ts: number) => Number.isFinite(ts) && ts > 0);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const fullUrl = `${origin}/proxy/${activeProvider?.alias || ""}`;
@@ -393,16 +525,30 @@ export function ProxyTab({
       if (onBatchTest) {
         await onBatchTest(p.fp, mode, selectedModel);
       } else {
-        const probeResults = await Promise.all(
-          targetKeys.map(async (k) => {
+        const modelChanged =
+          selectedModel && selectedModel !== String(p.test_model || "").trim();
+        const saveModelPromise =
+          modelChanged && onSaveTestModel
+            ? onSaveTestModel(p.fp, selectedModel).catch(() => null)
+            : Promise.resolve();
+
+        const concurrency = resolveBatchConcurrency(
+          p.alias || "",
+          configuredProviders,
+        );
+        const probeResults = await runWithConcurrency(
+          targetKeys,
+          concurrency,
+          async (k) => {
             try {
               const res = await onTestKey(p.fp, k.id!, selectedModel, true);
               return { id: Number(k.id), ok: Boolean(res && res.ok) };
             } catch {
               return { id: Number(k.id), ok: false };
             }
-          }),
+          },
         );
+        await saveModelPromise;
         for (const r of probeResults) {
           if (r.ok) ok++;
           else fail++;
@@ -501,7 +647,7 @@ export function ProxyTab({
 
       {!proxyEnabled && (
         <div id="proxy-notice" class="alert alert-error">
-          转发功能目前停用
+          {proxyMessage || "转发功能目前停用"}
         </div>
       )}
 
@@ -623,6 +769,13 @@ export function ProxyTab({
           <div class="proxy-key-grid" id="proxy-key-grid" ref={gridRef}>
             {pageKeys.map((k: any) => {
               const mask = k.masked || (k.key ? maskKey(k.key) : "");
+              const plainKey =
+                k.key ||
+                resolveProxyPlainKey(
+                  activeProvider?.alias || "",
+                  mask,
+                  configuredProviders,
+                );
               const timeTitle = proxyTimeTitle(k.last_used_at);
               const relativeTime = proxyTimeLabel(k.last_used_at);
 
@@ -636,11 +789,10 @@ export function ProxyTab({
                     <code class="proxy-key-mask" title={mask}>
                       {mask}
                     </code>
-                    {k.key ? (
-                      <CopyButton value={k.key} title="复制 KEY" />
-                    ) : (
-                      <CopyButton value={mask} title="复制 KEY" />
-                    )}
+                    <CopyButton
+                      value={plainKey || mask}
+                      title="复制 KEY"
+                    />
                   </div>
 
                   <div class="proxy-key-card-meta">

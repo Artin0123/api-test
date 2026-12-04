@@ -109,7 +109,19 @@ export async function apiRequest<T = any>(
         }));
       }
       if (path.startsWith("/api/proxy/state")) {
-        return { ok: true, providers: mock._proxyProviders, proxy_enabled: true } as any;
+        const url = new URL(path, "http://localhost");
+        const sinceSeq = url.searchParams.get("since_seq");
+        const seq = mock._proxyStateSeq || 1;
+        if (sinceSeq && Number(sinceSeq) === seq) {
+          return { ok: true, unchanged: true, state_seq: seq } as any;
+        }
+        return {
+          ok: true,
+          providers: mock._proxyProviders,
+          proxy_enabled: true,
+          proxy_message: "",
+          state_seq: seq,
+        } as any;
       }
       if (path.startsWith("/api/proxy/logs")) {
         const url = new URL(path, "http://localhost");
@@ -130,6 +142,22 @@ export async function apiRequest<T = any>(
       if (path.startsWith("/api/run-status")) {
         return { ok: true, running: false } as any;
       }
+      if (path.startsWith("/api/proxy/test-model")) {
+        let body: any = {};
+        if (options.body) {
+          try {
+            body = JSON.parse(options.body as string);
+          } catch {}
+        }
+        const fp = body.fp;
+        const model = typeof body.model === "string" ? body.model.trim() : "";
+        const provider = (mock._proxyProviders || []).find((p: any) => p.fp === fp);
+        if (provider) {
+          provider.test_model = model;
+          mock._proxyStateSeq = (mock._proxyStateSeq || 1) + 1;
+        }
+        return { ok: true, test_model: model } as any;
+      }
       if (path.startsWith("/api/proxy/test-commit")) {
         let body: any = {};
         if (options.body) {
@@ -138,13 +166,13 @@ export async function apiRequest<T = any>(
           } catch {}
         }
         const fp = body.fp;
-        const records = body.records || [];
+        const results = body.results || [];
         const threshold = Number(mock.settings?.proxy_fail_threshold) || 3;
         const provider =
           (mock._proxyProviders || []).find((p: any) => p.fp === fp) ||
           mock._proxyProviders?.[0];
-        if (provider && Array.isArray(records)) {
-          for (const rec of records) {
+        if (provider && Array.isArray(results)) {
+          for (const rec of results) {
             const k = provider.keys?.find(
               (item: any) => Number(item.id) === Number(rec.id),
             );
@@ -166,8 +194,9 @@ export async function apiRequest<T = any>(
               }
             }
           }
+          mock._proxyStateSeq = (mock._proxyStateSeq || 1) + 1;
         }
-        return { ok: true, committed: true } as any;
+        return { ok: true, committed: results.length } as any;
       }
       if (path.startsWith("/api/proxy/test")) {
         let body: any = {};
@@ -301,8 +330,9 @@ export async function apiRequest<T = any>(
   const contentType = res.headers.get("content-type") || "";
   if (contentType.includes("application/json")) {
     const json = (await res.json()) as ApiResponse<T>;
-    if (!res.ok && !json.error) {
-      json.error = res.statusText || `HTTP ${res.status}`;
+    if (!res.ok) {
+      if (json.status === undefined) json.status = res.status;
+      if (!json.error) json.error = res.statusText || `HTTP ${res.status}`;
     }
     return json;
   }
@@ -333,10 +363,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ fp, id, model, defer_write: !!defer_write }),
     }),
-  commitProxyTests: (fp: string, records: any[]) =>
+  saveProxyTestModel: (fp: string, model: string) =>
+    apiRequest("/api/proxy/test-model", {
+      method: "POST",
+      body: JSON.stringify({ fp, model }),
+    }),
+  commitProxyTests: (fp: string, results: any[]) =>
     apiRequest("/api/proxy/test-commit", {
       method: "POST",
-      body: JSON.stringify({ fp, records }),
+      body: JSON.stringify({ fp, results }),
     }),
   recoverProxyKey: (fp: string, id?: number, all?: boolean) =>
     apiRequest("/api/proxy/recover", {

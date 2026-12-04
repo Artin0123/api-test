@@ -1030,13 +1030,23 @@ test("StepperPagination page sync without button flash and realistic mock proxy 
   assert.equal(recoverRes.disabled, false);
   assert.ok(recoverRes.ms > 1000, "Recovering key ms must be ~1450ms");
 
-  // Batch commit persists results
+  // Batch commit persists results (matches backend { ok: true, committed: number })
   const commitRes = await api.commitProxyTests("mock-fp-0", [
     { id: 2, ok: false },
     { id: 3, ok: true },
   ]);
   assert.equal(commitRes.ok, true);
-  assert.equal(commitRes.committed, true);
+  assert.equal(commitRes.committed, 2);
+
+  // Test model save updates provider state and advances state_seq
+  const stateBefore = await api.getProxyState();
+  const saveModelRes = await api.saveProxyTestModel("mock-fp-0", "qwen-plus");
+  assert.equal(saveModelRes.ok, true);
+  assert.equal(saveModelRes.test_model, "qwen-plus");
+  const stateSame = await api.getProxyState(stateBefore.state_seq);
+  assert.equal(stateSame.unchanged, undefined);
+  const stateUnchanged = await api.getProxyState(stateSame.state_seq);
+  assert.equal(stateUnchanged.unchanged, true);
 });
 
 test("ScrollToTop component and ProxyTab in-place card position stability", () => {

@@ -154,7 +154,7 @@ export function LogsTab({
     setSelectedLog(log);
     if (log.id && (!log.req_body || !log.res_body)) {
       try {
-        const res = await api.getProxyLogs({ id: log.id });
+        const res = await api.getProxyLogDetail(log.id);
         if (res?.log) {
           setSelectedLog(res.log);
         }
@@ -405,6 +405,16 @@ export function LogsTab({
                             </code>
                             <CopyButton
                               value={plainKey || keyMask}
+                              onResolveValue={
+                                !plainKey && log.id
+                                  ? async () => {
+                                      const res = await api.getProxyLogDetail(
+                                        log.id!,
+                                      );
+                                      return res?.log?.api_key || keyMask;
+                                    }
+                                  : undefined
+                              }
                               title="复制 KEY"
                             />
                           </div>

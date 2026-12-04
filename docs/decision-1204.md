@@ -1,4 +1,4 @@
-# 決策說明（最後更新 2026-12-03）
+# 決策說明（最後更新 2026-12-04）
 
 **本文件持續維護**，記錄「失效密鑰分頁」、「錯誤訊息改造」、「單一 Key 連跑兩輪」、「API 認證」、「KV → D1 與輪詢轉發」以及「直連上游轉發、記憶體快照與 D1 請求記錄」中各項設計的**取捨理由、實作陷阱與承受代價**。修改上述行為時請同步更新本文件，並將檔名日期改為當次更新日。
 
@@ -118,7 +118,7 @@
 
 ### 6.4 獨立的轉發密碼（`proxy_password`）與設定集中管理
 
-轉發端點須發給外部軟體使用，因此轉發密碼嚴格不可與 `ADMIN_PASSWORD` 相同（存入時與執行期皆拒絕同值）。`proxy_password`、`proxy_fail_threshold`、`proxy_max_retries` 與 `proxy_upstream_timeout_ms` 統一於前端「`设定`」彈窗管理並存於 `app_settings`（不再使用任何 `PROXY_*` 或 `AI_GATEWAY_*` 環境變數；舊版殘留於 D1 的 `ai_gateway_logs_url` 與 `ai_gateway_token` 於存檔時保留底層原值供一鍵回滾，但於 `GET /api/settings` 出口主動剝除以防外洩）。入站驗證支援 `Authorization: Bearer`、`x-api-key` 與 `x-goog-api-key`。
+轉發端點須發給外部軟體使用，因此轉發密碼嚴格不可與 `ADMIN_PASSWORD` 相同（存入時與執行期皆拒絕同值）。`proxy_password`、`proxy_fail_threshold`、`proxy_max_retries` 與 `proxy_upstream_timeout_ms` 統一於前端「`设定`」彈窗管理並存於 `app_settings`（不再使用任何 `PROXY_*` 或 `AI_GATEWAY_*` 環境變數；舊版殘留於 D1 的 `ai_gateway_logs_url` 與 `ai_gateway_token` 於 `GET /api/settings` 出口主動剝除，並於下次 `POST /api/settings` 存檔時直接清除）。入站驗證支援 `Authorization: Bearer`、`x-api-key` 與 `x-goog-api-key`。
 
 ---
 
@@ -189,7 +189,7 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 
 - **問題**：原架構強制所有轉發與手動測試先繞經 Cloudflare AI Gateway（`custom-{alias}`），管理員每新增一家服務商都必須同時在網頁後台與 Cloudflare Dashboard 兩邊重複設定 `base_url` 與 `slug`，且多一跳中繼延遲與額外權杖維護成本，而 AI Gateway Logs 本身又有查詢筆數與欄位限制。
 - **決策**：移除 `ai_gateway_logs_url`、`ai_gateway_token`、`cf-aig-*` 標頭與「`Gateway 记录 ↗`」外連，改由 Worker 直接請求服務商 `api_base`，並在 D1 內自建完整的 `proxy_logs` 與第五個導覽分頁 **「`请求记录`」**。
-- **無痛回滾保護**：`POST /api/settings` 在寫入 D1 時若發現舊設定含有 `ai_gateway_logs_url`／`ai_gateway_token` 會原樣保留於底層 JSON，一旦需要退回前一版 Pages 部署即可零設定無縫恢復；同時 `GET /api/settings` 主動刪除這兩個舊欄位，確保權杖絕不對外回傳。
+- **清理舊欄位**：不再於 `POST /api/settings` 保留舊版 `ai_gateway_logs_url`／`ai_gateway_token` 或回退讀取 `app_settings.proxy_test_models`；`GET /api/settings` 仍主動剝除殘留的 `ai_gateway_*`，下次存檔即自動清乾淨。
 
 ### 12.2 直連模式的安全邊界：`api_base` 驗證、`redirect: "manual"` 與在途禁用保護
 
@@ -201,7 +201,7 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 
 - **消除熱路徑同步 D1 往返**：過往每筆 `/proxy/*` 都要先查 `store('app_settings')` 再跑 `UPDATE key_state ... RETURNING`，每筆請求固定消耗多次同步 D1 讀寫與邊緣往返延遲。改以 `WeakMap(env.DB)` 維護單執行體快照：冷啟動僅用 **1 次 `db.batch()`**（含首次 DDL 初始化、`store` 與 `key_state`），10 秒內零查庫，10～60 秒回傳快取並在 `ctx.waitUntil` 背景做增量刷新（`updated_at >= keyStateSeen - 2000`），60 秒以上才同步刷新；透過 `localMutatedAt` 防止舊列覆寫本地新狀態，並以遞增 `epoch` 防止 `invalidateSnapshot()` 作廢期間的在途舊查詢回寫過期設定。
 - **秒級即時跳動與 `?since_seq=` 原地 DOM 同步**：
-  - 過往「最近使用」在 60 秒內固定顯示靜態的 `60 秒前`，無法看出哪把金鑰剛被外部軟體呼叫。現改為 `1 秒前`～`59 秒前` 即時倒數：當使用者停留在「`轮询转发`」且頁籤可見時，前端啟動 `1000ms` 純 DOM 文字刷新計時器，搭配每 `2000ms` 呼叫 `GET /api/proxy/state?since_seq=<seq>`。
+  - 過往「最近使用」在 60 秒內固定顯示靜態的 `60 秒前`，無法看出哪把金鑰剛被外部軟體呼叫。現改為 `1 秒前`～`59 秒前` 即時倒數：當使用者停留在「`轮询转发`」且頁籤可見時，前端於當前頁有 60 秒內時間戳時啟動 `1000ms` 按需刷新（滿 1 分鐘降頻至每 60 秒、全為「从未」時零重繪），搭配每 `5000ms` 呼叫一次 `GET /api/proxy/state?since_seq=<seq>`（附 `inFlight` 防重入鎖）。
   - 若期間無任何轉發或帳本異動，Worker 比對記憶體 `stateSeq` 未變即以 **0 次 D1 查詢**直接回傳 `{ ok: true, unchanged: true, state_seq }`；若僅 `last_used_at` 或未達禁用門檻的 `fail_count` 變動，前端直接在現有卡片節點上原地更新文字與屬性，不重建 `innerHTML` 或分頁輸入框焦點。
   - D1 的 `key_state.last_used_at` 則以 60 秒節流寫入，兼顧 UI 秒級即時感與免費版 D1 寫入配額。
 
@@ -237,9 +237,10 @@ Cloudflare `_headers` 檔案不套用於 Pages Functions 回應（且 `env.ASSET
 - **請求記錄上限收斂為 9,990 筆與前端換頁**：
   - 將 D1 `proxy_logs` 總筆數上限由 999 筆擴充至 9,990 筆（`PROXY_LOGS_CAP = 9990`），背景清理改為 `DELETE ... OFFSET 9990`（每滿 50 筆順帶執行）；9,990 刻意對齊前端每頁 10 筆 × 換頁頁碼輸入 3 位數上限的 999 頁，輸入框打字可直達任何一頁，不需按下一頁或滚輪補位。
   - 列表一次回傳全部最新 9,990 筆（`PROXY_LOGS_PAGE_SIZE = 9990`、單頁），「請求記錄」前端以 `LOGS_PAGE_SIZE = 10` 分頁渲染（描述文字同步為「最多保留 9990 笔」），換頁鈕位於表格下方靠右，與「失效密鑰」一致。
-- **輪詢轉發控制列與分頁按鈕分家（2026-12-03）**：
-  - 「測試有效密鑰」、「測試無效密鑰」、「恢復所有密鑰」按鈕維持置於工具列（`.proxy-toolbar`）與卡片網格（`.proxy-key-grid`）中間的獨立控制列（`.proxy-actions-bar`），靠右置齊（`margin-left: auto`）；分頁按鈕移出控制列後不再需要 `proxy-pagination-placeholder` 佔位元素。
-  - 分頁按鈕（`<StepperPagination>`）移至卡片網格下方靠右（包在 `.table-pager`，id 為 `proxy-pagination-wrap`），僅當該服務商之有效／無效金鑰總數達到 10 支以上（`sortedKeys.length >= 10`）時才顯示，未滿 10 支時隱藏且右側操作按鈕依然靠右對齊；末頁只顯示實際卡片，不補占位卡。
+- **輪詢轉發控制列收進工具列與分頁按鈕下移（2026-12-04）**：
+  - 「测试有效密钥」、「测试无效密钥」、「恢复所有密钥」按鈕移入工具列第二行（`.proxy-toolbar-row--model`）內、位於「密钥状态」右側並靠右對齊（`margin-left: auto`），取消原先獨立的 `.proxy-actions-bar` 橫條；分頁按鈕移至卡片網格下方靠右（包在 `.table-pager`，id 為 `proxy-pagination-wrap`），僅當該服務商之有效／無效金鑰總數達到 10 支以上（`sortedKeys.length >= 10`）時才顯示，未滿 10 支時隱藏；末頁只顯示實際卡片，不補占位卡。
+  - 請求記錄列表與詳情彈窗的「串流」欄統一改為綠勾 `✓`（`.ok`）／灰叉 `✗`（`.na`）與「测试结果」的「答案验证」一致；狀態碼（列表 `.log-status` 與詳情 `.logdetail-meta-val`）僅以語意色區分成功／失敗，不額外加粗，讓同區塊字重保持一致。
+  - 浮動回到頂部按鈕（`.btn-scroll-top`）微調至更靠內側與上方位置（手機端避開底部換頁鈕），並於捲動停止 `2.2s` 後自動淡出隱藏，再次捲動即重現（滑鼠懸停／鍵盤聚焦時暫停隱藏，觸控點擊不卡住懸停狀態）。
 - **細節語意與樣式全面同步**：
   - 失效密鑰 KEY 欄位包裝回 `<code class="dk-key-cell">`，空錯誤訊息顯示為語意化 `<span class="na">(none)</span>`。
   - 供應商格式全域統一為 `供应商 (格式)`（如 `dashscope (openai)`），涵蓋失效密鑰與請求記錄之下拉選單及表格。

@@ -80,8 +80,6 @@ export const postSettingsBodySchema = z.object({
   github_url: z.string().optional(),
   discord_webhook_url: z.string().optional(),
   proxy_password: z.string().optional(),
-  ai_gateway_logs_url: z.string().optional(),
-  ai_gateway_token: z.string().optional(),
   proxy_fail_threshold: z.union([z.number(), z.string()]).optional(),
   proxy_max_retries: z.union([z.number(), z.string()]).optional(),
   proxy_upstream_timeout_ms: z.union([z.number(), z.string()]).optional(),

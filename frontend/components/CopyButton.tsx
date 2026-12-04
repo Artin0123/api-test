@@ -5,6 +5,7 @@ import { copyText } from "../../shared/utils";
 export interface CopyButtonProps {
   id?: string;
   value: string;
+  onResolveValue?: () => Promise<string> | string;
   title?: string;
   className?: string;
   variant?: "default" | "input";
@@ -15,6 +16,7 @@ export interface CopyButtonProps {
 export function CopyButton({
   id,
   value,
+  onResolveValue,
   title = "复制",
   className = "",
   variant = "default",
@@ -24,11 +26,21 @@ export function CopyButton({
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<any>(null);
 
-  const handleClick = (e: MouseEvent) => {
+  const handleClick = async (e: MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
-    if (disabled || !value) return;
-    copyText(value);
+    if (disabled) return;
+    let text = value;
+    if (onResolveValue) {
+      try {
+        const resolved = await onResolveValue();
+        if (resolved) text = resolved;
+      } catch {
+        // Fall back to static value if async lookup fails
+      }
+    }
+    if (!text) return;
+    copyText(text);
     setCopied(true);
     if (onCopied) onCopied();
     if (timerRef.current) clearTimeout(timerRef.current);

@@ -1427,7 +1427,7 @@ test("dead key 失效时间 is the first day the key was recorded dead, not the 
 
 // ── Direct upstream forwarding & rollback field preservation ───────────────
 
-test("direct mode ignores legacy env vars, preserves existing ai_gateway_* in app_settings, and sends zero cf-aig-* headers", async () => {
+test("direct mode ignores legacy env vars, drops legacy ai_gateway_* on save, and sends zero cf-aig-* headers", async () => {
   // Legacy env.* vars must be completely ignored in favor of app_settings.
   const env = makeEnv({
     vars: {
@@ -1454,7 +1454,7 @@ test("direct mode ignores legacy env vars, preserves existing ai_gateway_* in ap
     .run();
   worker.__test.invalidateSnapshot(env.DB);
 
-  // Save new settings without sending ai_gateway_* -> preserved verbatim in D1 for 1-click rollback!
+  // Save new settings without sending ai_gateway_* -> legacy fields are dropped cleanly!
   const saveRes = await postSettings(env, [
     provider({
       alias: "openai",
@@ -1465,11 +1465,8 @@ test("direct mode ignores legacy env vars, preserves existing ai_gateway_* in ap
   const rawStored = JSON.parse(
     (await env.DB.prepare("SELECT v FROM store WHERE k = 'app_settings'").first()).v,
   );
-  assert.equal(
-    rawStored.ai_gateway_logs_url,
-    "https://dash.cloudflare.com/acct/ai/ai-gateway/gateways/gw/logs",
-  );
-  assert.equal(rawStored.ai_gateway_token, "preserved-gw-token");
+  assert.equal("ai_gateway_logs_url" in rawStored, false);
+  assert.equal("ai_gateway_token" in rawStored, false);
 
   const getSettingsRes = await asJson(
     await request(env, "/api/settings", { headers: adminHeaders() }),

@@ -83,14 +83,6 @@ function settingsDataEqual(existing: any, next: any) {
       typeof cur.discord_webhook_url === "string" ? cur.discord_webhook_url : "",
     proxy_password:
       typeof cur.proxy_password === "string" ? cur.proxy_password : "",
-    ai_gateway_logs_url:
-      typeof existing?.ai_gateway_logs_url === "string"
-        ? existing.ai_gateway_logs_url
-        : "",
-    ai_gateway_token:
-      typeof existing?.ai_gateway_token === "string"
-        ? existing.ai_gateway_token
-        : "",
     proxy_fail_threshold: cur.proxy_fail_threshold,
     proxy_max_retries: cur.proxy_max_retries,
     proxy_upstream_timeout_ms: cur.proxy_upstream_timeout_ms,
@@ -102,12 +94,6 @@ function settingsDataEqual(existing: any, next: any) {
     github_url: next.github_url,
     discord_webhook_url: next.discord_webhook_url,
     proxy_password: next.proxy_password,
-    ai_gateway_logs_url:
-      typeof next.ai_gateway_logs_url === "string"
-        ? next.ai_gateway_logs_url
-        : "",
-    ai_gateway_token:
-      typeof next.ai_gateway_token === "string" ? next.ai_gateway_token : "",
     proxy_fail_threshold: next.proxy_fail_threshold,
     proxy_max_retries: next.proxy_max_retries,
     proxy_upstream_timeout_ms: next.proxy_upstream_timeout_ms,
@@ -152,19 +138,6 @@ export async function handlePostSettings(request: Request, env: any): Promise<Re
       ? existing.providers
       : [];
 
-  const preservedGwLogsUrl =
-    typeof body.ai_gateway_logs_url === "string"
-      ? body.ai_gateway_logs_url.trim()
-      : typeof existing.ai_gateway_logs_url === "string"
-        ? existing.ai_gateway_logs_url
-        : undefined;
-  const preservedGwToken =
-    typeof body.ai_gateway_token === "string"
-      ? body.ai_gateway_token.trim()
-      : typeof existing.ai_gateway_token === "string"
-        ? existing.ai_gateway_token
-        : undefined;
-
   const next: any = {
     providers: sourceProviders.map(normalizeProviderForStorage),
     github_url:
@@ -185,12 +158,6 @@ export async function handlePostSettings(request: Request, env: any): Promise<Re
         : typeof existing.proxy_password === "string"
           ? existing.proxy_password
           : "",
-    ...(preservedGwLogsUrl !== undefined
-      ? { ai_gateway_logs_url: preservedGwLogsUrl }
-      : {}),
-    ...(preservedGwToken !== undefined
-      ? { ai_gateway_token: preservedGwToken }
-      : {}),
     version: currentVersion + 1,
   };
 
@@ -273,21 +240,12 @@ export async function handlePostSettings(request: Request, env: any): Promise<Re
   );
 
   const rawTestModels = await kv.get(PROXY_TEST_MODELS_KEY);
-  const mergedTestModels = {
-    ...normalizeProxyTestModels(existing.proxy_test_models),
-    ...normalizeProxyTestModels(rawTestModels ? JSON.parse(rawTestModels) : null),
-    ...(body.proxy_test_models !== undefined
-      ? normalizeProxyTestModels(body.proxy_test_models)
-      : {}),
-  };
+  const currentTestModels = normalizeProxyTestModels(parseJsonObject(rawTestModels));
   const prunedTestModels = Object.fromEntries(
-    Object.entries(mergedTestModels).filter(([fp]) => liveFps.has(fp)),
+    Object.entries(currentTestModels).filter(([fp]) => liveFps.has(fp)),
   );
   const shouldWriteTestModels =
-    body.proxy_test_models !== undefined ||
-    existing.proxy_test_models !== undefined ||
-    (rawTestModels !== null &&
-      !deepEqual(normalizeProxyTestModels(parseJsonObject(rawTestModels)), prunedTestModels));
+    rawTestModels !== null && !deepEqual(currentTestModels, prunedTestModels);
 
   if (storageBackendName(env) === "d1") {
     const db = env.DB;

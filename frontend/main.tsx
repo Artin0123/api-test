@@ -45,6 +45,8 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [deadKeys, setDeadKeys] = useState<DeadKeyRecord[]>([]);
   const [proxyProviders, setProxyProviders] = useState<any[]>([]);
+  const [proxyEnabled, setProxyEnabled] = useState<boolean>(true);
+  const [proxyMessage, setProxyMessage] = useState<string>("");
   const [proxyLogs, setProxyLogs] = useState<ProxyLogRecord[]>([]);
   const [logsTotal, setLogsTotal] = useState<number>(0);
   const [resultsData, setResultsData] = useState<any>(null);
@@ -54,6 +56,8 @@ export function App() {
   const [isRunning, setIsRunning] = useState(false);
 
   const reqSeqRef = useRef<number>(0);
+  const proxyStateSeqRef = useRef<number | undefined>(undefined);
+  const proxyPollInFlightRef = useRef<boolean>(false);
   const isKvMode = storageBackend === "kv";
 
   const showToast = showProxyToast;
@@ -183,6 +187,11 @@ export function App() {
       const res = await api.getProxyState();
       if (seq === reqSeqRef.current && res?.ok && Array.isArray(res.providers)) {
         setProxyProviders(res.providers);
+        setProxyEnabled(res.proxy_enabled !== false);
+        setProxyMessage(typeof res.proxy_message === "string" ? res.proxy_message : "");
+        if (typeof res.state_seq === "number") {
+          proxyStateSeqRef.current = res.state_seq;
+        }
       }
     } else if (tab === "logs" && !isKvMode) {
       const res = await api.getProxyLogs();
@@ -218,16 +227,47 @@ export function App() {
     }
   }, [activeTab]);
 
-  const handleSaveSettings = async (patch: Partial<AppSettings>) => {
-    if (!settings) return;
-    const next = { ...settings, ...patch };
+  const pollProxyState = async () => {
+    if (isKvMode || proxyPollInFlightRef.current) return;
+    proxyPollInFlightRef.current = true;
+    try {
+      const res = await api.getProxyState(proxyStateSeqRef.current);
+      if (!res?.ok) return;
+      if (typeof res.state_seq === "number") {
+        proxyStateSeqRef.current = res.state_seq;
+      }
+      if (res.unchanged) return;
+      if (Array.isArray(res.providers)) {
+        setProxyProviders(res.providers);
+        setProxyEnabled(res.proxy_enabled !== false);
+        setProxyMessage(
+          typeof res.proxy_message === "string" ? res.proxy_message : "",
+        );
+      }
+    } catch {
+      // Transient polling errors are ignored; next tick retries
+    } finally {
+      proxyPollInFlightRef.current = false;
+    }
+  };
+
+  const commitSettingsSave = async (next: AppSettings) => {
     const res = await api.saveSettings(next);
     if (res?.ok) {
       const updated = { ...next, version: res.version ?? next.version };
       setSettings(updated);
-    } else {
-      throw new Error(res?.error || "保存失败");
+      return;
     }
+    if (res?.status === 409) {
+      await loadInitialData();
+      throw new Error("设定已在其他分页更新，已自动重新载入最新内容，请再操作一次");
+    }
+    throw new Error(res?.error || "保存失败");
+  };
+
+  const handleSaveSettings = async (patch: Partial<AppSettings>) => {
+    if (!settings) return;
+    await commitSettingsSave({ ...settings, ...patch });
   };
 
   const handleSaveProvider = async (p: ProviderConfig) => {
@@ -238,14 +278,7 @@ export function App() {
     } else {
       list.push(p);
     }
-    const next = { ...settings, providers: list };
-    const res = await api.saveSettings(next);
-    if (res?.ok) {
-      const updated = { ...next, version: res.version ?? next.version };
-      setSettings(updated);
-    } else {
-      throw new Error(res?.error || "保存失败");
-    }
+    await commitSettingsSave({ ...settings, providers: list });
   };
 
   const handleDeleteProvider = async (idx: number) => {
@@ -255,11 +288,10 @@ export function App() {
     const host = extractHost(p.api_base);
     if (!confirm(`确定删除 ${host} (${p.provider_type}) ？`)) return;
     const list = settings.providers.filter((_, i) => i !== idx);
-    const next = { ...settings, providers: list };
-    const res = await api.saveSettings(next);
-    if (res?.ok) {
-      const updated = { ...next, version: res.version ?? next.version };
-      setSettings(updated);
+    try {
+      await commitSettingsSave({ ...settings, providers: list });
+    } catch (err: any) {
+      showToast(err?.message || "删除失败", { type: "fail" });
     }
   };
 
@@ -269,11 +301,10 @@ export function App() {
     const item = list[idx];
     const isCurrentlyEnabled = item.enabled !== false;
     list[idx] = { ...item, enabled: !isCurrentlyEnabled };
-    const next = { ...settings, providers: list };
-    const res = await api.saveSettings(next);
-    if (res?.ok) {
-      const updated = { ...next, version: res.version ?? next.version };
-      setSettings(updated);
+    try {
+      await commitSettingsSave({ ...settings, providers: list });
+    } catch (err: any) {
+      showToast(err?.message || "保存失败", { type: "fail" });
     }
   };
 
@@ -286,11 +317,10 @@ export function App() {
       }
       return p;
     });
-    const next = { ...settings, providers: list };
-    const res = await api.saveSettings(next);
-    if (res?.ok) {
-      const updated = { ...next, version: res.version ?? next.version };
-      setSettings(updated);
+    try {
+      await commitSettingsSave({ ...settings, providers: list });
+    } catch (err: any) {
+      showToast(err?.message || "保存失败", { type: "fail" });
     }
   };
 
@@ -507,6 +537,11 @@ export function App() {
           {!isKvMode && activeTab === "proxy" && (
             <ProxyTab
               providers={proxyProviders}
+              configuredProviders={providers}
+              proxyEnabled={proxyEnabled}
+              proxyMessage={proxyMessage}
+              onPollState={pollProxyState}
+              onSaveTestModel={api.saveProxyTestModel}
               onToast={showToast}
               onDismissToast={dismissToast}
               onTestKey={async (fp, id, model, deferWrite) => {
@@ -522,8 +557,8 @@ export function App() {
                 await api.recoverProxyKey(fp, id, all);
                 loadTabData("proxy");
               }}
-              onCommitTests={async (fp, records) => {
-                const res = await api.commitProxyTests(fp, records);
+              onCommitTests={async (fp, results) => {
+                const res = await api.commitProxyTests(fp, results);
                 loadTabData("proxy");
                 return res;
               }}

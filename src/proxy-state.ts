@@ -112,10 +112,7 @@ export function parseStoreBatchRows(rows: any[]): { rawSettings: any; settings: 
     else if (r.k === PROXY_TEST_MODELS_KEY) rawTestModels = parseJsonObject(r.v);
   }
   const settings = withSettingsDefaults(rawSettings);
-  const testModels = {
-    ...normalizeProxyTestModels(rawSettings?.proxy_test_models),
-    ...normalizeProxyTestModels(rawTestModels),
-  };
+  const testModels = normalizeProxyTestModels(rawTestModels);
   return { rawSettings, settings, testModels };
 }
 
