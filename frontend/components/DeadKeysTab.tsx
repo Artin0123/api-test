@@ -98,7 +98,29 @@ export function DeadKeysTab({
     }
   }
 
-  const indexedFiltered = filtered.map((dk, i) => ({ dk, rowNum: i + 1 }));
+  const providerRankMap = new Map<string, number>();
+  providers.forEach((p: any, i: number) => {
+    const h = p?.api_base ? extractHost(p.api_base) : "";
+    if (h && !providerRankMap.has(h)) providerRankMap.set(h, i);
+    const a = typeof p?.alias === "string" ? p.alias.trim() : "";
+    if (a && !providerRankMap.has(a)) providerRankMap.set(a, i);
+  });
+
+  const defaultSorted = [...filtered].sort((a, b) => {
+    const ra = providerRankMap.has(a.provider_host)
+      ? providerRankMap.get(a.provider_host)!
+      : providers.length;
+    const rb = providerRankMap.has(b.provider_host)
+      ? providerRankMap.get(b.provider_host)!
+      : providers.length;
+    if (ra !== rb) return ra - rb;
+    const da = parseDateStr(a.expired_at || a.fail_time || a.created_at);
+    const db = parseDateStr(b.expired_at || b.fail_time || b.created_at);
+    if (da !== db) return da.localeCompare(db);
+    return String(a.api_key || "").localeCompare(String(b.api_key || ""));
+  });
+
+  const indexedFiltered = defaultSorted.map((dk, i) => ({ dk, rowNum: i + 1 }));
   const sortedItems = sortKey
     ? [...indexedFiltered].sort((a, b) => {
         const dir = sortDir === "asc" ? 1 : -1;

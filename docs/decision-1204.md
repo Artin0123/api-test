@@ -52,11 +52,7 @@
 - **「失效时间」＝首次記錄為失效的日期（`invalid_since`）**：若失效時間隨每日巡檢刷新，「时间早于」永遠只剩一天、失去意義，因此把每把 Key 的首次失效日存進**同一份** `results:{fp}` 的 `invalid_since: { [api_key]: ISO }`，不另建第二份 JSON、寫入次數不變。`POST /api/results` 在覆寫前多讀同一鍵一次（讀取量 +1，寫入不變），由伺服器重算：上一輪已在失效清單的 Key 沿用舊日期；新失效的 Key 記當天 00:00 UTC；已恢復的 Key 因 map 每次只依本次報告重建而自動移除，之後再死則重新計算。上傳內容中的 `invalid_since` 一律被覆寫。部署後第一輪巡檢沒有舊 map，所有現存失效 Key 會從該日起算（不做歷史相容，舊 `dead_keys` 的日期不遷移）。
 - **邊界行為**：尚未巡檢的卡片不出現；`valid_keys` 恢復的 Key 在下一次上傳後即消失；上傳報告中不在卡片清單的 Key 不顯示；多張卡片共用同一 `fp` 時僅取一份結果、Key 取聯集（實務上設定已禁止重複 `(provider_type, api_base)`）。
 - **代價**：讀取從 1 次變成 1 次設定加 N 次結果（N 為服務商數）。寫入端則從每次上傳 2 次降為 1 次，且 `POST /api/settings` 不再寫 `dead_keys`，對 KV 每日 1,000 次寫入上限較友善。
-- **部署與一次性遷移**（保留舊失效日期，用完可刪 `scripts/migrate-dead-keys-since.mjs` 與其測試）：部署新版後、**刪除舊 `dead_keys` 之前**，在沒有巡檢執行的時段依序執行：
-  1. `node scripts/migrate-dead-keys-since.mjs --d1 <DB名称>`（KV 模式改 `--kv <KV_ID>`）：預設乾跑，只列出每家服務商將從舊 `dead_keys` 帶入幾個日期、幾個因無歷史而退回上傳日。
-  2. 加上 `--apply` 寫入：先把將被改動的列與 `dead_keys` 備份到 `backups/dead-keys-since-backup-*.json`；D1 以 `json_set`／`json_patch` 只修補 `$.invalid_since`（不經 SQL 字面量傳整份結果），KV 則整份改寫。僅處理目前仍在 `invalid_groups` 的 Key，已恢復或已刪除的舊紀錄不會帶入。
-  3. 重複執行安全：對每把 Key 取「舊 `dead_keys` 日期」與「已存的 `invalid_since`」中較早者，所以即使新版已跑過一輪巡檢再遷移也不會讓日期變晚。
-  4. 在前端確認「失效时间」正確後，再執行 `--apply --drop-dead-keys` 刪掉舊 `dead_keys`（備份已在 `backups/`）；之後不需要特別重跑巡檢，下一次排程自然沿用 `invalid_since`。
+- **一次性遷移已完成（2026-12-05）**：舊 `dead_keys` 的首次失效日期已遷移至各 `results:{fp}.invalid_since` 並刪除舊 `dead_keys` 鍵，一次性遷移腳本 `scripts/migrate-dead-keys-since.mjs` 與其測試已移除。
 - **嚴禁重複服務商**：前端 `saveEditor()` 與後端 `POST /api/settings` 皆拒絕相同 `(provider_type, api_base)` 的重複卡片（`400`），以保證 `fp` 與卡片一一對應。
 
 ### 2.2 前端：純唯讀診斷清單

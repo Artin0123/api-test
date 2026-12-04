@@ -9,7 +9,6 @@ export const D1_SCHEMA = [
     "disabled INTEGER NOT NULL DEFAULT 0, " +
     "updated_at INTEGER NOT NULL, " +
     "UNIQUE (fp, api_key))",
-  "DROP INDEX IF EXISTS idx_key_state_pick",
   "CREATE TABLE IF NOT EXISTS proxy_logs (" +
     "id INTEGER PRIMARY KEY, " +
     "ts INTEGER NOT NULL, " +
