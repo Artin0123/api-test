@@ -10,7 +10,6 @@ export const DEFAULT_SETTINGS = {
   proxy_password: "",
   proxy_fail_threshold: 3,
   proxy_max_retries: 3,
-  proxy_upstream_timeout_ms: 120000,
   version: 0,
 };
 
@@ -20,7 +19,6 @@ export const D1_IN_CHUNK_SIZE = 90;
 export const PROXY_INT_LIMITS: Record<string, { min: number; max: number | null; fallback: number }> = {
   proxy_fail_threshold: { min: 1, max: null, fallback: 3 },
   proxy_max_retries: { min: 0, max: 3, fallback: 3 },
-  proxy_upstream_timeout_ms: { min: 1000, max: 600000, fallback: 120000 },
 };
 
 export function isHttpUrl(rawUrl: string): boolean {
@@ -163,10 +161,6 @@ export function withSettingsDefaults(raw: any): any {
     proxy_max_retries: clampOrDefaultInt(
       s.proxy_max_retries,
       PROXY_INT_LIMITS.proxy_max_retries,
-    ),
-    proxy_upstream_timeout_ms: clampOrDefaultInt(
-      s.proxy_upstream_timeout_ms,
-      PROXY_INT_LIMITS.proxy_upstream_timeout_ms,
     ),
   };
 }

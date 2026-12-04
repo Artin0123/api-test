@@ -452,7 +452,7 @@
     .keys-search-wrap {
         flex: 1 1 100%;
     }
-    .settings-grid-3 {
+    .settings-grid-2 {
         grid-template-columns: 1fr;
     }
 }

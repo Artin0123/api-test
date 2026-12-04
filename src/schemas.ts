@@ -82,6 +82,5 @@ export const postSettingsBodySchema = z.object({
   proxy_password: z.string().optional(),
   proxy_fail_threshold: z.union([z.number(), z.string()]).optional(),
   proxy_max_retries: z.union([z.number(), z.string()]).optional(),
-  proxy_upstream_timeout_ms: z.union([z.number(), z.string()]).optional(),
   version: z.number().optional(),
 });

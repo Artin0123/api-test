@@ -34,6 +34,7 @@ export async function handleGetSettings(request: Request, env: any): Promise<Res
   const settings = withSettingsDefaults(parseJsonObject(raw));
   delete settings.ai_gateway_logs_url;
   delete settings.ai_gateway_token;
+  delete settings.proxy_upstream_timeout_ms;
   settings.version = settingsVersion(settings);
   return json({
     ok: true,
@@ -85,7 +86,6 @@ function settingsDataEqual(existing: any, next: any) {
       typeof cur.proxy_password === "string" ? cur.proxy_password : "",
     proxy_fail_threshold: cur.proxy_fail_threshold,
     proxy_max_retries: cur.proxy_max_retries,
-    proxy_upstream_timeout_ms: cur.proxy_upstream_timeout_ms,
   };
   const rhs = {
     providers: (Array.isArray(next.providers) ? next.providers : []).map(
@@ -96,7 +96,6 @@ function settingsDataEqual(existing: any, next: any) {
     proxy_password: next.proxy_password,
     proxy_fail_threshold: next.proxy_fail_threshold,
     proxy_max_retries: next.proxy_max_retries,
-    proxy_upstream_timeout_ms: next.proxy_upstream_timeout_ms,
   };
   return deepEqual(lhs, rhs);
 }

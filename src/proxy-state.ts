@@ -25,10 +25,12 @@ export const SNAPSHOT_SOFT_TTL_MS = 10_000;
 export const SNAPSHOT_HARD_TTL_MS = 60_000;
 export const INCREMENTAL_OVERLAP_MS = 2_000;
 export const LAST_USED_WRITE_INTERVAL_MS = 60_000;
+export const PROXY_UPSTREAM_TIMEOUT_MS = 60_000;
 
 let _clock = () => Date.now();
 let _random = () => Math.random();
 let _logCleanupEvery = 50;
+let _upstreamTimeoutMs = PROXY_UPSTREAM_TIMEOUT_MS;
 
 export function nowMs(): number {
   return _clock();
@@ -40,6 +42,10 @@ export function randFloat(): number {
 
 export function getLogCleanupEvery(): number {
   return _logCleanupEvery;
+}
+
+export function getUpstreamTimeoutMs(): number {
+  return _upstreamTimeoutMs;
 }
 
 export function proxyTestHooks() {
@@ -61,6 +67,12 @@ export function proxyTestHooks() {
     },
     resetLogCleanupEvery() {
       _logCleanupEvery = 50;
+    },
+    setUpstreamTimeoutMs(ms: any) {
+      _upstreamTimeoutMs = Math.max(50, Number(ms) || PROXY_UPSTREAM_TIMEOUT_MS);
+    },
+    resetUpstreamTimeoutMs() {
+      _upstreamTimeoutMs = PROXY_UPSTREAM_TIMEOUT_MS;
     },
     getDbState(db: any) {
       return getDbState(db);

@@ -277,7 +277,7 @@ export async function handleProxyTest(request: Request, env: any, _url: URL, ctx
   headers.set("Content-Type", "application/json");
 
   const target = buildDirectUpstreamUrl(meta.apiBase, probe.path, "");
-  const probeTimeoutMs = Math.min(proxyTimeoutMs(settings), 19000);
+  const probeTimeoutMs = Math.min(proxyTimeoutMs(), 19000);
   const threshold = proxyFailThreshold(settings);
 
   const applyProbeOutcome = async (ok: boolean) => {

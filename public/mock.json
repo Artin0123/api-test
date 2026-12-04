@@ -38,8 +38,7 @@
     "discord_webhook_url": "https://discord.com/api/webhooks/000000000000000000/mock-token",
     "proxy_password": "mock-proxy-password",
     "proxy_fail_threshold": 3,
-    "proxy_max_retries": 3,
-    "proxy_upstream_timeout_ms": 120000
+    "proxy_max_retries": 3
   },
   "results": {
     "ce4008e337b7d8b2327c88b25ae68dc85c524551fca57d085a022d525bf64e32": {

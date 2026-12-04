@@ -288,11 +288,11 @@ test("Direct proxy removes AI Gateway fields while keeping proxy settings in set
     "set-proxy-password",
     "set-proxy-fail-threshold",
     "set-proxy-max-retries",
-    "set-proxy-timeout-ms",
   ]) {
     assert.ok(settingsDialogSrc.includes(`id="${id}"`), `SettingsDialog missing #${id}`);
   }
   for (const removedId of [
+    "set-proxy-timeout-ms",
     "set-gateway-logs-url",
     "set-gateway-token",
     "set-gateway-token-toggle",
@@ -302,7 +302,7 @@ test("Direct proxy removes AI Gateway fields while keeping proxy settings in set
     assert.ok(!frontendAll.includes(removedId), `frontend must not keep ${removedId}`);
     assert.ok(!bundle.includes(removedId), `bundle must not keep ${removedId}`);
   }
-  assert.ok(css.includes(".settings-grid-3"), "style.css missing .settings-grid-3");
+  assert.ok(css.includes(".settings-grid-2"), "style.css missing .settings-grid-2");
   assert.doesNotMatch(worker, /env\.(?:AI_GATEWAY_|PROXY_)/, "_worker.js must not read env gateway/proxy vars");
   assert.ok(!worker.includes("metadataKeyTag"), "_worker.js still has metadataKeyTag");
   assert.ok(!worker.includes("parseGatewayLogsUrl"), "_worker.js must not keep parseGatewayLogsUrl");

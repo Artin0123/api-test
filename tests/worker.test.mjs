@@ -252,7 +252,6 @@ async function postSettings(env, providers, settingsOverrides = {}) {
     proxy_password: PROXY,
     proxy_fail_threshold: 3,
     proxy_max_retries: 3,
-    proxy_upstream_timeout_ms: 120000,
     ...settingsOverrides,
   };
   const response = await request(env, "/api/settings", {
@@ -2810,15 +2809,19 @@ test("proxy_logs sanitizes base64/oversized bodies, scrubs keys, records each re
   });
   await postSettings(env, [pA, pB], {
     proxy_fail_threshold: 5,
-    proxy_upstream_timeout_ms: 1000,
   });
-  useUpstream(() => {
-    // never respond so Worker aborts after timeout
-  });
-  const timeoutProxyRes = await proxy(env, "/proxy/logs-b/chat/completions", {
-    body: '{"model":"gpt-timeout"}',
-  });
-  assert.equal(timeoutProxyRes.status, 499);
+  worker.__test.setUpstreamTimeoutMs(1000);
+  try {
+    useUpstream(() => {
+      // never respond so Worker aborts after timeout
+    });
+    const timeoutProxyRes = await proxy(env, "/proxy/logs-b/chat/completions", {
+      body: '{"model":"gpt-timeout"}',
+    });
+    assert.equal(timeoutProxyRes.status, 499);
+  } finally {
+    worker.__test.resetUpstreamTimeoutMs();
+  }
 
   // Logged: 503 NO_KEYS when all keys of logs-a are disabled
   await request(env, "/api/proxy/disable", {

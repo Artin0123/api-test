@@ -32,10 +32,7 @@ export interface AppSettings {
   proxy_password: string;
   proxy_fail_threshold: number;
   proxy_max_retries: number;
-  proxy_upstream_timeout_ms: number;
   version: number;
-  ai_gateway_logs_url?: string;
-  ai_gateway_token?: string;
 }
 
 export interface KeyStateRow {

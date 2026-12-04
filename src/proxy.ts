@@ -18,6 +18,7 @@ import {
 } from "./settings";
 import {
   nowMs,
+  getUpstreamTimeoutMs,
   getSnapshot,
   getDbState,
   bumpStateSeq,
@@ -161,11 +162,8 @@ export function buildForwardHeaders(providerType: string, customHeaders: any[], 
   return headers;
 }
 
-export function proxyTimeoutMs(settings: any): number {
-  return clampOrDefaultInt(
-    settings?.proxy_upstream_timeout_ms,
-    PROXY_INT_LIMITS.proxy_upstream_timeout_ms,
-  );
+export function proxyTimeoutMs(): number {
+  return getUpstreamTimeoutMs();
 }
 
 export function proxyFailThreshold(settings: any): number {
@@ -295,7 +293,7 @@ export async function handleProxy(request: Request, env: any, url: URL, ctx: any
   } catch {
     return json({ error: "Invalid upstream URL" }, 502);
   }
-  const timeoutMs = proxyTimeoutMs(settings);
+  const timeoutMs = proxyTimeoutMs();
   const threshold = proxyFailThreshold(settings);
   const maxRetries = proxyMaxRetries(settings);
   const colo =

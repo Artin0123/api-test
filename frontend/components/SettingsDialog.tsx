@@ -26,7 +26,6 @@ export function SettingsDialog({
   const [showPassword, setShowPassword] = useState(false);
   const [failThreshold, setFailThreshold] = useState("3");
   const [maxRetries, setMaxRetries] = useState("3");
-  const [timeoutMs, setTimeoutMs] = useState("120000");
   const [isTestingDiscord, setIsTestingDiscord] = useState(false);
   const [discordBtnText, setDiscordBtnText] = useState("测试");
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +37,6 @@ export function SettingsDialog({
       setProxyPassword(settings.proxy_password || "");
       setFailThreshold(String(settings.proxy_fail_threshold ?? 3));
       setMaxRetries(String(settings.proxy_max_retries ?? 3));
-      setTimeoutMs(String(settings.proxy_upstream_timeout_ms ?? 120000));
     }
     setError(null);
     setDiscordBtnText("测试");
@@ -85,7 +83,6 @@ export function SettingsDialog({
     if (!isKvMode) {
       const thresholdNum = parseInt(failThreshold.trim(), 10);
       const retriesNum = parseInt(maxRetries.trim(), 10);
-      const timeoutNum = parseInt(timeoutMs.trim(), 10);
 
       if (Number.isNaN(thresholdNum) || thresholdNum < 1 || thresholdNum > 20) {
         setError("失败禁用门槛必须介于 1 到 20 之间");
@@ -95,15 +92,10 @@ export function SettingsDialog({
         setError("最多重试次数必须介于 0 到 10 之间");
         return;
       }
-      if (Number.isNaN(timeoutNum) || timeoutNum < 1000 || timeoutNum > 600000) {
-        setError("上游超时必须介于 1000 到 600000 毫秒之间");
-        return;
-      }
 
       patch.proxy_password = proxyPassword.trim();
       patch.proxy_fail_threshold = thresholdNum;
       patch.proxy_max_retries = retriesNum;
-      patch.proxy_upstream_timeout_ms = timeoutNum;
     }
 
     try {
@@ -231,7 +223,7 @@ export function SettingsDialog({
           </div>
         </div>
 
-        <div class="settings-grid-3">
+        <div class="settings-grid-2">
           <label class="field">
             <span class="field-label">失败禁用门槛</span>
             <input
@@ -258,22 +250,6 @@ export function SettingsDialog({
               value={maxRetries}
               onInput={(e) =>
                 setMaxRetries((e.target as HTMLInputElement).value)
-              }
-            />
-          </label>
-
-          <label class="field">
-            <span class="field-label">上游超时 (ms)</span>
-            <input
-              type="number"
-              id="set-proxy-timeout-ms"
-              class="input-text"
-              min="1000"
-              max="600000"
-              step="1000"
-              value={timeoutMs}
-              onInput={(e) =>
-                setTimeoutMs((e.target as HTMLInputElement).value)
               }
             />
           </label>

@@ -114,7 +114,7 @@
 
 ### 6.4 獨立的轉發密碼（`proxy_password`）與設定集中管理
 
-轉發端點須發給外部軟體使用，因此轉發密碼嚴格不可與 `ADMIN_PASSWORD` 相同（存入時與執行期皆拒絕同值）。`proxy_password`、`proxy_fail_threshold`、`proxy_max_retries` 與 `proxy_upstream_timeout_ms` 統一於前端「`设定`」彈窗管理並存於 `app_settings`（不再使用任何 `PROXY_*` 或 `AI_GATEWAY_*` 環境變數；舊版殘留於 D1 的 `ai_gateway_logs_url` 與 `ai_gateway_token` 於 `GET /api/settings` 出口主動剝除，並於下次 `POST /api/settings` 存檔時直接清除）。入站驗證支援 `Authorization: Bearer`、`x-api-key` 與 `x-goog-api-key`。
+轉發端點須發給外部軟體使用，因此轉發密碼嚴格不可與 `ADMIN_PASSWORD` 相同（存入時與執行期皆拒絕同值）。`proxy_password`、`proxy_fail_threshold` 與 `proxy_max_retries` 統一於前端「`设定`」彈窗管理並存於 `app_settings`，上游超時固定為系統常數 `60s`（不再使用任何 `PROXY_*` 或 `AI_GATEWAY_*` 環境變數；舊版殘留於 D1 的 `ai_gateway_logs_url`、`ai_gateway_token` 與 `proxy_upstream_timeout_ms` 於 `GET /api/settings` 出口主動剝除，並於下次 `POST /api/settings` 存檔時直接清除）。入站驗證支援 `Authorization: Bearer`、`x-api-key` 與 `x-goog-api-key`。
 
 ---
 
