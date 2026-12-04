@@ -183,19 +183,6 @@ dialog.native-dialog.modal-panel--wide {
     gap: 1.25rem;
 }
 
-.errdetail-code {
-    margin-bottom: 1rem;
-}
-
-.errdetail-row {
-    margin-bottom: 0.75rem;
-}
-
-.errdetail-key {
-    font-weight: 600;
-    margin-bottom: 0.25rem;
-}
-
 .sample-block-label--split {
     display: flex;
     justify-content: space-between;

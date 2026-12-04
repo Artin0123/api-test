@@ -308,7 +308,7 @@ export function App() {
             <input
               type="password"
               id="auth-input"
-              class="input-text input-mono"
+              class="input-text"
               placeholder="ADMIN_PASSWORD"
               autocomplete="current-password"
               value={authPassword}

@@ -93,9 +93,10 @@
     align-items: center;
 }
 
+/* Only the settings dialog's proxy-password field uses this wrap; the key keeps
+   the UI font, not monospace. */
 .input-secret-wrap .input-secret {
     padding-right: 2.4rem;
-    font-family: var(--mono);
     font-size: var(--text-xs);
 }
 

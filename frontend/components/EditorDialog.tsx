@@ -514,7 +514,7 @@ export function EditorDialog({
             content={
               <>
                 OpenAI / Anthropic 需填写「测试路径」；Google 自动补全{" "}
-                <code>/v1beta/models/{`{model}`}:generateContent</code>
+                /v1beta/models/{`{model}`}:generateContent
               </>
             }
           />
