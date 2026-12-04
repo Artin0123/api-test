@@ -539,13 +539,37 @@ export function EditorDialog({
         <input
           type="url"
           id="ed-api-base"
-          class="input-text font-mono"
+          class="input-text input-mono"
           placeholder="https://api.openai.com"
           aria-required="true"
           value={apiBase}
           onInput={(e) => setApiBase((e.target as HTMLInputElement).value)}
         />
       </label>
+
+      {providerType !== "google" && (
+        <label class="field" id="ed-test-path-field">
+          <span class="field-label">
+            <span class="field-label-title">
+              测试路径<span class="field-required" aria-hidden="true">*</span>
+            </span>
+          </span>
+          <input
+            type="text"
+            id="ed-test-path"
+            class="input-text input-mono"
+            placeholder={
+              providerType === "anthropic"
+                ? "/v1/messages"
+                : "/v1/chat/completions"
+            }
+            spellcheck={false}
+            autocomplete="off"
+            value={testPath}
+            onInput={(e) => setTestPath((e.target as HTMLInputElement).value)}
+          />
+        </label>
+      )}
 
       <label class="field">
         <span class="field-label">
@@ -563,30 +587,6 @@ export function EditorDialog({
           onInput={(e) => setAlias((e.target as HTMLInputElement).value)}
         />
       </label>
-
-      {providerType !== "google" && (
-        <label class="field" id="ed-test-path-field">
-          <span class="field-label">
-            <span class="field-label-title">
-              测试路径<span class="field-required" aria-hidden="true">*</span>
-            </span>
-          </span>
-          <input
-            type="text"
-            id="ed-test-path"
-            class="input-text font-mono"
-            placeholder={
-              providerType === "anthropic"
-                ? "/v1/messages"
-                : "/v1/chat/completions"
-            }
-            spellcheck={false}
-            autocomplete="off"
-            value={testPath}
-            onInput={(e) => setTestPath((e.target as HTMLInputElement).value)}
-          />
-        </label>
-      )}
 
       <div class="field">
         <label class="field-label" for="ed-keys">
@@ -658,7 +658,6 @@ export function EditorDialog({
           textareaRef={keysTextareaRef}
           highlight={renderHighlightLayer()}
           editorClassName="modal-editor-box keys-editor"
-          className="font-mono"
           placeholder={"sk-xxxxxxxxxxxxxxxx\nsk-yyyyyyyyyyyyyyyy"}
           ariaRequired={true}
           value={keysText}
@@ -700,7 +699,6 @@ export function EditorDialog({
         <LinedTextarea
           id="ed-models"
           editorClassName="lined-editor--wrap modal-editor-box"
-          className="font-mono"
           placeholder={"gpt-4o\ngpt-4.1\ngpt-4.1-mini"}
           ariaRequired={true}
           value={modelsText}
@@ -724,7 +722,6 @@ export function EditorDialog({
         <LinedTextarea
           id="ed-extra-body"
           editorClassName="lined-editor--wrap modal-editor-box modal-editor-box--sm"
-          className="font-mono"
           placeholder='{"temperature": 0.7, "enable_thinking": true}'
           value={extraBody}
           onInput={(e: any) => setExtraBody((e.target as HTMLTextAreaElement).value)}
@@ -742,7 +739,7 @@ export function EditorDialog({
             <div key={idx} class="custom-header-row">
               <input
                 type="text"
-                class="input-text font-mono"
+                class="input-text input-mono"
                 placeholder="X-Custom-Auth"
                 aria-label="请求头名称"
                 data-header-key=""
@@ -757,7 +754,7 @@ export function EditorDialog({
               />
               <input
                 type="text"
-                class="input-text font-mono"
+                class="input-text input-mono"
                 placeholder="Header Value"
                 aria-label="请求头值"
                 data-header-value=""

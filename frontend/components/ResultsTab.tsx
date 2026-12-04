@@ -337,16 +337,14 @@ export function ResultsTab({
                                   <td>
                                     <code>{model}</code>
                                   </td>
-                                  <td>{p.sample_count ?? 0}</td>
-                                  <td class="na">{total}</td>
+                                  <td class="tabular-nums">{p.sample_count ?? 0}</td>
+                                  <td class="na tabular-nums">{total}</td>
                                   <td
-                                    class={
-                                      p.timeout_rate > 0.3 ? "fail" : "na"
-                                    }
+                                    class={`${p.timeout_rate > 0.3 ? "fail" : "na"} tabular-nums`}
                                   >
                                     {toRate}
                                   </td>
-                                  <td class="na">{thinkRatio}</td>
+                                  <td class="na tabular-nums">{thinkRatio}</td>
                                   <td>
                                     {p.answer_verified === true ? (
                                       <span

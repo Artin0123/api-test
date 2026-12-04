@@ -191,6 +191,7 @@
 
 .dk-date-cell {
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 /* 错误讯息吃剩余栏宽时，内层也跟着撑满，避免再截成比栏更短。 */
@@ -269,6 +270,7 @@
     white-space: nowrap;
     padding-left: 0.5rem;
     padding-right: 0.5rem;
+    font-variant-numeric: tabular-nums;
 }
 
 /* 唯一弹性栏：不设 width。min-width 是缩到多窄为止。 */

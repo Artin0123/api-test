@@ -1,8 +1,30 @@
-import { useState, useEffect } from "preact/hooks";
+import { useState, useEffect, useRef } from "preact/hooks";
 import { SCROLL_TOP_SVG } from "./Icons";
+
+const IDLE_HIDE_MS = 2200;
 
 export function ScrollToTop() {
   const [visible, setVisible] = useState(false);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoveredRef = useRef(false);
+
+  const clearHideTimer = () => {
+    if (hideTimerRef.current != null) {
+      clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+  };
+
+  const scheduleHide = () => {
+    clearHideTimer();
+    if (hoveredRef.current) return;
+    hideTimerRef.current = setTimeout(() => {
+      hideTimerRef.current = null;
+      if (!hoveredRef.current) {
+        setVisible(false);
+      }
+    }, IDLE_HIDE_MS);
+  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -16,7 +38,14 @@ export function ScrollToTop() {
           ? window.scrollY || document.documentElement?.scrollTop || 0
           : 0;
       const cur = Math.max(wrapScroll, winScroll);
-      setVisible(cur > 80);
+      if (cur > 80) {
+        setVisible(true);
+        scheduleHide();
+      } else {
+        hoveredRef.current = false;
+        clearHideTimer();
+        setVisible(false);
+      }
     };
 
     const wrap =
@@ -30,6 +59,7 @@ export function ScrollToTop() {
     handleScroll();
 
     return () => {
+      clearHideTimer();
       if (wrap) wrap.removeEventListener("scroll", handleScroll);
       if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
         window.removeEventListener("scroll", handleScroll);
@@ -37,7 +67,10 @@ export function ScrollToTop() {
     };
   }, []);
 
-  const scrollToTop = () => {
+  const scrollToTop = (e?: any) => {
+    hoveredRef.current = false;
+    clearHideTimer();
+    e?.currentTarget?.blur?.();
     const wrap =
       typeof document !== "undefined" && typeof document.querySelector === "function"
         ? document.querySelector(".workspace-wrap")
@@ -72,6 +105,24 @@ export function ScrollToTop() {
       aria-label="回到顶部"
       title="回到顶部"
       onClick={scrollToTop}
+      onPointerEnter={(e: any) => {
+        if (e?.pointerType && e.pointerType !== "mouse") return;
+        hoveredRef.current = true;
+        clearHideTimer();
+      }}
+      onPointerLeave={(e: any) => {
+        if (e?.pointerType && e.pointerType !== "mouse") return;
+        hoveredRef.current = false;
+        if (visible) scheduleHide();
+      }}
+      onFocus={() => {
+        hoveredRef.current = true;
+        clearHideTimer();
+      }}
+      onBlur={() => {
+        hoveredRef.current = false;
+        if (visible) scheduleHide();
+      }}
     >
       {SCROLL_TOP_SVG}
     </button>

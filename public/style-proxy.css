@@ -143,32 +143,9 @@
     flex-wrap: wrap;
 }
 
-.proxy-actions-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-    min-height: var(--control-h);
-}
-
-/* The pager moved out of the actions bar to below the key grid; the bar now
-   only hosts the batch action group (still pushed right by margin-left:auto).
-   The last page shows only real cards — no filler slots. */
-
-.proxy-actions-bar .proxy-action-group {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
+.proxy-toolbar-row--model .proxy-action-group {
     margin-left: auto;
     flex-wrap: wrap;
-}
-
-.proxy-actions-bar .btn:not(.btn-icon) {
-    height: var(--control-h);
-    min-height: var(--control-h);
-    padding-block: 0;
-    font-size: var(--text-sm);
 }
 
 .proxy-model-heading {
@@ -219,6 +196,7 @@
     line-height: calc(var(--control-h) - 2px);
     background: var(--bg-3);
     color: var(--text);
+    font-family: var(--mono);
     font-size: var(--text-sm);
     white-space: nowrap;
     overflow: hidden;

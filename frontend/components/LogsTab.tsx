@@ -415,7 +415,17 @@ export function LogsTab({
                       <td class="logs-latency-col" title={latencyTitle}>
                         {durText}
                       </td>
-                      <td class="logs-stream-col">{isStream ? "Y" : "N"}</td>
+                      <td class="logs-stream-col">
+                        {isStream ? (
+                          <span class="ok" title="串流">
+                            ✓
+                          </span>
+                        ) : (
+                          <span class="na" title="非串流">
+                            ✗
+                          </span>
+                        )}
+                      </td>
                       <td class="logs-action-col">
                         <button
                           type="button"
@@ -489,6 +499,9 @@ export function LogsTab({
             const plainKey = resolveLogPlainKey(selectedLog, providers);
             const status =
               selectedLog.status ?? selectedLog.status_code ?? "-";
+            const statusNum = Number(status);
+            const hasStatusNum = Number.isFinite(statusNum) && statusNum > 0;
+            const isDetail2xx = hasStatusNum && statusNum >= 200 && statusNum < 300;
             const dur =
               selectedLog.duration_ms ??
               selectedLog.latency_ms ??
@@ -497,7 +510,7 @@ export function LogsTab({
               ? formatLogLatency(selectedLog.ttfb_ms)
               : "-";
             const durText = formatLogLatency(dur);
-            const streamText = selectedLog.stream ? "Y" : "N";
+            const isDetailStream = !!selectedLog.stream;
 
             const reqFormatted = formatPayloadForDisplay(selectedLog.req_body);
             const resFormatted = formatPayloadForDisplay(selectedLog.res_body);
@@ -532,7 +545,11 @@ export function LogsTab({
                   </div>
                   <div class="logdetail-meta-item">
                     <span class="logdetail-meta-label">状态码</span>
-                    <span class="logdetail-meta-val">{String(status)}</span>
+                    <span
+                      class={`logdetail-meta-val${hasStatusNum ? ` ${isDetail2xx ? "log-status--ok" : "log-status--fail"}` : ""}`}
+                    >
+                      {String(status)}
+                    </span>
                   </div>
                   <div class="logdetail-meta-item">
                     <span class="logdetail-meta-label">模型</span>
@@ -557,7 +574,17 @@ export function LogsTab({
                   </div>
                   <div class="logdetail-meta-item">
                     <span class="logdetail-meta-label">串流</span>
-                    <span class="logdetail-meta-val">{streamText}</span>
+                    <span class="logdetail-meta-val">
+                      {isDetailStream ? (
+                        <span class="ok" title="串流">
+                          ✓
+                        </span>
+                      ) : (
+                        <span class="na" title="非串流">
+                          ✗
+                        </span>
+                      )}
+                    </span>
                   </div>
                   {selectedLog.colo ? (
                     <div class="logdetail-meta-item">

@@ -893,13 +893,14 @@ test("ProxyTab keeps batch actions above the grid and pagination below it only o
 
   // StepperPagination exists because 10 >= 10
   const proxyTabSrc = readFrontend("components/ProxyTab.tsx");
-  assert.match(proxyTabSrc, /class="proxy-actions-bar"/);
+  assert.match(proxyTabSrc, /class="proxy-action-group"\s+id="proxy-actions-bar"/);
   assert.match(proxyTabSrc, /sortedKeys\.length\s*>=\s*10/);
   // The pager moved out of the actions bar to below the card grid
   assert.doesNotMatch(proxyTabSrc, /proxy-pagination-placeholder/, "the in-bar pager placeholder is gone");
   assert.ok(
-    proxyTabSrc.indexOf("proxy-actions-bar") < proxyTabSrc.indexOf("proxy-key-grid"),
-    "batch actions must stay above the card grid",
+    proxyTabSrc.indexOf("proxy-summary") < proxyTabSrc.indexOf("proxy-actions-bar") &&
+      proxyTabSrc.indexOf("proxy-actions-bar") < proxyTabSrc.indexOf("proxy-key-grid"),
+    "batch actions must sit inside the toolbar beside proxy-summary, above the card grid",
   );
   const gridJsxIdx = proxyTabSrc.indexOf('class="proxy-key-grid"');
   const pagerWrapJsxIdx = proxyTabSrc.indexOf('id="proxy-pagination-wrap"');
@@ -925,8 +926,9 @@ test("CSS scrollbar stability, status code typography, proxy action styles, and 
   // 2. Workspace scrollbar gutter stability
   assert.match(styleCss, /\.workspace-wrap\s*\{[^}]*scrollbar-gutter:\s*stable\s+both-edges;/);
 
-  // 3. Proxy actions bar keeps control height; the grid shows only real cards
-  assert.match(proxyCss, /\.proxy-actions-bar\s+\.btn:not\(\.btn-icon\)\s*\{[^}]*height:\s*var\(--control-h\);/);
+  // 3. Proxy toolbar buttons keep control height and right-align actions; the grid shows only real cards
+  assert.match(proxyCss, /\.proxy-toolbar-row\s+\.btn:not\(\.btn-icon\)\s*\{[^}]*height:\s*var\(--control-h\);/);
+  assert.match(proxyCss, /\.proxy-toolbar-row--model\s+\.proxy-action-group\s*\{[^}]*margin-left:\s*auto;/);
   assert.doesNotMatch(proxyCss, /proxy-key-card--filler/, "no filler-card styles: the short last page shows only real cards");
 
   // 4. Editor upper limits and deletion confirmation

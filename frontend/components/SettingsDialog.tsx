@@ -156,7 +156,7 @@ export function SettingsDialog({
           <input
             type="url"
             id="set-discord-webhook"
-            class="input-text font-mono"
+            class="input-text input-mono"
             placeholder="https://discord.com/api/webhooks/..."
             value={discordUrl}
             onInput={(e) =>
@@ -180,7 +180,7 @@ export function SettingsDialog({
         <input
           type="url"
           id="set-github-actions"
-          class="input-text font-mono"
+          class="input-text input-mono"
           placeholder="https://github.com/owner/repo/actions/workflows/main.yml"
           value={githubUrl}
           onInput={(e) =>

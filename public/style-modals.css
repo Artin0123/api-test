@@ -432,3 +432,7 @@ code {
 .na {
     color: var(--text-muted);
 }
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
