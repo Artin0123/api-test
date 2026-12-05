@@ -62,6 +62,7 @@ export function EditorDialog({
   const [maxConcurrency, setMaxConcurrency] = useState<string>("");
   const [keysSearch, setKeysSearch] = useState("");
   const [searchMatchIndex, setSearchMatchIndex] = useState(-1);
+  const [scrollTick, setScrollTick] = useState(0);
   const [sortMode, setSortMode] = useState<"none" | "asc" | "desc">("none");
   const [originKeysText, setOriginKeysText] = useState("");
   const [pendingRemovedKeys, setPendingRemovedKeys] = useState<string[]>([]);
@@ -70,6 +71,7 @@ export function EditorDialog({
   const keysTextareaRef = useRef<HTMLTextAreaElement>(null);
   const highlightLayerRef = useRef<HTMLDivElement>(null);
   const highlightInnerRef = useRef<HTMLDivElement>(null);
+  const shouldScrollMatchRef = useRef(false);
 
   const placeKeysHighlight = () => {
     if (typeof window === "undefined") return;
@@ -218,26 +220,58 @@ export function EditorDialog({
   // Search logic & match indices
   const matches = findKeysMatches(keysText, keysSearch);
 
-  useEffect(() => {
-    if (isOpen) {
-      if (typeof requestAnimationFrame === "function") {
-        requestAnimationFrame(placeKeysHighlight);
-      } else {
-        placeKeysHighlight();
+  const scrollCurrentMatchToTop = () => {
+    const ta = keysTextareaRef.current;
+    if (!ta) return;
+    const maxScrollTop = Math.max(0, ta.scrollHeight - ta.clientHeight);
+    const inner = highlightInnerRef.current;
+    const cs = typeof getComputedStyle === "function" ? getComputedStyle(ta) : null;
+    const padTop = cs ? parseFloat(cs.paddingTop) || 0 : 0;
+
+    let targetTop: number | null = null;
+    if (
+      inner &&
+      typeof inner.querySelector === "function" &&
+      typeof inner.getBoundingClientRect === "function"
+    ) {
+      const mark = inner.querySelector("mark.is-current") as HTMLElement | null;
+      if (mark && typeof mark.getBoundingClientRect === "function") {
+        const innerTop = inner.getBoundingClientRect().top;
+        const markTop = mark.getBoundingClientRect().top;
+        targetTop = Math.max(0, markTop - innerTop - padTop);
       }
     }
-  }, [isOpen, keysSearch, searchMatchIndex, keysText]);
 
-  const scrollKeyLineToTop = (ta: HTMLTextAreaElement, charOffset: number) => {
-    const before = ta.value.slice(0, Math.max(0, charOffset));
-    const logicalLineIndex = before.split("\n").length - 1;
-    const cs = getComputedStyle(ta);
-    const oneLineH = parseFloat(cs.lineHeight) || 20;
-    const targetTop = logicalLineIndex * oneLineH;
-    const maxScrollTop = Math.max(0, ta.scrollHeight - ta.clientHeight);
+    if (targetTop === null && searchMatchIndex >= 0 && matches[searchMatchIndex]) {
+      const before = ta.value.slice(0, Math.max(0, matches[searchMatchIndex].start));
+      const logicalLineIndex = before.split("\n").length - 1;
+      const oneLineH = (cs && parseFloat(cs.lineHeight)) || 20;
+      targetTop = logicalLineIndex * oneLineH;
+    }
+
+    if (targetTop === null) return;
     ta.scrollTop = Math.min(targetTop, maxScrollTop);
     placeKeysHighlight();
+    if (typeof Event === "function" && typeof ta.dispatchEvent === "function") {
+      ta.dispatchEvent(new Event("scroll"));
+    }
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const sync = () => {
+      placeKeysHighlight();
+      if (shouldScrollMatchRef.current) {
+        shouldScrollMatchRef.current = false;
+        scrollCurrentMatchToTop();
+      }
+    };
+    if (typeof requestAnimationFrame === "function") {
+      const id = requestAnimationFrame(sync);
+      return () => cancelAnimationFrame(id);
+    }
+    sync();
+  }, [isOpen, keysSearch, searchMatchIndex, scrollTick, keysText]);
 
   const jumpToMatch = (idx: number) => {
     if (!matches.length) {
@@ -245,12 +279,9 @@ export function EditorDialog({
       return;
     }
     const targetIdx = (idx + matches.length) % matches.length;
+    shouldScrollMatchRef.current = true;
     setSearchMatchIndex(targetIdx);
-    const m = matches[targetIdx];
-    const ta = keysTextareaRef.current;
-    if (ta) {
-      scrollKeyLineToTop(ta, m.start);
-    }
+    setScrollTick((t) => t + 1);
   };
 
   const handleSearchNext = () => {
@@ -588,8 +619,13 @@ export function EditorDialog({
               autocomplete="off"
               value={keysSearch}
               onInput={(e) => {
-                setKeysSearch((e.target as HTMLInputElement).value);
+                const next = (e.target as HTMLInputElement).value;
+                setKeysSearch(next);
                 setSearchMatchIndex(0);
+                if (next.trim()) {
+                  shouldScrollMatchRef.current = true;
+                  setScrollTick((t) => t + 1);
+                }
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {

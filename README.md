@@ -1,10 +1,10 @@
-# API Key Tester
+# Key Hub
 
 多 Provider、多 Key × 多 Model 并发测试与轮询转发工具。
 
 Cloudflare Pages（管理界面、API 与转发网关）+ GitHub Actions（每日定时测试）+ `async_test_keys.py`（并发测试脚本）。
 
-完整项目架构与整体流程见 [docs/architecture.md](./docs/architecture.md)；架构背景见 [docs/SPEC-0813.md](./docs/SPEC-0813.md)（2026-08-13 历史快照）；设计决策、取舍与实作注意事项见 `docs/decision-*.md`；扩展需求与资料表规划见 [docs/api-test-擴充需求計畫書.md](./docs/api-test-擴充需求計畫書.md)。
+完整项目架构与整体流程见 [docs/architecture.md](./docs/architecture.md)；设计决策、取舍与实作注意事项见 `docs/decision-*.md`。
 
 <img src="https://i.ibb.co/BVkvnvCW/Pix-Pin-2026-08-18-14-08-57.jpg" alt="Pix Pin 2026 08 18 14 08 57" border="0">
 
@@ -32,7 +32,7 @@ GitHub Actions 定时或手动触发
 
 调用方软件
       ↓  POST /proxy/{别名}/v1/chat/completions
-api-test 从内存快照按游标轮选未禁用密钥（秒级实时刷新最近使用）
+key-hub 从内存快照按游标轮选未禁用密钥（秒级实时刷新最近使用）
       ↓  直连服务商 api_base（非 2xx 换钥重试最多 3 次 ＋ 失败计数／达上限禁用）
       └─ 背景批量写入 key_state 与 proxy_logs（SSE 流自动重组正文／思考／工具调用）
 ```
@@ -84,13 +84,13 @@ docs/                   規範快照、擴充計畫與架構決策紀錄（ADR�
 > - 前端介面：編輯 `frontend/*.tsx` 或 `public/` 樣式。
 > - 構建產物：執行 `npm run build`（呼叫 `scripts/build.mjs`，由 `esbuild` 於毫秒內生成 `public/_worker.js` 與 `public/dist/bundle.js`）。
 > - 型別檢驗：執行 `npm run check`（`tsc --noEmit` 搭配構建檢查）。
-> - 完整測試：執行 `npm test`（81 項單元與整合測試）。
+> - 完整测试：執行 `npm test`（98 項單元與整合測試）。
 
 ## 快速开始
 
 ### 1. 部署 Cloudflare Pages
 
-1. 将仓库连接至 Cloudflare Pages：**Build command 填 `npm run build`**，构建输出目录填 `public`（Pages 会先 `npm install` 再执行 build，把 `src/*.js` 拼接成部署用的 `public/_worker.js`；拼接脚本只依赖 Node 内建模块，任何默认构建环境皆可执行）。
+1. 将仓库连接至 Cloudflare Pages：**Build command 填 `npm run build`**，构建输出目录填 `public`（Pages 会先 `npm install` 再执行 `scripts/build.mjs`，以 `esbuild` 打包 `src/index.ts` 与 `frontend/main.tsx` 生成部署用的 `public/_worker.js` 与 `public/dist/bundle.js`）。
 2. Dashboard → Environment Variables → 添加 `ADMIN_PASSWORD`。
 3. Dashboard → Functions → 绑定存储后端（二选一）：
    - **D1 模式（默认，支持轮询转发）**：D1 database bindings → 绑定名称填 `DB`（`STORAGE_BACKEND` 留空或设为 `d1`）。
@@ -122,32 +122,32 @@ docs/                   規範快照、擴充計畫與架構決策紀錄（ADR�
 
 转发功能由 Worker **直接向各服务商 `api_base` 发起连接**（无需配置 Cloudflare AI Gateway），外部调用参数全部在网页右上角「设定」中保存，无需额外配置 Cloudflare 环境变量：
 
-| 网页「设定」栏位 | 用途 |
-|---|---|
-| `代理转发密钥` | 外部客户端调用 `/proxy/{别名}` 的认证密钥；须与 `ADMIN_PASSWORD` 不同 |
-| `失败禁用门槛` | 连续失败几次后禁用密钥，默认为 3 |
-| `最多重试次数` | 失败后最多换几把密钥重试（上限 3），默认为 3 |
-| `上游超时 (ms)` | 等待上游首字节响应标头的超时毫秒数（1000～600000），默认为 120000 |
+| 网页「设定」栏位 | 用途                                                                  |
+| ---------------- | --------------------------------------------------------------------- |
+| `代理转发密钥`   | 外部客户端调用 `/proxy/{别名}` 的认证密钥；须与 `ADMIN_PASSWORD` 不同 |
+| `失败禁用门槛`   | 连续失败几次后禁用密钥，默认为 3                                      |
+| `最多重试次数`   | 失败后最多换几把密钥重试（上限 3），默认为 3                          |
+
+> 上游首字节响应超时固定为系统常数 **60 秒**。
 
 使用步骤：
 
 1. **配置服务商与转发别名**：在「来源管理」编辑服务商，填入 `https://` 开头的 `api_base`（仅本机调试允许 `http://127.0.0.1` 或 `http://localhost`；禁止带账号密码、`?query` 或 `#fragment`）并填写「转发别名」（仅限小写英文字母、数字与连字号，全站不可重复；同一 `provider_type + api_base` 不可重复建卡）。设置后卡片标题显示别名；未设别名的服务商不会显示在「轮询转发」清单中，也无法转发或手动测试。只要已设别名，即使在「来源管理」停用该服务商（仅跳过每日自动测试），仍可正常使用「轮询转发」与 `/proxy/{别名}`。
 2. **管理与即时测试（「轮询转发」分页）**：
-   - 工具列可切换服务商（显示为「别名 - API 格式」）、用网址右侧复制按钮复制转发网址、查看「密钥状态」独立绿/红半透明胶囊（每家服务商上限共 999 支密钥，悬停显示有效/无效数量）、从下拉选单（读取自来源管理的 Models）选择探测模型。
-   - 工具列面板与下方卡片中间设有控制列，右侧放置「测试有效密钥」／「测试无效密钥」／「恢复所有密钥」批量操作按钮（靠右）。分页控件（`<`／页码输入框（支持滚轮）／`>`）位于卡片网格下方靠右，仅在该服务商拥有 10 支以上密钥时显示；末页只显示实际的密钥卡片、不补占位卡，换页钮位置固定不随末页上移（以留白补足高度差）。
+   - 工具列可切换服务商（显示为「别名 (格式)」）、用网址右侧复制按钮复制转发网址、查看「密钥状态」独立绿/红半透明胶囊（每家服务商上限共 999 支密钥，悬停显示有效/无效数量）、从下拉选单（读取自来源管理的 Models）选择探测模型，并在工具列第二行右侧提供「测试有效密钥」／「测试无效密钥」／「恢复所有密钥」批量操作按钮。分页控件（`<`／页码输入框（支持滚轮）／`>`）位于卡片网格下方靠右，仅在该服务商拥有 10 支以上密钥时显示；末页只显示实际的密钥卡片、不补占位卡，换页钮位置固定不随末页上移（以留白补足高度差）。
    - 按下测试按钮时，所选测试模型会以 SQLite JSON1 原子写入独立键 `proxy_test_models`（仅切换下拉选单不写库，且不改动 `app_settings` 版本号）；批量测试并发执行探测后统一以单次批量交易写回 D1。
-   - 下方每把密钥一张卡片（每页最多 9 把），实时显示秒级「最近使用」（`1 秒前`～`59 秒前`，之后按分钟／小时／天累计）与连续失败次数，并支持单把「测试」（非流式探测 `"only reply 1."`，失败会计数并可能禁用，**成功会立即归零失败次数并解除禁用**）、手动「禁用」或「恢复」。
+   - 下方每把密钥一张卡片（每页最多 9 把），实时显示秒级「最近使用」（`1 秒前`～`59 秒前`，之后按分钟／小时／天累计）与连续失败次数，并支持单把「测试」（非流式探测 `"only reply 1."`，失败会计数并可能禁用，**成功会立即归零失败次数并解除禁用**；点击进行中提示的 `×` 或切换分页会立即中止测试）、手动「禁用」或「恢复」。
 3. **查看与筛选转发日志（「请求记录」分页）**：
    - 自动记录所有通过 `/proxy/{别名}/...` 的每笔请求（每次换钥重试皆独立记为一笔；最多保留 9990 笔，超出自动清除；手动探测 `/api/proxy/test` 不记入）。表格每页最多 10 笔，表格下方靠右提供换页钮（支持滚轮与输入页码）；末页只显示有记录的列、不补占位列，换页钮位置固定不随末页上移（以留白补足高度差）；超出宽度的表格内容在窄屏时横向滑动；切换顶部页面时才会回到顶部。
    - 支援按服务商别名、状态码（全部／成功／失败／指定状态码，主动切断超时记为 `499`、连线失败记为 `502`）、API Key（支持完整明文或遮罩片段）、模型名称与「时间早于」日期过滤。
-   - 点击任意列「查看」可打开详情弹窗，检视请求格式、请求上游完整网址、User Agent、状态码、耗时（TTFB / 总耗时，非串流 TTFB 显示为 `-`）、串流状态（是/否）、边缘节点、自动去敏后的请求内容（自动省略超长 Base64 数据并做头尾裁切）与响应内容（SSE 流式请求自动重组 `content`、`thinking`、`tool_calls` 与 `usage`）。
+   - 点击任意列「查看」可打开详情弹窗，检视请求格式、请求上游完整网址、User Agent、时间、来源 IP、状态码、耗时（TTFB / 总耗时，非串流 TTFB 显示为 `-`）、串流状态（`✓`/`✗`）、边缘节点、自动去敏后的请求内容（自动省略超长 Base64 数据并做头尾裁切）与响应内容（SSE 流式请求自动重组 `content`、`thinking`、`tool_calls` 与 `usage`）。
 4. **接入调用端**：在「来源管理」添加 `openai` 或 `anthropic` 服务商时需填写「测试路径」（如 `/v1/chat/completions`、`/v1/messages`，供每日与轮询测试使用）；`google` 格式不显示测试路径，固定自动补全 `/v1beta/models/{model}:generateContent`。外部调用客户端请将 API 网址设为 `https://<站点域名>.pages.dev/proxy/{别名}`（若客户端 SDK 默认自动附加 `/chat/completions`，则设为 `.../proxy/{别名}/v1`），Worker 会将后续路径原样拼接到服务商 `api_base` 后方：
 
-| Provider 类型 | `api_base` 示例 | `测试路径` 示例 | 客户端调用 `/proxy/{别名}` 后续路径示例 |
-|---|---|---|---|
-| openai | `https://api.openai.com` | `/v1/chat/completions` | `/v1/chat/completions` |
-| google | `https://generativelanguage.googleapis.com` | （自动补全） | `/v1beta/models/{model}:streamGenerateContent?alt=sse` |
-| anthropic | `https://api.anthropic.com` | `/v1/messages` | `/v1/messages` |
+| Provider 类型 | `api_base` 示例                             | `测试路径` 示例        | 客户端调用 `/proxy/{别名}` 后续路径示例                |
+| ------------- | ------------------------------------------- | ---------------------- | ------------------------------------------------------ |
+| openai        | `https://api.openai.com`                    | `/v1/chat/completions` | `/v1/chat/completions`                                 |
+| google        | `https://generativelanguage.googleapis.com` | （自动补全）           | `/v1beta/models/{model}:streamGenerateContent?alt=sse` |
+| anthropic     | `https://api.anthropic.com`                 | `/v1/messages`         | `/v1/messages`                                         |
 
 转发密码支持通过 `Authorization: Bearer`、`x-api-key` 或 `x-goog-api-key` 传递；携带 `ADMIN_PASSWORD` 一律返回 401。
 
@@ -175,13 +175,13 @@ docs/                   規範快照、擴充計畫與架構決策紀錄（ADR�
 
 > 登录后直接在地址栏访问 `https://<站点域名>/api/results?fp=...` 可查看原始 JSON；若从外部页面跳转过来被拦截 401，刷新页面即可。
 
-| Secret / 配置项 | 存放位置 | 说明 |
-|---|---|---|
-| `ADMIN_PASSWORD` | Cloudflare Pages + GHA | 管理门禁密码与 session cookie 签章密钥 |
-| `STORAGE_BACKEND` | Cloudflare Pages | `d1`（默认）或 `kv` |
-| `DB` / `KV_STORE` | Cloudflare Pages 绑定 | D1 数据库绑定（默认）与 KV 命名空间绑定 |
-| `PAGES_URL` | 仅 GitHub Actions | GHA 启动与结束时请求站点读写设定、状态与结果 |
-| 转发密码 / 重试门槛 / Webhook / GHA URL | D1 或 KV（前端「设定」填入） | 无需配置为 Cloudflare 环境变量 |
+| Secret / 配置项                         | 存放位置                     | 说明                                         |
+| --------------------------------------- | ---------------------------- | -------------------------------------------- |
+| `ADMIN_PASSWORD`                        | Cloudflare Pages + GHA       | 管理门禁密码与 session cookie 签章密钥       |
+| `STORAGE_BACKEND`                       | Cloudflare Pages             | `d1`（默认）或 `kv`                          |
+| `DB` / `KV_STORE`                       | Cloudflare Pages 绑定        | D1 数据库绑定（默认）与 KV 命名空间绑定      |
+| `PAGES_URL`                             | 仅 GitHub Actions            | GHA 启动与结束时请求站点读写设定、状态与结果 |
+| 转发密码 / 重试门槛 / Webhook / GHA URL | D1 或 KV（前端「设定」填入） | 无需配置为 Cloudflare 环境变量               |
 
 ## 本地开发与测试
 
@@ -196,8 +196,8 @@ npm run dev:d1    # 本地 D1（需在根目录 .dev.vars 配置 ADMIN_PASSWORD�
 # 3. 离线开发 UI（免登录，读取 public/mock.json）
 # 浏览器打开 http://127.0.0.1:8788/?mock
 
-# 4. 语法检查与离线回归测试（使用模拟 KV/D1 与本地 mock 上游，不请求真实密钥）
-#    check 会先执行 npm run build 将 src/*.js 拼接回 public/_worker.js
+# 4. 类型检查、构建与离线回归测试（使用模拟 KV/D1 与本地 mock 上游，不请求真实密钥）
+#    check 会先执行 tsc --noEmit，再以 esbuild 打包前端与 Worker 并做语法校验
 npm run check
 npm test
 ```

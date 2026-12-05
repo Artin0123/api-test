@@ -331,7 +331,7 @@ export function App() {
       <div id="auth-overlay" class="auth-overlay active">
         <section class="auth-card">
           <div>
-            <h1>API Key Tester</h1>
+            <h1>Key Hub</h1>
             <p class="muted">输入管理密码以继续。</p>
           </div>
           <div class="auth-row">
@@ -372,7 +372,7 @@ export function App() {
 
       <header class="topbar">
         <div class="topbar-left">
-          <h1>API Key Tester</h1>
+          <h1>Key Hub</h1>
         </div>
         <button
           id="mobile-menu-btn"

@@ -386,12 +386,12 @@ export async function handleProxyTest(request: Request, env: any, _url: URL, ctx
   } catch (err: any) {
     const ledger = await applyProbeOutcome(false);
     const timedOut = err && err.name === "AbortError";
+    if (!timedOut) {
+      console.error("proxy test upstream error", err);
+    }
     const errText = timedOut
       ? `请求超时（${Math.round(probeTimeoutMs / 1000)} 秒）`
-      : scrubSecrets(String((err && err.message) || err), [entry.apiKey]).slice(
-          0,
-          ERROR_SUMMARY_MAX_CHARS,
-        );
+      : "上游连接失败";
     return json({
       ok: false,
       status: timedOut ? 499 : 502,
