@@ -386,6 +386,7 @@
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
         max-height: 16rem;
         overflow-y: auto;
+        overscroll-behavior: contain;
     }
 
     .custom-select-option {

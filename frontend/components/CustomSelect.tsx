@@ -131,14 +131,31 @@ export function CustomSelect({
       closeMenu();
     };
 
+    const menu = menuRef.current;
+    const handleMenuWheel = (e: WheelEvent) => {
+      if (!menu) return;
+      const canScroll = menu.scrollHeight > menu.clientHeight;
+      if (!canScroll) {
+        e.preventDefault();
+        return;
+      }
+      const atTop = menu.scrollTop <= 0;
+      const atBottom = menu.scrollTop + menu.clientHeight >= menu.scrollHeight - 1;
+      if ((e.deltaY < 0 && atTop) || (e.deltaY > 0 && atBottom)) {
+        e.preventDefault();
+      }
+    };
+
     document.addEventListener("click", handleOutsideClick);
     window.addEventListener("scroll", handleScroll, true);
     window.addEventListener("resize", handleResize);
+    menu?.addEventListener("wheel", handleMenuWheel, { passive: false });
 
     return () => {
       document.removeEventListener("click", handleOutsideClick);
       window.removeEventListener("scroll", handleScroll, true);
       window.removeEventListener("resize", handleResize);
+      menu?.removeEventListener("wheel", handleMenuWheel);
     };
   }, [isOpen]);
 
