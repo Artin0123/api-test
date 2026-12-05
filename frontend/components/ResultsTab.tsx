@@ -1,5 +1,10 @@
 import { useState } from "preact/hooks";
-import { maskKey, extractHost, truncate } from "../../shared/utils";
+import {
+  maskKey,
+  extractHost,
+  truncate,
+  compareStatusCodes,
+} from "../../shared/utils";
 import { CopyButton } from "./CopyButton";
 import { SampleModal } from "./SampleModal";
 
@@ -104,19 +109,8 @@ export function ResultsTab({
             const validKeys = r.valid_keys || [];
             const invalidGroups = Array.isArray(r.invalid_groups)
               ? [...r.invalid_groups].sort((a: any, b: any) => {
-                  const rawA = a?.error_code;
-                  const rawB = b?.error_code;
-                  const numA =
-                    rawA !== null && rawA !== undefined && rawA !== ""
-                      ? Number(rawA)
-                      : NaN;
-                  const numB =
-                    rawB !== null && rawB !== undefined && rawB !== ""
-                      ? Number(rawB)
-                      : NaN;
-                  const rankA = Number.isFinite(numA) ? numA : Infinity;
-                  const rankB = Number.isFinite(numB) ? numB : Infinity;
-                  if (rankA !== rankB) return rankA - rankB;
+                  const cmp = compareStatusCodes(a?.error_code, b?.error_code);
+                  if (cmp !== 0) return cmp;
                   return String(a?.error_reason || "").localeCompare(
                     String(b?.error_reason || ""),
                   );

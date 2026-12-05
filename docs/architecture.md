@@ -221,12 +221,12 @@ flowchart TD
 
 | 鍵名／資料表 | 寫入端與讀取端 | 具體 JSON 結構／表欄位 |
 |---|---|---|
-| `app_settings`（JSON） | **寫**：前端「`来源管理`」「`设定`」<br>**讀**：前端、Python 腳本、GHA 通知、轉發快照、失效密鑰對帳 | `{ providers: [...], github_url, discord_webhook_url, proxy_password, proxy_fail_threshold, proxy_max_retries, proxy_upstream_timeout_ms, version: <遞增整數> }`（舊版 `ai_gateway_*` 若存在則原樣保留於底層供回滾，不對外輸出）。每個 `provider` 含 `enabled`、`provider_type`、`api_base`（限 `https://` 或本機 loopback）、`test_path`（`openai`/`anthropic` 必填）、`keys`（`\n` 分隔）、`models`（`\n` 分隔）、`extra_body`、`custom_headers`（`[{key, value}]`）、`max_concurrency`，及選填 `alias`。 |
+| `app_settings`（JSON） | **寫**：前端「`来源管理`」「`设定`」<br>**讀**：前端、Python 腳本、GHA 通知、轉發快照、失效密鑰對帳 | `{ providers: [...], github_url, discord_webhook_url, proxy_password, proxy_fail_threshold, proxy_max_retries, version: <遞增整數> }`（上游超時固定為系統常數 `60s`，舊版 `ai_gateway_*` 與 `proxy_upstream_timeout_ms` 於 `GET` 剝除並於下次存檔清除）。每個 `provider` 含 `enabled`、`provider_type`、`api_base`（限 `https://` 或本機 loopback）、`test_path`（`openai`/`anthropic` 必填）、`keys`（`\n` 分隔）、`models`（`\n` 分隔）、`extra_body`、`custom_headers`（`[{key, value}]`）、`max_concurrency`，及選填 `alias`。 |
 | `proxy_test_models`（JSON） | **寫**：前端「`轮询转发`」按下測試時平行呼叫 `/api/proxy/test-model`（或 `/api/proxy/test` 帶新 `model`）<br>**讀**：轉發快照 | `{ [fp]: model }`（獨立於 `app_settings`，不影響 `app_settings.version`）。 |
 | `test_run_status`（JSON） | **寫**：`async_test_keys.py` 啟動時（`POST /api/run-status`）<br>**刪**：腳本 `finally`、GHA `if: always()` 或 `GET` 超過 90 分鐘惰性刪除<br>**讀**：前端「`测试结果`」 | `{ started_at }`（單一全域執行中旗標）。本機單獨中斷才另外在工作目錄產出 `checkpoint.json`。 |
 | `results:{fp}`（JSON） | **寫**：`async_test_keys.py` 上傳（後端補 `uploaded_at`）<br>**讀**：前端「`测试结果`」與「`失效密钥`」（`GET /api/dead-keys` 由 `invalid_groups` 即時衍生，不另存） | `{ provider_type, api_base, uploaded_at, invalid_since: { [api_key]: 首次失效日 ISO }（伺服器依上一份 results 沿用或補當天）, valid_keys: [...], invalid_groups: [{ error_code, error_reason, error_detail, api_keys: [...] }], proven_working_models: [...], failed_models: [...], model_performance: { [model]: { sample_count, content_ever_seen, has_thinking_ratio, avg_total, timeout_count, total_tested, timeout_rate, answer_verified, sample } } }`。 |
 | `key_state`（僅 D1 SQL 表） | **寫**：設定同步、轉發背景批次寫入、每日有效恢復、手動測試／批次提交／禁用／恢復<br>**讀**：快照載入與增量刷新、「`轮询转发`」頁面 | `id`（主鍵）、`fp`、`api_key`、`last_used_at`（毫秒時間戳，60 秒節流寫庫）、`fail_count`（預設 0）、`disabled`（0/1）、`updated_at`；建有 `UNIQUE (fp, api_key)`。 |
-| `proxy_logs`（僅 D1 SQL 表） | **寫**：`/proxy/{alias}/...` 背景 `ctx.waitUntil` 寫入（每筆嘗試獨立寫入一列，每滿 50 筆順帶清理超出 `999` 筆之舊紀錄）<br>**讀**：「`请求记录`」頁面（`GET /api/proxy/logs`） | `id`（`INTEGER PRIMARY KEY` 無次要索引，零索引寫入放大）、`ts`、`alias`、`provider_type`、`method`、`path`、`model`、`stream`、`status`、`ttfb_ms`、`duration_ms`、`key_id`、`api_key`、`colo`、`user_agent`、`error`、`req_body`、`res_body`。 |
+| `proxy_logs`（僅 D1 SQL 表） | **寫**：`/proxy/{alias}/...` 背景 `ctx.waitUntil` 寫入（每筆嘗試獨立寫入一列，每滿 50 筆順帶清理超出 `9,990` 筆之舊紀錄）<br>**讀**：「`请求记录`」頁面（`GET /api/proxy/logs`） | `id`（`INTEGER PRIMARY KEY` 無次要索引，零索引寫入放大）、`ts`、`alias`、`provider_type`、`method`、`path`、`model`、`stream`、`status`、`ttfb_ms`、`duration_ms`、`key_id`、`api_key`、`colo`、`client_ip`、`user_agent`、`error`、`req_body`、`res_body`。 |
 
 **為什麼「除了轉發 `key_state` 以外」目前都用整包 JSON，而不是全面改成 SQL 欄位或只更新單一選項？**
 
@@ -386,7 +386,7 @@ flowchart TD
 | `STORAGE_BACKEND` | Pages 環境變數 | **可選（預設 `d1`）**：可設 `d1` 或 `kv`；填其他值一律顯式回 500。 |
 | `ADMIN_PASSWORD` | Pages 環境變數 ＋ GHA Secret | **必要**：登入門禁與 Cookie／Bearer 簽章密鑰。 |
 | `PAGES_URL` | 僅 GHA Secret | **必要**：GHA 啟動／結束時呼叫 `/api/settings`、`/api/run-status`、`/api/results`。 |
-| 轉發密碼／重試門檻／通知與排程網址 | **網頁「`设定`」彈窗（存於 `app_settings`）** | 含 `proxy_password`、`proxy_fail_threshold`（預設 3）、`proxy_max_retries`（預設 3，上限 3）、`proxy_upstream_timeout_ms`（預設 120000）、`github_url`、`discord_webhook_url`。 |
+| 轉發密碼／重試門檻／通知與排程網址 | **網頁「`设定`」彈窗（存於 `app_settings`）** | 含 `proxy_password`、`proxy_fail_threshold`（預設 3）、`proxy_max_retries`（預設 3，上限 3）、`github_url`、`discord_webhook_url`；上游超時固定為系統常數 `60s`。 |
 
 ---
 

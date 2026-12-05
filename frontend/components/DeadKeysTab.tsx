@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import {
   maskKey,
   maskKeyMobile,
@@ -7,6 +7,7 @@ import {
   truncate,
   extractHost,
   providerFormatLabel,
+  compareStatusCodes,
 } from "../../shared/utils";
 import { CustomSelect } from "./CustomSelect";
 import { CopyButton } from "./CopyButton";
@@ -58,90 +59,111 @@ export function DeadKeysTab({
     return sortDir === "asc" ? "▲" : "▼";
   };
 
-  const hosts = Array.from(
-    new Set(deadKeys.map((dk) => dk.provider_host).filter(Boolean)),
+  const hosts = useMemo(
+    () =>
+      Array.from(
+        new Set(deadKeys.map((dk) => dk.provider_host).filter(Boolean)),
+      ),
+    [deadKeys],
   );
-  const codes = Array.from(
-    new Set(
-      deadKeys
-        .map((dk) => (dk.error_code != null ? String(dk.error_code) : ""))
-        .filter(Boolean),
-    ),
-  ).sort((a, b) => Number(a) - Number(b));
+  const codes = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          deadKeys
+            .map((dk) => (dk.error_code != null ? String(dk.error_code) : ""))
+            .filter(Boolean),
+        ),
+      ).sort(compareStatusCodes),
+    [deadKeys],
+  );
 
-  const filtered = deadKeys.filter((dk) => {
-    if (filterHost && dk.provider_host !== filterHost) return false;
-    if (filterCode && String(dk.error_code) !== filterCode) return false;
-    if (filterKey && !dk.api_key.includes(filterKey)) return false;
-    if (filterTo) {
-      const recDate = parseDateStr(dk.expired_at || dk.fail_time || dk.created_at);
-      const toDate = parseDateStr(filterTo);
-      if (recDate && toDate && recDate > toDate) return false;
+  const hostLabelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const dk of deadKeys) {
+      if (!dk.provider_host) continue;
+      if (!map.has(dk.provider_host)) {
+        const p = providers.find(
+          (item: any) =>
+            (dk.fp && item.fp === dk.fp) ||
+            (item.api_base && extractHost(item.api_base) === dk.provider_host) ||
+            (item.alias && item.alias.trim() === dk.provider_host),
+        );
+        map.set(
+          dk.provider_host,
+          p ? providerFormatLabel(p, dk.provider_host) : dk.provider_host,
+        );
+      }
     }
-    return true;
-  });
+    return map;
+  }, [deadKeys, providers]);
 
-  const hostLabelMap = new Map<string, string>();
-  for (const dk of deadKeys) {
-    if (!dk.provider_host) continue;
-    if (!hostLabelMap.has(dk.provider_host)) {
-      const p = providers.find(
-        (item: any) =>
-          (dk.fp && item.fp === dk.fp) ||
-          (item.api_base && extractHost(item.api_base) === dk.provider_host) ||
-          (item.alias && item.alias.trim() === dk.provider_host),
-      );
-      hostLabelMap.set(
-        dk.provider_host,
-        p ? providerFormatLabel(p, dk.provider_host) : dk.provider_host,
-      );
-    }
-  }
+  const sortedItems = useMemo(() => {
+    const filtered = deadKeys.filter((dk) => {
+      if (filterHost && dk.provider_host !== filterHost) return false;
+      if (filterCode && String(dk.error_code) !== filterCode) return false;
+      if (filterKey && !dk.api_key.includes(filterKey)) return false;
+      if (filterTo) {
+        const recDate = parseDateStr(dk.expired_at || dk.fail_time || dk.created_at);
+        const toDate = parseDateStr(filterTo);
+        if (recDate && toDate && recDate > toDate) return false;
+      }
+      return true;
+    });
 
-  const providerRankMap = new Map<string, number>();
-  providers.forEach((p: any, i: number) => {
-    const h = p?.api_base ? extractHost(p.api_base) : "";
-    if (h && !providerRankMap.has(h)) providerRankMap.set(h, i);
-    const a = typeof p?.alias === "string" ? p.alias.trim() : "";
-    if (a && !providerRankMap.has(a)) providerRankMap.set(a, i);
-  });
+    const fpRankMap = new Map<string, number>();
+    const providerRankMap = new Map<string, number>();
+    providers.forEach((p: any, i: number) => {
+      if (p?.fp && !fpRankMap.has(p.fp)) fpRankMap.set(p.fp, i);
+      const h = p?.api_base ? extractHost(p.api_base) : "";
+      if (h && !providerRankMap.has(h)) providerRankMap.set(h, i);
+      const a = typeof p?.alias === "string" ? p.alias.trim() : "";
+      if (a && !providerRankMap.has(a)) providerRankMap.set(a, i);
+    });
 
-  const defaultSorted = [...filtered].sort((a, b) => {
-    const ra = providerRankMap.has(a.provider_host)
-      ? providerRankMap.get(a.provider_host)!
-      : providers.length;
-    const rb = providerRankMap.has(b.provider_host)
-      ? providerRankMap.get(b.provider_host)!
-      : providers.length;
-    if (ra !== rb) return ra - rb;
-    const da = parseDateStr(a.expired_at || a.fail_time || a.created_at);
-    const db = parseDateStr(b.expired_at || b.fail_time || b.created_at);
-    if (da !== db) return da.localeCompare(db);
-    return String(a.api_key || "").localeCompare(String(b.api_key || ""));
-  });
+    const rankOf = (dk: DeadKeyRecord) => {
+      if (dk.fp && fpRankMap.has(dk.fp)) return fpRankMap.get(dk.fp)!;
+      if (providerRankMap.has(dk.provider_host)) {
+        return providerRankMap.get(dk.provider_host)!;
+      }
+      return providers.length;
+    };
 
-  const indexedFiltered = defaultSorted.map((dk, i) => ({ dk, rowNum: i + 1 }));
-  const sortedItems = sortKey
-    ? [...indexedFiltered].sort((a, b) => {
-        const dir = sortDir === "asc" ? 1 : -1;
-        if (sortKey === "host") {
-          const ha = hostLabelMap.get(a.dk.provider_host) || a.dk.provider_host || "";
-          const hb = hostLabelMap.get(b.dk.provider_host) || b.dk.provider_host || "";
-          return ha.localeCompare(hb) * dir || a.rowNum - b.rowNum;
-        }
-        if (sortKey === "date") {
-          const da = parseDateStr(a.dk.expired_at || a.dk.fail_time || a.dk.created_at);
-          const db = parseDateStr(b.dk.expired_at || b.dk.fail_time || b.dk.created_at);
-          return da.localeCompare(db) * dir || a.rowNum - b.rowNum;
-        }
-        if (sortKey === "code") {
-          const ca = Number(a.dk.error_code) || 0;
-          const cb = Number(b.dk.error_code) || 0;
-          return (ca - cb) * dir || a.rowNum - b.rowNum;
-        }
-        return 0;
-      })
-    : indexedFiltered;
+    const defaultSorted = [...filtered].sort((a, b) => {
+      const ra = rankOf(a);
+      const rb = rankOf(b);
+      if (ra !== rb) return ra - rb;
+      const da = parseDateStr(a.expired_at || a.fail_time || a.created_at);
+      const db = parseDateStr(b.expired_at || b.fail_time || b.created_at);
+      if (da !== db) return da.localeCompare(db);
+      return String(a.api_key || "").localeCompare(String(b.api_key || ""));
+    });
+
+    const indexed = defaultSorted.map((dk, i) => ({ dk, rowNum: i + 1 }));
+    if (!sortKey) return indexed;
+
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...indexed].sort((a, b) => {
+      if (sortKey === "host") {
+        const ha = hostLabelMap.get(a.dk.provider_host) || a.dk.provider_host || "";
+        const hb = hostLabelMap.get(b.dk.provider_host) || b.dk.provider_host || "";
+        return ha.localeCompare(hb) * dir || a.rowNum - b.rowNum;
+      }
+      if (sortKey === "date") {
+        const da = parseDateStr(a.dk.expired_at || a.dk.fail_time || a.dk.created_at);
+        const db = parseDateStr(b.dk.expired_at || b.dk.fail_time || b.dk.created_at);
+        return da.localeCompare(db) * dir || a.rowNum - b.rowNum;
+      }
+      if (sortKey === "code") {
+        const hasA = a.dk.error_code != null && Number.isFinite(Number(a.dk.error_code));
+        const hasB = b.dk.error_code != null && Number.isFinite(Number(b.dk.error_code));
+        if (hasA !== hasB) return hasA ? -1 : 1;
+        const cmp = compareStatusCodes(a.dk.error_code, b.dk.error_code);
+        return cmp * dir || a.rowNum - b.rowNum;
+      }
+      return 0;
+    });
+  }, [deadKeys, providers, hostLabelMap, filterHost, filterCode, filterKey, filterTo, sortKey, sortDir]);
 
   const totalPages = Math.max(1, Math.ceil(sortedItems.length / DEAD_KEYS_PAGE_SIZE));
   const currentPage = Math.min(Math.max(1, page), totalPages);
@@ -267,7 +289,7 @@ export function DeadKeysTab({
         />
       </div>
 
-      {filtered.length === 0 ? (
+      {sortedItems.length === 0 ? (
         <div id="dk-empty" class="state-card">
           尚无失效的密钥记录。
         </div>

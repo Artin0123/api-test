@@ -319,6 +319,53 @@ export function formatProxyTestError(result?: any): string {
   return "请求失败";
 }
 
+/**
+ * Look up a plaintext API key matching `masked` across configured providers,
+ * preferring providers whose `alias` matches first.
+ */
+export function resolvePlainKeyByMask(
+  alias: string,
+  masked: string,
+  providers: Array<{ alias?: string; keys?: string | string[] }>,
+): string {
+  if (!masked || !providers.length) return "";
+  const trimmedAlias = alias.trim();
+  const preferred = trimmedAlias
+    ? providers.filter(
+        (p) => p && String(p.alias || "").trim() === trimmedAlias,
+      )
+    : [];
+  const groups = preferred.length ? [preferred, providers] : [providers];
+  for (const group of groups) {
+    for (const p of group) {
+      if (!p) continue;
+      const keyList =
+        typeof p.keys === "string"
+          ? p.keys.split("\n")
+          : Array.isArray(p.keys)
+            ? p.keys
+            : [];
+      for (const raw of keyList) {
+        const k = String(raw || "").trim();
+        if (k && maskKey(k) === masked) return k;
+      }
+    }
+  }
+  return "";
+}
+
+/**
+ * Compare HTTP status codes numerically ascending; non-numeric / missing codes
+ * always sort after valid numeric codes.
+ */
+export function compareStatusCodes(a: unknown, b: unknown): number {
+  const numA = a !== null && a !== undefined && a !== "" ? Number(a) : NaN;
+  const numB = b !== null && b !== undefined && b !== "" ? Number(b) : NaN;
+  const rankA = Number.isFinite(numA) ? numA : Infinity;
+  const rankB = Number.isFinite(numB) ? numB : Infinity;
+  return rankA - rankB;
+}
+
 export function copyText(val: string): void {
   if (!val) return;
   if (typeof navigator !== "undefined" && navigator.clipboard) {

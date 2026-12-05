@@ -6,6 +6,7 @@ import {
   proxyTimeTitle,
   formatProxyTestDuration,
   formatProxyTestError,
+  resolvePlainKeyByMask,
 } from "../../shared/utils";
 import {
   showProxyToast,
@@ -63,30 +64,6 @@ export interface ProxyTabProps {
 
 const PROXY_PAGE_SIZE = 9;
 const DEFAULT_BATCH_CONCURRENCY = 2;
-
-function resolveProxyPlainKey(
-  alias: string,
-  masked: string,
-  configuredProviders: ProviderConfig[],
-): string {
-  if (!masked || !configuredProviders.length) return "";
-  const trimmedAlias = alias.trim();
-  const preferred = trimmedAlias
-    ? configuredProviders.filter(
-        (p) => p && String(p.alias || "").trim() === trimmedAlias,
-      )
-    : [];
-  for (const group of [preferred, configuredProviders]) {
-    for (const p of group) {
-      if (!p || typeof p.keys !== "string") continue;
-      for (const raw of p.keys.split("\n")) {
-        const k = raw.trim();
-        if (k && maskKey(k) === masked) return k;
-      }
-    }
-  }
-  return "";
-}
 
 function resolveBatchConcurrency(
   alias: string,
@@ -311,6 +288,40 @@ export function ProxyTab({
     return () => ro.disconnect();
   }, [validProviders.length, activeProvider?.fp, gridMetricsTick]);
 
+  // Stable card order: declared before early return to keep hook order invariant
+  const [cardOrder, setCardOrder] = useState<{
+    fp: string;
+    ids: (number | string)[];
+  }>(() => {
+    if (!activeProvider) return { fp: "", ids: [] };
+    const sorted = [...(activeProvider.keys || [])].sort((a, b) => {
+      const da = a.disabled ? 1 : 0;
+      const db = b.disabled ? 1 : 0;
+      return da - db;
+    });
+    return {
+      fp: activeProvider.fp,
+      ids: sorted.map((k) => k.id ?? k.masked),
+    };
+  });
+
+  const activeAbortRef = useRef<AbortController | null>(null);
+  const pendingToastRef = useRef<any>(null);
+  const onDismissToastRef = useRef(onDismissToast);
+  onDismissToastRef.current = onDismissToast;
+
+  useEffect(() => {
+    return () => {
+      activeAbortRef.current?.abort();
+      activeAbortRef.current = null;
+      if (pendingToastRef.current) {
+        const dismiss = onDismissToastRef.current || dismissProxyToast;
+        dismiss(pendingToastRef.current);
+        pendingToastRef.current = null;
+      }
+    };
+  }, []);
+
   if (validProviders.length === 0) {
     return (
       <section class="tab-panel active" id="tab-proxy" ref={sectionRef}>
@@ -331,23 +342,6 @@ export function ProxyTab({
       </section>
     );
   }
-
-  // Stable card order: only re-sorted when switching provider or mounting
-  const [cardOrder, setCardOrder] = useState<{
-    fp: string;
-    ids: (number | string)[];
-  }>(() => {
-    if (!activeProvider) return { fp: "", ids: [] };
-    const sorted = [...(activeProvider.keys || [])].sort((a, b) => {
-      const da = a.disabled ? 1 : 0;
-      const db = b.disabled ? 1 : 0;
-      return da - db;
-    });
-    return {
-      fp: activeProvider.fp,
-      ids: sorted.map((k) => k.id ?? k.masked),
-    };
-  });
 
   let currentOrder = cardOrder;
   if (activeProvider && cardOrder.fp !== activeProvider.fp) {
@@ -465,6 +459,7 @@ export function ProxyTab({
       return;
     }
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    activeAbortRef.current = controller;
     setIsBusy(true);
     const pendingToast = triggerToast("正在测试密钥", {
       type: "info",
@@ -472,6 +467,7 @@ export function ProxyTab({
       pending: true,
       onClose: () => controller?.abort(),
     });
+    pendingToastRef.current = pendingToast;
     try {
       const res = await onTestKey(p.fp, id, selectedModel, false, controller?.signal);
       if (controller?.signal.aborted) return;
@@ -496,6 +492,8 @@ export function ProxyTab({
         duration: PROXY_TOAST_FAIL_MS,
       });
     } finally {
+      if (activeAbortRef.current === controller) activeAbortRef.current = null;
+      if (pendingToastRef.current === pendingToast) pendingToastRef.current = null;
       if (pendingToast && !controller?.signal.aborted) {
         setTimeout(
           () => triggerDismiss(pendingToast),
@@ -531,6 +529,7 @@ export function ProxyTab({
     }
 
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    activeAbortRef.current = controller;
     setIsBusy(true);
     const pendingToast = triggerToast(
       mode === "disabled" ? "正在测试无效密钥" : "正在测试有效密钥",
@@ -541,6 +540,7 @@ export function ProxyTab({
         onClose: () => controller?.abort(),
       },
     );
+    pendingToastRef.current = pendingToast;
 
     let ok = 0;
     let fail = 0;
@@ -606,6 +606,8 @@ export function ProxyTab({
         duration: PROXY_TOAST_FAIL_MS,
       });
     } finally {
+      if (activeAbortRef.current === controller) activeAbortRef.current = null;
+      if (pendingToastRef.current === pendingToast) pendingToastRef.current = null;
       if (pendingToast && !controller?.signal.aborted) {
         setTimeout(
           () => triggerDismiss(pendingToast),
@@ -805,7 +807,7 @@ export function ProxyTab({
               const mask = k.masked || (k.key ? maskKey(k.key) : "");
               const plainKey =
                 k.key ||
-                resolveProxyPlainKey(
+                resolvePlainKeyByMask(
                   activeProvider?.alias || "",
                   mask,
                   configuredProviders,

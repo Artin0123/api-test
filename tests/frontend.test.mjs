@@ -27,6 +27,8 @@ import {
   getInvalidGroups,
   providerDisplayName,
   providerFormatLabel,
+  compareStatusCodes,
+  resolvePlainKeyByMask,
 } from "../shared/utils.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -656,8 +658,22 @@ test("DeadKeysTab displays expired_at/created_at timestamp without defaulting to
     root,
   );
 
+  const findFirst = (node, pred) => {
+    if (!node) return null;
+    if (pred(node)) return node;
+    for (const child of node.childNodes || []) {
+      const hit = findFirst(child, pred);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const hostCell = findFirst(
+    root,
+    (n) => (n.attributes?.class || "").includes("dk-host-cell"),
+  );
+  assert.ok(hostCell, "must render dk-host-cell");
+  assert.equal(textOf(hostCell).trim(), "api.anthropic.com");
   const text = textOf(root);
-  assert.ok(text.includes("api.anthropic.com"));
   assert.ok(text.includes("401"));
   assert.ok(text.includes("2026/11/29 12:34:56"));
   assert.ok(!text.includes("确认删除") && !text.includes("删除密钥"), "no delete UI in read-only tab");
@@ -1227,5 +1243,18 @@ test("Editor JSON status labels, ResultsTab status code sorting, and LogsTab det
   assert.match(
     logsSrc,
     /时间[\s\S]{0,250}来源 IP[\s\S]{0,250}selectedLog\.client_ip \|\| "-"/,
+  );
+
+  // 4. Mobile CSS drops legacy dk-num-col and DeadKeysTab sorts null status codes after numeric codes
+  const rwdCss = read("style-rwd.css");
+  assert.doesNotMatch(rwdCss, /dk-num-col/);
+  assert.equal(compareStatusCodes(401, 402) < 0, true);
+  assert.equal(compareStatusCodes(429, null) < 0, true);
+  assert.equal(compareStatusCodes(null, 401) > 0, true);
+  assert.equal(
+    resolvePlainKeyByMask("a", maskKey("sk-secret-1234567890"), [
+      { alias: "a", keys: "sk-secret-1234567890" },
+    ]),
+    "sk-secret-1234567890",
   );
 });

@@ -61,9 +61,12 @@ app.use("*", async (c, next) => {
 });
 
 // Error handling
-app.onError((err: any, _c) => {
+app.onError((err: any, c) => {
   if (err && err.code === "CONFIG_ERROR") {
-    return json({ error: err.message }, 500);
+    return json(
+      { error: storageConfigError(c.env) || "Storage configuration error" },
+      500,
+    );
   }
   console.error(err);
   return json({ error: "Internal Server Error" }, 500);
@@ -134,7 +137,10 @@ app.all("/proxy/*", async (c) => {
     );
   } catch (err: any) {
     if (err && err.code === "CONFIG_ERROR") {
-      return json({ error: err.message }, 500);
+      return json(
+        { error: storageConfigError(c.env) || "Storage configuration error" },
+        500,
+      );
     }
     console.error(err);
     return json({ error: "Internal Server Error" }, 500);

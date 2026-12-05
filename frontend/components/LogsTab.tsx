@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import {
   maskKey,
   formatLogClock,
@@ -7,6 +7,8 @@ import {
   formatPayloadForDisplay,
   parseCutoffMs,
   proxyTimeTitle,
+  resolvePlainKeyByMask,
+  compareStatusCodes,
 } from "../../shared/utils";
 import { Dialog } from "./Dialog";
 import { CustomSelect } from "./CustomSelect";
@@ -52,22 +54,11 @@ function resolveLogPlainKey(
 ): string {
   if (log.api_key) return log.api_key;
   if (log.key) return log.key;
-  const alias = String(log.alias || log.provider_alias || "").trim();
-  const keyMask = log.key_masked || "";
-  if (!keyMask) return "";
-  const preferred = providers.filter(
-    (p) => p && String(p.alias || "").trim() === alias,
+  return resolvePlainKeyByMask(
+    String(log.alias || log.provider_alias || ""),
+    log.key_masked || "",
+    providers,
   );
-  for (const group of [preferred, providers]) {
-    for (const p of group) {
-      if (!p || typeof p.keys !== "string") continue;
-      for (const raw of p.keys.split("\n")) {
-        const k = raw.trim();
-        if (k && maskKey(k) === keyMask) return k;
-      }
-    }
-  }
-  return "";
 }
 
 export function LogsTab({
@@ -89,73 +80,88 @@ export function LogsTab({
   }, [filterAlias, filterStatus, filterKey, filterModel, filterTo]);
 
   const [selectedLog, setSelectedLog] = useState<ProxyLogRecord | null>(null);
+  const detailReqSeqRef = useRef(0);
 
   // Distinct aliases from logs + settings providers
-  const aliasSet = new Set<string>();
-  for (const p of providers) {
-    const a = typeof p?.alias === "string" ? p.alias.trim() : "";
-    if (a) aliasSet.add(a);
-  }
-  for (const l of logs) {
-    const a = l.alias || l.provider_alias;
-    if (a) aliasSet.add(String(a).trim());
-  }
-  const aliases = Array.from(aliasSet).sort();
+  const aliases = useMemo(() => {
+    const aliasSet = new Set<string>();
+    for (const p of providers) {
+      const a = typeof p?.alias === "string" ? p.alias.trim() : "";
+      if (a) aliasSet.add(a);
+    }
+    for (const l of logs) {
+      const a = l.alias || l.provider_alias;
+      if (a) aliasSet.add(String(a).trim());
+    }
+    return Array.from(aliasSet).sort();
+  }, [providers, logs]);
 
   // Distinct statuses
-  const statusSet = new Set<string>();
-  for (const l of logs) {
-    const s = l.status ?? l.status_code;
-    if (s != null) statusSet.add(String(s));
-  }
-  const statusCodes = Array.from(statusSet).sort((a, b) => Number(a) - Number(b));
+  const statusCodes = useMemo(() => {
+    const statusSet = new Set<string>();
+    for (const l of logs) {
+      const s = l.status ?? l.status_code;
+      if (s != null) statusSet.add(String(s));
+    }
+    return Array.from(statusSet).sort(compareStatusCodes);
+  }, [logs]);
 
   const cutoffMs = parseCutoffMs(filterTo);
 
-  const filteredLogs = logs.filter((l) => {
-    const alias = l.alias || l.provider_alias || "";
-    const status = l.status ?? l.status_code ?? 0;
-    const keyVal =
-      l.key_masked ||
-      (l.api_key ? maskKey(l.api_key) : l.key ? maskKey(l.key) : "");
-    const time = Number(l.ts || l.timestamp || l.created_at || 0);
+  const filteredLogs = useMemo(
+    () =>
+      logs.filter((l) => {
+        const alias = l.alias || l.provider_alias || "";
+        const status = l.status ?? l.status_code ?? 0;
+        const keyVal =
+          l.key_masked ||
+          (l.api_key ? maskKey(l.api_key) : l.key ? maskKey(l.key) : "");
+        const time = Number(l.ts || l.timestamp || l.created_at || 0);
 
-    if (filterAlias && alias !== filterAlias) return false;
-    if (filterStatus) {
-      if (filterStatus === "ok") {
-        if (status < 200 || status >= 300) return false;
-      } else if (filterStatus === "fail") {
-        if (status >= 200 && status < 300) return false;
-      } else {
-        if (String(status) !== filterStatus) return false;
-      }
-    }
-    if (
-      filterModel &&
-      !String(l.model || "")
-        .toLowerCase()
-        .includes(filterModel.toLowerCase())
-    ) {
-      return false;
-    }
-    if (
-      filterKey &&
-      !String(keyVal).toLowerCase().includes(filterKey.toLowerCase())
-    ) {
-      return false;
-    }
-    if (cutoffMs !== null && time > 0 && time > cutoffMs) {
-      return false;
-    }
-    return true;
-  });
+        if (filterAlias && alias !== filterAlias) return false;
+        if (filterStatus) {
+          if (filterStatus === "ok") {
+            if (status < 200 || status >= 300) return false;
+          } else if (filterStatus === "fail") {
+            if (status >= 200 && status < 300) return false;
+          } else {
+            if (String(status) !== filterStatus) return false;
+          }
+        }
+        if (
+          filterModel &&
+          !String(l.model || "")
+            .toLowerCase()
+            .includes(filterModel.toLowerCase())
+        ) {
+          return false;
+        }
+        if (
+          filterKey &&
+          !String(keyVal).toLowerCase().includes(filterKey.toLowerCase())
+        ) {
+          return false;
+        }
+        if (cutoffMs !== null && time > 0 && time > cutoffMs) {
+          return false;
+        }
+        return true;
+      }),
+    [logs, filterAlias, filterStatus, filterModel, filterKey, cutoffMs],
+  );
+
+  const closeLogDetail = () => {
+    detailReqSeqRef.current += 1;
+    setSelectedLog(null);
+  };
 
   const openLogDetail = async (log: ProxyLogRecord) => {
+    const reqSeq = ++detailReqSeqRef.current;
     setSelectedLog(log);
     if (log.id && (!log.req_body || !log.res_body)) {
       try {
         const res = await api.getProxyLogDetail(log.id);
-        if (res?.log) {
+        if (reqSeq === detailReqSeqRef.current && res?.log) {
           setSelectedLog(res.log);
         }
       } catch {
@@ -477,7 +483,7 @@ export function LogsTab({
         <Dialog
           id="logdetail-overlay"
           isOpen={true}
-          onClose={() => setSelectedLog(null)}
+          onClose={closeLogDetail}
           title="请求详情"
           className="modal-panel--wide"
           footer={
@@ -485,7 +491,7 @@ export function LogsTab({
               id="logdetail-close-btn"
               type="button"
               class="btn btn-ghost"
-              onClick={() => setSelectedLog(null)}
+              onClick={closeLogDetail}
             >
               关闭
             </button>

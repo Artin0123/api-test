@@ -241,13 +241,7 @@
     }
 
     .dk-table {
-        min-width: 49.25rem;
-    }
-
-    .data-table th.dk-num-col,
-    .data-table td.dk-num-col {
-        width: 5rem;
-        padding: 0.5rem 0.5rem 0.5rem 1rem;
+        min-width: 44.25rem;
     }
 
     .data-table th.dk-host-col,
