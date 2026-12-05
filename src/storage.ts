@@ -24,6 +24,7 @@ export const D1_SCHEMA = [
     "key_id INTEGER, " +
     "api_key TEXT, " +
     "colo TEXT, " +
+    "client_ip TEXT, " +
     "user_agent TEXT, " +
     "error TEXT, " +
     "req_body TEXT, " +

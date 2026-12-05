@@ -548,6 +548,12 @@ export function LogsTab({
                     <span class="logdetail-meta-val">{fullTime}</span>
                   </div>
                   <div class="logdetail-meta-item">
+                    <span class="logdetail-meta-label">来源 IP</span>
+                    <span class="logdetail-meta-val">
+                      {selectedLog.client_ip || "-"}
+                    </span>
+                  </div>
+                  <div class="logdetail-meta-item">
                     <span class="logdetail-meta-label">供应商 / 格式</span>
                     <span class="logdetail-meta-val">
                       {`${selectedLog.alias || "-"} (${selectedLog.provider_type || "-"})`}

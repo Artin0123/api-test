@@ -103,7 +103,24 @@ export function ResultsTab({
 
             const validKeys = r.valid_keys || [];
             const invalidGroups = Array.isArray(r.invalid_groups)
-              ? r.invalid_groups
+              ? [...r.invalid_groups].sort((a: any, b: any) => {
+                  const rawA = a?.error_code;
+                  const rawB = b?.error_code;
+                  const numA =
+                    rawA !== null && rawA !== undefined && rawA !== ""
+                      ? Number(rawA)
+                      : NaN;
+                  const numB =
+                    rawB !== null && rawB !== undefined && rawB !== ""
+                      ? Number(rawB)
+                      : NaN;
+                  const rankA = Number.isFinite(numA) ? numA : Infinity;
+                  const rankB = Number.isFinite(numB) ? numB : Infinity;
+                  if (rankA !== rankB) return rankA - rankB;
+                  return String(a?.error_reason || "").localeCompare(
+                    String(b?.error_reason || ""),
+                  );
+                })
               : [];
             const provenModels = r.proven_working_models || [];
             const failedModels = r.failed_models || [];

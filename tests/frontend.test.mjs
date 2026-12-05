@@ -1155,3 +1155,77 @@ test("ScrollToTop component and ProxyTab in-place card position stability", () =
   assert.match(mainSrc, /handleTabChange\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*?wrap\.scrollTop\s*=\s*0/);
   assert.match(mainSrc, /useEffect\(\(\)\s*=>\s*\{[\s\S]*?wrap\.scrollTop\s*=\s*0[\s\S]*?\[activeTab\]\)/);
 });
+
+test("Editor JSON status labels, ResultsTab status code sorting, and LogsTab detail client_ip", () => {
+  function findNodes(node, predicate) {
+    const matched = [];
+    if (!node) return matched;
+    if (predicate(node)) matched.push(node);
+    for (const child of node.childNodes || []) {
+      matched.push(...findNodes(child, predicate));
+    }
+    return matched;
+  }
+
+  function getText(node) {
+    if (!node) return "";
+    if (node.nodeType === 3) return node.data || "";
+    return (node.childNodes || []).map(getText).join("");
+  }
+
+  // 1. EditorDialog extra_body JSON status uses simplified 有效 / 无效
+  const editorSrc = readFrontend("components/EditorDialog.tsx");
+  assert.match(editorSrc, /valid \? "有效" : "无效"/);
+  assert.doesNotMatch(editorSrc, /JSON 格式正确|JSON 语法错误/);
+
+  // 2. ResultsTab sorts API Keys groups by status code: 2XX -> 401 -> 402 -> 429 -> -
+  const resultsRoot = createMockElement("div");
+  render(
+    h(components.ResultsTab, {
+      isRunning: false,
+      onRunNow: () => {},
+      bundles: [
+        {
+          fp: "fp-sort",
+          host: "api.example.com",
+          provider: {
+            provider_type: "openai",
+            api_base: "https://api.example.com",
+            alias: "example",
+          },
+          resultData: {
+            exists: true,
+            results: {
+              valid_keys: ["sk-valid-1"],
+              invalid_groups: [
+                { error_code: 429, error_reason: "rate limit", api_keys: ["sk-429"] },
+                { error_code: null, error_reason: "network timeout", api_keys: ["sk-net"] },
+                { error_code: 402, error_reason: "insufficient balance", api_keys: ["sk-402"] },
+                { error_code: 401, error_reason: "unauthorized", api_keys: ["sk-401"] },
+              ],
+              proven_working_models: [],
+              failed_models: [],
+            },
+          },
+        },
+      ],
+    }),
+    resultsRoot,
+  );
+  const codeNodes = findNodes(
+    resultsRoot,
+    (n) => (n.attributes?.class || "").includes("inv-group-code"),
+  );
+  assert.deepEqual(
+    codeNodes.map((n) => getText(n).trim()),
+    ["2XX", "401", "402", "429", "-"],
+    "ResultsTab API Keys groups must sort 2XX first, then numeric status codes ascending, then non-numeric",
+  );
+
+  // 3. LogsTab detail places 来源 IP right after 时间
+  const logsSrc = readFrontend("components/LogsTab.tsx");
+  assert.match(
+    logsSrc,
+    /时间[\s\S]{0,250}来源 IP[\s\S]{0,250}selectedLog\.client_ip \|\| "-"/,
+  );
+});

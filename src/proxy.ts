@@ -300,6 +300,13 @@ export async function handleProxy(request: Request, env: any, url: URL, ctx: any
     typeof (request as any).cf?.colo === "string" && (request as any).cf.colo
       ? (request as any).cf.colo
       : null;
+  const cfIp = (request.headers.get("cf-connecting-ip") || "").trim();
+  const xffIp = (request.headers.get("x-forwarded-for") || "")
+    .split(",")[0]
+    ?.trim();
+  const realIp = (request.headers.get("x-real-ip") || "").trim();
+  const rawClientIp = cfIp || xffIp || realIp;
+  const clientIp = rawClientIp ? rawClientIp.slice(0, 128) : null;
   const rawUa = (request.headers.get("user-agent") || "").trim();
   const userAgent = rawUa ? rawUa.slice(0, 512) : null;
 
@@ -363,6 +370,7 @@ export async function handleProxy(request: Request, env: any, url: URL, ctx: any
     key_id: null,
     api_key: null,
     colo,
+    client_ip: clientIp,
     user_agent: userAgent,
     error: null,
     req_body: reqBodyForLog,

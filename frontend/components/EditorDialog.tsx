@@ -703,7 +703,7 @@ export function EditorDialog({
                 id="ed-extra-body-status"
                 class={`json-status ${valid ? "json-status--ok" : "json-status--error"}`}
               >
-                {valid ? "JSON 格式正确" : "JSON 语法错误"}
+                {valid ? "有效" : "无效"}
               </span>
             );
           })()}

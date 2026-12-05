@@ -3365,3 +3365,66 @@ test("POST /api/results stores invalid_groups, derives dead keys, and rejects pa
   assert.equal(code402.length, 2);
   for (const r of code402) assert.deepEqual(r.error_detail, { message: "test (123)" });
 });
+
+test("proxy_logs records client_ip (cf-connecting-ip / x-forwarded-for)", async () => {
+  const env = makeEnv();
+
+  await postSettings(env, [
+    provider({
+      alias: "ip-test",
+      provider_type: "openai",
+      keys: "sk-ip-key-1111111111111111",
+    }),
+  ]);
+
+  useUpstream((req, res) => {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ id: "cmpl-ip", choices: [{ message: { content: "ok" } }] }));
+  });
+
+  // 1. cf-connecting-ip takes precedence
+  const r1 = await request(env, "/proxy/ip-test/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${PROXY}`,
+      "Content-Type": "application/json",
+      "cf-connecting-ip": "203.0.113.55",
+      "x-forwarded-for": "198.51.100.9, 10.0.0.1",
+    },
+    body: JSON.stringify({ model: "gpt-4o", messages: [{ role: "user", content: "hi" }] }),
+  });
+  assert.equal(r1.status, 200);
+  await r1.text();
+
+  // 2. Fallback to first IP of x-forwarded-for when cf-connecting-ip is absent
+  const r2 = await request(env, "/proxy/ip-test/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${PROXY}`,
+      "Content-Type": "application/json",
+      "x-forwarded-for": "198.51.100.9, 10.0.0.1",
+    },
+    body: JSON.stringify({ model: "gpt-4o", messages: [{ role: "user", content: "hi" }] }),
+  });
+  assert.equal(r2.status, 200);
+  await r2.text();
+
+  const list = await asJson(
+    await request(env, "/api/proxy/logs", { headers: adminHeaders() }),
+  );
+  assert.equal(list.status, 200);
+  assert.equal(list.data.logs.length, 2);
+
+  const d2 = await asJson(
+    await request(env, `/api/proxy/logs?id=${list.data.logs[0].id}`, {
+      headers: adminHeaders(),
+    }),
+  );
+  const d1 = await asJson(
+    await request(env, `/api/proxy/logs?id=${list.data.logs[1].id}`, {
+      headers: adminHeaders(),
+    }),
+  );
+  assert.equal(d1.data.log.client_ip, "203.0.113.55");
+  assert.equal(d2.data.log.client_ip, "198.51.100.9");
+});

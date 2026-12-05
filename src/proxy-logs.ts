@@ -468,9 +468,9 @@ export function buildProxyLogStmts(db: any, dbState: any, row: any): any[] {
       .prepare(
         "INSERT INTO proxy_logs (" +
           "ts, alias, provider_type, method, path, model, stream, status, " +
-          "ttfb_ms, duration_ms, key_id, api_key, colo, user_agent, error, " +
+          "ttfb_ms, duration_ms, key_id, api_key, colo, client_ip, user_agent, error, " +
           "req_body, res_body" +
-          ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
       .bind(
         row.ts,
@@ -486,6 +486,7 @@ export function buildProxyLogStmts(db: any, dbState: any, row: any): any[] {
         row.key_id ?? null,
         row.api_key ?? null,
         row.colo ?? null,
+        row.client_ip ?? null,
         row.user_agent ?? null,
         row.error ?? null,
         row.req_body ?? null,
@@ -621,6 +622,7 @@ export async function handleGetProxyLogs(request: Request, env: any, url: URL, c
       log: {
         ...serializeProxyLogSummary(row),
         upstream_url: resolveUpstreamUrlFromSnapshot(snapshot, row),
+        client_ip: row.client_ip || null,
         user_agent: row.user_agent || null,
         api_key: row.api_key || null,
         req_body: row.req_body ?? null,

@@ -110,6 +110,7 @@ export interface ProxyLogRecord {
   key_id: number | null;
   api_key: string | null;
   colo: string | null;
+  client_ip?: string | null;
   user_agent: string | null;
   error: string | null;
   req_body: string | null;
